@@ -2,6 +2,8 @@
 
 A 5v5 steampunk mech MOBA built in Godot 4.8. Three lanes run along old tramways through a shattered steam city. The jungle is the rubble between them, and a polluted canal plays the part of the river.
 
+**Play it on Windows:** download [Ironfall-Windows.zip](https://github.com/mattlaughter-cpu/ironfall/releases/latest/download/Ironfall-Windows.zip) from the [latest release](https://github.com/mattlaughter-cpu/ironfall/releases/latest), unzip it, and run `Ironfall.exe`. If SmartScreen appears, click More info, then Run anyway.
+
 **Style:** mechs wear brass, gunmetal and team-coloured enamel. Towers are copper steam-cannon boilers, reactors are pressure tanks, and each nexus is a grand engine with flywheels and smokestacks. The streets add gas lamps, copper steam mains, steam vents, tram rails, cobbles showing through the asphalt, and airships circling the skyline.
 
 Launch it from Super+Space → **Ironfall**, or run:
