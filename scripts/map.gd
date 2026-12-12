@@ -15,6 +15,7 @@ const FIRE_SHADER := preload("res://shaders/fire.gdshader")
 const SMOKE_SHADER := preload("res://shaders/smoke.gdshader")
 const RUBBLE_SHADER := preload("res://shaders/rubble.gdshader")
 const Tex := preload("res://scripts/tex.gd")
+const Debris := preload("res://scripts/debris.gd")
 const Steam = preload("res://scripts/steam.gd")
 const Vic = preload("res://scripts/victorian.gd")
 
@@ -62,6 +63,7 @@ func build(seed_value: int = 1337) -> void:
 	_skyline()
 	_wrecks_and_props()
 	_rubble()
+	print("debris clusters: ", Debris.build(self))
 	_craters()
 	_fires()
 	_steamworks()
@@ -165,8 +167,59 @@ func dist_to_lanes(p: Vector2) -> float:
 	return best
 
 
+# ---------------------------------------------------------------------------------------------
+# Canal course: meanders across the +X+Z diagonal. t = distance along the diagonal (metres from
+# the map centre), w(t) = sideways offset. w is odd (w(-t) = -w(t)) so the map stays point-
+# symmetric. Knots keep it on the mid-lane bridge (t = 0), through both boss pits (t = ±62), clear
+# of the scrap / sentry camps (|t| ≈ 34 / 72 at ±23 m) and straight where the outer lanes cross.
+# ---------------------------------------------------------------------------------------------
+const CANAL_KNOTS := [Vector2(0, 0), Vector2(18, 9.5), Vector2(38, 2.5), Vector2(51, -5.5), Vector2(62, 0), Vector2(77, 6.5), Vector2(96, -9.5), Vector2(112, -3.5), Vector2(124, 0), Vector2(170, 0)]
+const CANAL_DIR := Vector2(0.70710678, 0.70710678)
+const CANAL_SIDE := Vector2(-0.70710678, 0.70710678)
+const CANAL_HALF := 141.5
+
+
+func canal_w(t: float) -> float:
+	var a := absf(t)
+	var sg := signf(t)
+	var n := CANAL_KNOTS.size()
+	for i in n - 1:
+		var k0: Vector2 = CANAL_KNOTS[i]
+		var k1: Vector2 = CANAL_KNOTS[i + 1]
+		if a <= k1.x or i == n - 2:
+			var km: Vector2 = CANAL_KNOTS[i - 1] if i > 0 else Vector2(-k1.x, -k1.y)
+			var kp: Vector2 = CANAL_KNOTS[i + 2] if i + 2 < n else k1 + (k1 - k0)
+			var m0 := (k1.y - km.y) / (k1.x - km.x)
+			var m1 := (kp.y - k0.y) / (kp.x - k0.x)
+			var h := k1.x - k0.x
+			var u := clampf((a - k0.x) / h, 0.0, 1.0)
+			var u2 := u * u
+			var u3 := u2 * u
+			var y := (2.0 * u3 - 3.0 * u2 + 1.0) * k0.y + (u3 - 2.0 * u2 + u) * h * m0 + (-2.0 * u3 + 3.0 * u2) * k1.y + (u3 - u2) * h * m1
+			return y * sg
+	return 0.0
+
+
+func canal_point(t: float) -> Vector3:
+	var p := CANAL_DIR * t + CANAL_SIDE * canal_w(t)
+	return Vector3(p.x, 0, p.y)
+
+
+func canal_tangent(t: float) -> Vector3:
+	return (canal_point(t + 0.5) - canal_point(t - 0.5)).normalized()
+
+
+## Unit vector across the canal (the old straight canal's `side` when the course is straight).
+func canal_normal(t: float) -> Vector3:
+	var d := canal_tangent(t)
+	return Vector3(-d.z, 0, d.x)
+
+
 func dist_to_canal(p: Vector2) -> float:
-	return absf(p.y - p.x) / sqrt(2.0)
+	var t := p.dot(CANAL_DIR)
+	var sd := p.dot(CANAL_SIDE)
+	var slope := (canal_w(t + 0.5) - canal_w(t - 0.5))
+	return absf(sd - canal_w(t)) / sqrt(1.0 + slope * slope)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -389,27 +442,66 @@ func _curbs(a: Vector3, b: Vector3, w: float) -> void:
 
 const CANAL_LAMP_SPACING := 24.0
 const CANAL_LAMP_K := 4   # embankment lamps at t = ±24 .. ±96 (alternating banks)
+const CANAL_BED_SHADER := preload("res://shaders/canal_bed.gdshader")
 
 
 func _canal_gap(t: float) -> bool:
-	# Openings in the embankment: mid-lane bridge, side-street landings, base ends.
+	# Openings in the embankment: mid-lane bridge, boss-pit landings, base ends.
 	return absf(t) < 14.0 or absf(t) > 118.0 or absf(absf(t) - 62.0) < 7.0
 
 
+## A ribbon following the canal course: UV.x 0..1 bank to bank, UV.y metres along the centre.
+func _canal_strip(width: float, y: float, mat: Material, step: float = 1.5) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	var t := -CANAL_HALF
+	var along := 0.0
+	var prev_c := canal_point(t)
+	var rows: Array = []
+	while t <= CANAL_HALF + 0.01:
+		var c := canal_point(t)
+		along += c.distance_to(prev_c)
+		prev_c = c
+		var n := canal_normal(t) * width * 0.5
+		rows.append([c - n, c + n, along])
+		t += step
+	for i in rows.size() - 1:
+		var r0: Array = rows[i]
+		var r1: Array = rows[i + 1]
+		var v := [r0[0], r0[1], r1[1], r1[0]]
+		var uv := [Vector2(0, r0[2]), Vector2(1, r0[2]), Vector2(1, r1[2]), Vector2(0, r1[2])]
+		for idx in [0, 2, 1, 0, 3, 2]:
+			st.set_uv(uv[idx])
+			st.add_vertex(v[idx] + Vector3(0, y, 0))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+
+## Box transform spanning a to b (local Z along a->b), with the given cross-section.
+func _span_xf(a: Vector3, b: Vector3, w: float, h: float, extra: float = 0.0) -> Transform3D:
+	var d := b - a
+	var basis := Basis.looking_at(d.normalized(), Vector3.UP)
+	return Transform3D(basis.scaled_local(Vector3(w, h, d.length() + extra)), (a + b) * 0.5)
+
+
 func _canal() -> void:
-	# Victorian canal: lit jade water (shaders/water.gdshader) between brick embankment walls
-	# with granite coping, iron railings, mooring bollards, landing steps and quay gas lamps.
-	# Visual only: no colliders, so the canal stays walkable exactly as before.
+	# A drained, shell-torn Victorian canal snaking between the bases: a mud and silt bed with a
+	# murky trickle down the middle (shaders/canal_bed.gdshader), brick embankments with granite
+	# coping and iron railings that are breached in places and spilled into the bed, and wrecked
+	# narrowboats, a sunken boiler, blown lock gates and burst mains lying in the mud.
+	# Walls stay visual only; the bed is walkable. Wrecks hug the walls and carry small
+	# colliders, leaving the channel open.
 	var m := ShaderMaterial.new()
-	m.shader = WATER_SHADER
-	m.set_shader_parameter("lamp_spacing", CANAL_LAMP_SPACING)
-	m.set_shader_parameter("lamp_offset", Vector3(100, 0, 100).length())  # UV.y at t = 0
-	m.set_shader_parameter("lamp_k_min", 0.5)
-	m.set_shader_parameter("lamp_k_max", CANAL_LAMP_K + 0.5)
-	_strip(Vector3(-100, 0, -100), Vector3(100, 0, 100), 13.0, 0.025, m, 0.0)
-	var dir := Vector3(1, 0, 1).normalized()
-	var side := Vector3(-dir.z, 0, dir.x)
-	var along := Basis.looking_at(dir, Vector3.UP)
+	m.shader = CANAL_BED_SHADER
+	m.set_shader_parameter("bed_width", 13.0)
+	Tex.apply(m, "mud", "brown_mud_rocks_01")
+	Tex.apply(m, "grit", "concrete_debris")
+	_canal_strip(13.6, 0.025, m)
 	# Keep the shared map rng sequence identical to the old wall builder so the rest of the
 	# procedural layout (ruins, camps, props) doesn't shift.
 	var t := -135.0
@@ -419,53 +511,79 @@ func _canal() -> void:
 				rng.randf()
 				rng.randf()
 		t += 3.8
+	var cr := RandomNumberGenerator.new()
+	cr.seed = 90210
 	var brick: Array[Transform3D] = []
 	var stone: Array[Transform3D] = []
 	var iron: Array[Transform3D] = []
 	var posts: Array[Transform3D] = []
 	var bollards: Array[Transform3D] = []
-	var seg_len := 3.8
-	var box_at := func(arr: Array[Transform3D], size: Vector3, pos: Vector3) -> void:
-		arr.append(Transform3D(along.scaled_local(size), pos))
+	var spill: Array[Transform3D] = []
+	var seg_len := 3.0
 	var n_seg := 0
 	t = -135.0
 	while t < 135.0:
-		var mid := t + seg_len * 0.5
-		if not _canal_gap(t) and not _canal_gap(t + seg_len):
+		var t1 := t + seg_len
+		if not _canal_gap(t) and not _canal_gap(t1):
 			n_seg += 1
-			var c := dir * mid
 			for sgn in [-1.0, 1.0]:
-				var o: Vector3 = side * sgn
-				# Brick wall face + dressed granite coping slab.
-				box_at.call(brick, Vector3(0.55, 0.62, seg_len), c + o * 6.85 + Vector3(0, 0.31, 0))
-				box_at.call(stone, Vector3(0.9, 0.14, seg_len + 0.02), c + o * 6.95 + Vector3(0, 0.69, 0))
-				# Iron railing on the land side of the coping: posts + top and mid rails.
-				for k in 2:
-					posts.append(Transform3D(Basis(), c + o * 7.25 + dir * (k * 1.9 - 0.95) + Vector3(0, 1.2, 0)))
-				box_at.call(iron, Vector3(0.06, 0.06, seg_len), c + o * 7.25 + Vector3(0, 1.66, 0))
-				box_at.call(iron, Vector3(0.04, 0.04, seg_len), c + o * 7.25 + Vector3(0, 1.2, 0))
-				# Cast-iron mooring bollards on the water side of the coping.
-				if n_seg % 4 == 1:
-					bollards.append(Transform3D(Basis(), c + o * 6.68 + Vector3(0, 0.96, 0)))
-		t += seg_len
-	# Gap ends: granite piers capped with brass, and landing steps down into the water.
+				var o0: Vector3 = canal_normal(t) * sgn
+				var o1: Vector3 = canal_normal(t1) * sgn
+				var c0 := canal_point(t)
+				var c1 := canal_point(t1)
+				# Shell breaches: the wall is gone and its masonry has slumped into the bed.
+				if cr.randf() < 0.1:
+					var mid := (c0 + c1) * 0.5
+					var on: Vector3 = (o0 + o1) * 0.5
+					for k in cr.randi_range(7, 12):
+						var sz := cr.randf_range(0.35, 1.1)
+						var into := cr.randf_range(-1.2, 3.2)
+						var p := mid + on * (6.8 - into) + (c1 - c0).normalized() * cr.randf_range(-1.6, 1.6)
+						var b := Basis.from_euler(Vector3(cr.randf_range(-0.8, 0.8), cr.randf() * TAU, cr.randf_range(-0.8, 0.8)))
+						spill.append(Transform3D(b.scaled_local(Vector3(sz * cr.randf_range(0.8, 1.6), sz * cr.randf_range(0.4, 0.8), sz)), p + Vector3(0, sz * 0.2, 0)))
+					# A stump of wall left standing at one end.
+					var stub := cr.randf_range(0.2, 0.5)
+					brick.append(_span_xf(c0 + o0 * 6.85, c0.lerp(c1, 0.3) + on * 6.85, 0.55, stub).translated(Vector3(0, stub * 0.5, 0)))
+					continue
+				var wall_h := 0.62
+				brick.append(_span_xf(c0 + o0 * 6.85, c1 + o1 * 6.85, 0.55, wall_h, 0.04).translated(Vector3(0, wall_h * 0.5, 0)))
+				# Coping, sometimes cracked off and lying askew on the wall.
+				var cop := _span_xf(c0 + o0 * 6.95, c1 + o1 * 6.95, 0.9, 0.14, 0.06).translated(Vector3(0, 0.69, 0))
+				if cr.randf() < 0.08:
+					cop = Transform3D(cop.basis.rotated(cop.basis.z.normalized(), cr.randf_range(-0.3, 0.3)), cop.origin + Vector3(0, 0.04, 0))
+				stone.append(cop)
+				# Iron railing on the land side: posts + top and mid rails; some runs blown away.
+				if cr.randf() > 0.18:
+					for k in 2:
+						var tp := t + seg_len * (0.25 + 0.5 * k)
+						posts.append(Transform3D(Basis(), canal_point(tp) + canal_normal(tp) * sgn * 7.25 + Vector3(0, 1.2, 0)))
+					var bend := cr.randf_range(-0.12, 0.12) if cr.randf() < 0.25 else 0.0
+					iron.append(_span_xf(c0 + o0 * 7.25, c1 + o1 * 7.25, 0.06, 0.06, 0.04).translated(Vector3(0, 1.66 + bend, 0)))
+					iron.append(_span_xf(c0 + o0 * 7.25, c1 + o1 * 7.25, 0.04, 0.04, 0.04).translated(Vector3(0, 1.2, 0)))
+				if n_seg % 5 == 1:
+					bollards.append(Transform3D(Basis(), c0 + o0 * 6.68 + Vector3(0, 0.96, 0)))
+		t = t1
+	# Gap ends: granite piers capped with iron bollards; landing steps down into the boss pits.
 	for g in [-14.0, 14.0, -55.0, 55.0, -69.0, 69.0, -118.0, 118.0]:
 		for sgn in [-1.0, 1.0]:
-			var p: Vector3 = dir * g + side * sgn * 6.95
-			box_at.call(stone, Vector3(1.0, 1.3, 1.0), p + Vector3(0, 0.65, 0))
+			var p: Vector3 = canal_point(g) + canal_normal(g) * sgn * 6.95
+			stone.append(Transform3D(Basis.looking_at(canal_tangent(g), Vector3.UP).scaled_local(Vector3(1.0, 1.3, 1.0)), p + Vector3(0, 0.65, 0)))
 			bollards.append(Transform3D(Basis().scaled(Vector3(1.3, 0.6, 1.3)), p + Vector3(0, 1.42, 0)))
 	for g in [-62.0, 62.0]:
+		var gb := Basis.looking_at(canal_tangent(g), Vector3.UP)
 		for sgn in [-1.0, 1.0]:
 			for st in 3:
-				var o: Vector3 = side * sgn
-				box_at.call(stone, Vector3(0.75, 0.5 - st * 0.17, 9.0 - st * 1.2), dir * g + o * (6.6 - st * 0.7) + Vector3(0, (0.5 - st * 0.17) * 0.5, 0))
+				var o: Vector3 = canal_normal(g) * sgn
+				stone.append(Transform3D(gb.scaled_local(Vector3(0.75, 0.5 - st * 0.17, 9.0 - st * 1.2)), canal_point(g) + o * (6.6 - st * 0.7) + Vector3(0, (0.5 - st * 0.17) * 0.5, 0)))
 	# Batch everything into a handful of MultiMeshes.
 	var brick_mat := ShaderMaterial.new()
 	brick_mat.shader = EMBANKMENT_SHADER
 	brick_mat.set_shader_parameter("mode", 0)
+	Tex.apply(brick_mat, "brk", "red_brick_03")
 	var stone_mat := ShaderMaterial.new()
 	stone_mat.shader = EMBANKMENT_SHADER
 	stone_mat.set_shader_parameter("mode", 1)
+	Tex.apply(stone_mat, "stn", "precast_stone_paving")
 	var unit_box := BoxMesh.new()
 	var post_mesh := CylinderMesh.new()
 	post_mesh.top_radius = 0.045
@@ -479,7 +597,7 @@ func _canal() -> void:
 	bollard_mesh.height = 0.55
 	bollard_mesh.radial_segments = 10
 	bollard_mesh.rings = 1
-	for batch in [[brick, unit_box, brick_mat], [stone, unit_box, stone_mat], [iron, unit_box, Steam.iron()], [posts, post_mesh, Steam.iron()], [bollards, bollard_mesh, Steam.iron()]]:
+	for batch in [[brick, unit_box, brick_mat], [stone, unit_box, stone_mat], [iron, unit_box, Steam.iron()], [posts, post_mesh, Steam.iron()], [bollards, bollard_mesh, Steam.iron()], [spill, chunk_mesh(7), _rubble_mat()]]:
 		var xfs: Array[Transform3D] = batch[0]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -491,25 +609,125 @@ func _canal() -> void:
 		mmi.multimesh = mm
 		mmi.material_override = batch[2]
 		add_child(mmi)
-	# Quay gas lamps on alternating banks; the water shader paints their shimmering reflections.
+	# Quay gas lamps on alternating banks.
 	for k in range(-CANAL_LAMP_K, CANAL_LAMP_K + 1):
 		if k == 0:
 			continue
 		var sgn := -1.0 if posmod(k, 2) == 0 else 1.0
-		var base := dir * (k * CANAL_LAMP_SPACING) + side * sgn * 7.0
+		var tk := float(k) * CANAL_LAMP_SPACING
+		var nrm := canal_normal(tk)
+		var base := canal_point(tk) + nrm * sgn * 7.0
 		Steam.cyl(self, 0.09, 3.1, base + Vector3(0, 0.76 + 1.55, 0), Steam.iron(), 8, 0.06)
 		Steam.cyl(self, 0.2, 0.25, base + Vector3(0, 0.88, 0), Steam.iron(), 8)
 		Steam.cyl(self, 0.24, 0.5, base + Vector3(0, 4.0, 0), Steam.brass(), 6, 0.14)
 		Steam.sphere(self, 0.2, base + Vector3(0, 3.75, 0), Steam.glow(Color(1.0, 0.72, 0.35), 5.0))
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.68, 0.34)
-		l.light_energy = 4.0
-		l.omni_range = 11.0
+		l.light_energy = 4.5
+		l.omni_range = 12.0
 		l.omni_attenuation = 1.1
 		l.shadow_enabled = false
-		l.position = base - side * sgn * 1.2 + Vector3(0, 3.4, 0)
+		l.position = base - nrm * sgn * 1.2 + Vector3(0, 3.4, 0)
 		add_child(l)
-		flicker_lights.append({"light": l, "base": 4.0, "phase": float(k) * 1.7, "amt": 0.05})
+		flicker_lights.append({"light": l, "base": 4.5, "phase": float(k) * 1.7, "amt": 0.05})
+	_canal_wrecks()
+
+
+## Wrecks in the canal bed. Each is placed on the blue half and mirrored onto the red half.
+func _canal_wrecks() -> void:
+	var root := Node3D.new()
+	root.name = "CanalWrecks"
+	static_root.add_child(root)
+	var cr := RandomNumberGenerator.new()
+	cr.seed = 4242
+	# [t, side (+1/-1), kind]
+	var spots := [[-30.0, 1.0, "boat"], [-96.0, -1.0, "boat"], [-44.0, -1.0, "boiler"], [-82.0, 1.0, "gate"], [-108.0, 1.0, "mains"], [-22.0, -1.0, "mains"], [-88.0, -1.0, "carriage"]]
+	for sp in spots:
+		for mirror_pass in 2:
+			var tt: float = sp[0] * (1.0 if mirror_pass == 0 else -1.0)
+			var sd: float = sp[1] * (1.0 if mirror_pass == 0 else -1.0)
+			var tan := canal_tangent(tt)
+			var nrm := canal_normal(tt) * sd
+			var yaw := atan2(tan.x, tan.z)
+			var c := canal_point(tt)
+			match sp[2]:
+				"boat":
+					var p := c + nrm * 4.4
+					_narrowboat(root, p, yaw, sd * 0.16, cr)
+					add_box_collider(p + Vector3(0, 0.8, 0), Vector3(2.4, 1.6, 10.5), yaw)
+				"boiler":
+					var p := c + nrm * 4.6
+					var bnode := Node3D.new()
+					bnode.position = p
+					bnode.rotation = Vector3(0, yaw + 0.25 * sd, 0)
+					root.add_child(bnode)
+					var shell := Steam.cyl(bnode, 1.25, 5.2, Vector3(0, 0.7, 0), Steam.metal(Color(0.14, 0.12, 0.1), 0.1, 0.85, 1.0, 0.6), 20)
+					shell.rotation.x = PI * 0.5
+					for k in 3:
+						Steam.band(bnode, 1.29, Vector3(0, 0.7, -1.8 + k * 1.8), Steam.brass(), 0.12).rotation.x = PI * 0.5
+					var cap := Steam.cyl(bnode, 1.3, 0.15, Vector3(0, 0.7, 2.62), Steam.iron(1.0), 20)
+					cap.rotation.x = PI * 0.5
+					Steam.cyl(bnode, 0.35, 1.4, Vector3(0.4, 1.9, 0.6), Steam.copper(), 10).rotation.z = 0.5
+					Steam.gear(bnode, Vector3(-1.4, 0.35, -1.2), Vector3(0.3, 0, 1.2), 0.7, Steam.brass(), 12)
+					add_box_collider(p + Vector3(0, 0.8, 0), Vector3(2.4, 1.6, 5.0), bnode.rotation.y)
+				"gate":
+					# A blown lock gate leaning out of the mud against the wall.
+					var gnode := Node3D.new()
+					gnode.position = c + nrm * 4.6
+					gnode.rotation = Vector3(0.0, yaw + PI * 0.5, 0.0)
+					root.add_child(gnode)
+					var leaf := Node3D.new()
+					leaf.rotation = Vector3(-0.55, 0, 0.12 * sd)
+					gnode.add_child(leaf)
+					for k in 5:
+						Steam.box(leaf, Vector3(4.2, 0.36, 0.3), Vector3(0, 0.2 + k * 0.42, 0), Steam.wood())
+					for xx in [-1.9, 0.0, 1.9]:
+						Steam.box(leaf, Vector3(0.18, 2.3, 0.38), Vector3(xx, 1.05, 0.05), Steam.iron(1.0))
+					Steam.box(leaf, Vector3(4.4, 0.16, 0.4), Vector3(0, 2.2, 0.05), Steam.iron(1.0))
+					Steam.gear(gnode, Vector3(1.6, 0.25, 1.2), Vector3(0.2, 0, 1.3), 0.55, Steam.iron(), 10)
+				"mains":
+					# A burst steam main: two pipe lengths fallen across the bed, still venting.
+					var a := c + nrm * 5.8 + Vector3(0, 0.35, 0)
+					var b := c - nrm * 1.0 + tan * 3.5 + Vector3(0, 0.25, 0)
+					Steam.pipe(root, a, b, 0.42, Steam.copper(), Steam.brass())
+					Steam.pipe(root, a + tan * 1.3 + Vector3(0, -0.1, 0), a + tan * 1.3 - nrm * 3.0 + Vector3(0, -0.12, 0), 0.3, Steam.iron(), Steam.brass())
+					Steam.steam(root, b + (b - a).normalized() * 0.45, 0.9, 0.45, (b - a).normalized() * 0.6)
+				"carriage":
+					var w := Vic.steam_carriage(root, c + nrm * 4.5 + Vector3(0, -0.35, 0), yaw + 0.6 * sd, true, cr)
+					w.rotation.z = 0.35 * sd
+					add_box_collider(c + nrm * 4.5 + Vector3(0, 0.8, 0), Vector3(2.4, 1.6, 3.4), yaw + 0.6 * sd)
+
+
+## A wrecked canal narrowboat, nose down and listing in the mud.
+func _narrowboat(parent: Node3D, pos: Vector3, yaw: float, roll: float, r: RandomNumberGenerator) -> Node3D:
+	var root := Node3D.new()
+	root.position = pos + Vector3(0, -0.25, 0)
+	root.rotation = Vector3(r.randf_range(-0.05, 0.08), yaw, roll)
+	parent.add_child(root)
+	var hull := Steam.metal(Color(0.09, 0.08, 0.07), 0.05, 0.85, 1.0, 0.55)
+	var paint := Steam.metal([Color(0.36, 0.08, 0.06), Color(0.08, 0.2, 0.13), Color(0.32, 0.24, 0.08)][r.randi() % 3], 0.0, 0.6, 0.0, 0.5)
+	Steam.box(root, Vector3(2.1, 1.0, 9.0), Vector3(0, 0.5, 0), hull)
+	# Bow and stern.
+	var bow := Vic._prism(root, Vector3(2.1, 1.0, 1.6), Vector3(0, 0.5, 5.3), hull)
+	bow.rotation = Vector3(PI * 0.5, 0, 0)
+	bow.scale = Vector3(1, 1, 1)
+	Steam.box(root, Vector3(1.9, 0.6, 1.2), Vector3(0, 0.45, -5.0), hull)
+	# Painted gunwale strip and the cabin, roof partly caved in.
+	Steam.box(root, Vector3(2.16, 0.18, 9.0), Vector3(0, 0.92, 0), paint)
+	Steam.box(root, Vector3(1.7, 0.9, 5.0), Vector3(0, 1.45, -1.2), paint)
+	var roof := Steam.box(root, Vector3(1.85, 0.08, 2.6), Vector3(0, 1.95, -2.4), Steam.iron())
+	roof.rotation.z = 0.08
+	var roof2 := Steam.box(root, Vector3(1.85, 0.08, 2.3), Vector3(0.25, 1.65, 0.2), Steam.iron())
+	roof2.rotation = Vector3(0.35, 0, -0.45)
+	for k in 4:
+		Steam.box(root, Vector3(1.72, 0.28, 0.42), Vector3(0, 1.5, -3.2 + k * 1.1), Steam.metal(Color(0.03, 0.03, 0.035), 0.0, 0.2, 0.0, 0.2))
+	# Stovepipe chimney (bent), tiller, coal heap in the hold.
+	var ch := Steam.cyl(root, 0.11, 1.1, Vector3(0.4, 2.4, -3.0), Steam.iron(), 8)
+	ch.rotation.z = 0.5
+	Steam.box(root, Vector3(0.1, 0.1, 1.6), Vector3(0, 1.0, -5.9), Steam.iron())
+	Steam.sphere(root, 0.95, Vector3(0, 1.0, 2.6), Steam.metal(Color(0.035, 0.033, 0.03), 0.0, 0.9, 0.0, 0.85), 0.45)
+	Steam.cyl(root, 0.32, 0.6, Vector3(0.6, 1.2, 3.9), Steam.wood(), 10)
+	return root
 
 
 func _bases() -> void:

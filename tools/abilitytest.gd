@@ -51,13 +51,11 @@ func _init() -> void:
 		p.ranks[s] = 1
 	p.energy = 9999.0
 	p.max_energy = 9999.0
-	# Make sure a Hound exists on the enemy team.
+	# Make sure a Hound exists on the enemy team (bot rosters are random): spawn one if needed.
 	var hound = enemy_hero("hound")
 	if hound == null:
-		for h in main.heroes:
-			if h.team != p.team:
-				hound = h
-				break
+		hound = main._spawn_hero("hound", 1 - p.team, "jungle", false)
+		await wait(0.2)
 	print("enemy test unit: ", hound.hero_id)
 	# Remove everyone else from the area.
 	for h in main.heroes:
