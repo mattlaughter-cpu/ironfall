@@ -137,6 +137,8 @@ func _ready() -> void:
 			_zoom = float(a.trim_prefix("--zoom="))
 		elif a.begins_with("--abshot="):
 			_abshot = a.trim_prefix("--abshot=")
+		elif a == "--projtest":
+			_proj_test = true
 		elif a == "--shop":
 			_shot_shop = true
 	if autostart != "":
@@ -170,6 +172,7 @@ var _struct_hp := -1.0
 var _buy_test := ""
 var _scrap_test := -1.0   # debug: periodic scrap pops over nearby units (screenshots)
 var _abshot := ""      # debug: stage one Deadeye/Hound ability for a screenshot
+var _proj_test := false   # debug: line every projectile style up in front of the camera
 
 ## Debug staging for ability screenshots (--abshot=snipe|oil|anchor|barrier|hook).
 func _stage_ability(scene: String) -> void:
@@ -450,6 +453,33 @@ func _process(delta: float) -> void:
 		set_meta("abshot", true)
 		_stage_ability(_abshot)
 		_shot_at = time + 0.35 if _abshot == "snipe" else (time + 0.14 if _abshot == "hook" else time + 1.0)
+	if _proj_test and player != null and time >= _shot_at - 0.05:
+		# Debug: one of every projectile style, flying slowly across the camera, caught mid-flight.
+		_proj_test = false
+		var styles: Array = ProjectileScript.STYLES
+		var fwd := Vector3(0, 0, 1)
+		var side := Vector3(fwd.z, 0, -fwd.x)
+		var col: Color = D.TEAM_COLORS[player.team].lightened(0.2)
+		var i := 0
+		for st in styles:
+			var pr = ProjectileScript.new()
+			pr.setup(self, player, col, false)
+			pr.homing = false
+			pr.visual_only = true
+			pr.rocket = false
+			pr.speed = 2.0
+			pr.dir = fwd
+			pr.range_left = 30.0
+			pr.dmg = 0.0
+			add_child(pr)
+			pr.global_position = player.global_position + fwd * -6.0 + side * (float(i) - 5.0) * 2.2 + Vector3(0, 5.0, 0)
+			if st == "rocket":
+				pr.make_rocket(fwd, 1.2)
+			else:
+				pr.apply_style(st)
+			pr.look_at(pr.global_position + fwd, Vector3.UP)
+			projectiles.append(pr)
+			i += 1
 	if _shot_path != "" and not _shot_done and time >= _shot_at:
 		_shot_done = true
 		_take_shot()
@@ -725,12 +755,14 @@ func spawn_attack_projectile(src, t) -> void:
 		var fwd := Vector3(sin(src.facing), 0, cos(src.facing))
 		p.make_rocket(fwd + Vector3(0, 0.9, 0), 1.1)
 		p.splash = 2.0
-	if src.kind == Unit.Kind.HERO and src.rig:
-		# Deadeye: a fast rifle round from the muzzle.
+	elif src.kind == Unit.Kind.HERO and src.rig:
+		# Deadeye: a fast rifle tracer from the muzzle.
 		p.global_position = src.rig.muzzle_pos()
 		p.speed = 110.0
-		p.mesh.scale = Vector3(0.35, 0.35, 1.6)
 		src.rig.kick()
+		p.apply_style("tracer")
+	else:
+		p.apply_style(ProjectileScript.style_for(src))
 	if src.kind == Unit.Kind.HERO:
 		fx.muzzle(p.global_position, col)
 	_attack_sound(src, p.global_position)
@@ -789,6 +821,8 @@ func spawn_skillshot(hero, dir: Vector3, rng: float, width: float, speed: float,
 	p.look_at(p.global_position + dir, Vector3.UP)
 	if rocket:
 		p.make_rocket(dir, 2.0)
+	else:
+		p.apply_style(ProjectileScript.skill_style_for(hero))
 	projectiles.append(p)
 	fx.muzzle(p.global_position, col)
 	hero.facing = atan2(dir.x, dir.z)

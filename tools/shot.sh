@@ -7,7 +7,7 @@ OUT=${2:-/home/matt/.hermes/cache/scratch/shot.png}
 shift 2 || true
 PROJ=/home/matt/Projects/moba
 GODOT=/home/matt/Applications/Godot_v4.8-stable_linux.x86_64
-LOG=/home/matt/.hermes/cache/scratch/godot-shot.log
+LOG=${SHOT_LOG:-/home/matt/.hermes/cache/scratch/godot-shot.log}
 rm -f "$OUT"
 timeout 150 gamescope --backend headless -W 1920 -H 1080 -w 1920 -h 1080 -- \
   "$GODOT" --path "$PROJ" --resolution 1920x1080 "$SCENE" -- --out="$OUT" "$@" > "$LOG" 2>&1
