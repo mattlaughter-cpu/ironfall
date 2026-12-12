@@ -53,6 +53,7 @@ const SECTIONS := [
 		["2", "Drink a boiler tonic (energy + HP)"],
 		["3", "Drink an overpressure draught (+ATK/POWER)"],
 		["4 / G", "Aim a watch-lantern ward; press again or LMB to place"],
+		["Pickups", "Walk onto a green repair cube (heals 30% HP) or a blue fuel cube (refills 40% energy); they respawn after 60s"],
 		["F", "Smash an enemy ward within reach"],
 		["LMB", "Item slot: use a consumable · in shop: sell"],
 	]],

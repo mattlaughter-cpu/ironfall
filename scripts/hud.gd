@@ -1047,6 +1047,17 @@ class MinimapLayer extends Control:
 			var dia := PackedVector2Array([wm + Vector2(0, -5), wm + Vector2(4, 0), wm + Vector2(0, 5), wm + Vector2(-4, 0)])
 			draw_colored_polygon(dia, Color(0, 0, 0))
 			draw_colored_polygon(PackedVector2Array([wm + Vector2(0, -3.5), wm + Vector2(2.8, 0), wm + Vector2(0, 3.5), wm + Vector2(-2.8, 0)]), wc.lerp(Color(1, 0.85, 0.5), 0.4))
+		# Repair (green) and fuel (blue) cubes: filled when ready, hollow while respawning.
+		if g.get("pickups") != null:
+			for c in g.pickups.cubes:
+				var cm := _world_to_mm(c.pos)
+				var pc: Color = g.pickups.COLORS[c.kind]
+				var r := Rect2(cm - Vector2(3.5, 3.5), Vector2(7, 7))
+				if c.up:
+					draw_rect(r.grow(1.0), Color(0, 0, 0, 0.8))
+					draw_rect(r, pc)
+				else:
+					draw_rect(r, Color(pc.r, pc.g, pc.b, 0.45), false, 1.0)
 		var heroes_to_draw: Array = []
 		for u in g.units:
 			if not is_instance_valid(u) or not u.alive:

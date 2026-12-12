@@ -80,6 +80,8 @@ func tick(delta: float) -> void:
 	if foe != null:
 		_fight(foe)
 		return
+	if _pickup_logic(hp_pct, threats):
+		return
 	if _ward_logic():
 		return
 	if h.role == "jungle" and game.time < 60.0 * 14.0:
@@ -89,6 +91,22 @@ func tick(delta: float) -> void:
 
 
 # ---------------------------------------------------------------------------------------------
+
+## Detour to a nearby repair / fuel cube when hurt or dry and nobody hostile is close.
+func _pickup_logic(hp_pct: float, threats: Array) -> bool:
+	if game.get("pickups") == null or not threats.is_empty():
+		return false
+	var c = null
+	if hp_pct < 0.65:
+		c = game.pickups.nearest("repair", h.global_position, 28.0)
+	if c == null and h.max_energy > 0.0 and h.energy / h.max_energy < 0.35:
+		c = game.pickups.nearest("fuel", h.global_position, 24.0)
+	if c == null:
+		return false
+	state = "pickup"
+	h.order_move(c.pos)
+	return true
+
 
 var _ward_t := randf_range(40.0, 90.0)
 

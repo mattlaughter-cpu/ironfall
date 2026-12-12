@@ -27,6 +27,7 @@ var hud
 var controls   # controls & settings overlay (scripts/controls_menu.gd)
 var fog
 var wards
+var pickups
 var sfx        # sound manager (scripts/sfx.gd)
 var hazards    # Deadeye / Hound ability world logic (scripts/hazards.gd)
 var sun: DirectionalLight3D
@@ -85,6 +86,10 @@ func _ready() -> void:
 	wards.name = "Wards"
 	wards.setup(self)
 	add_child(wards)
+	pickups = preload("res://scripts/pickups.gd").new()
+	pickups.name = "Pickups"
+	pickups.setup(self)
+	add_child(pickups)
 	fog = FogScript.new()
 	fog.name = "Fog"
 	fog.game = self
@@ -259,6 +264,7 @@ func _sim_report() -> void:
 			nw += int(D.ITEMS[it].cost)
 		hs.append("%s%s/%s L%d %d/%d/%d nw%d dmg%dk" % ["B" if h.team == 0 else "R", h.hero_id.left(3), h.role.left(3), h.level, h.kills, h.deaths, h.assists, nw, int(h.get_meta("hero_dmg", 0.0) / 1000.0)])
 	print("   units-inside-structure samples: %d" % _inside_hits)
+	print("   pickups taken: %s" % str(pickups.taken))
 	print("[t=%ds fps=%d] kills %d-%d structs %d-%d minions %d proj %d | %s" % [int(time), Engine.get_frames_per_second(), team_kills[0], team_kills[1], alive_s[0], alive_s[1], minions, projectiles.size(), " | ".join(hs)])
 	for h in heroes:
 		if h.role == "jungle":
@@ -485,6 +491,7 @@ func _process(delta: float) -> void:
 		_vision_t = 0.12
 		_update_vision()
 	wards.tick(delta)
+	pickups.tick(delta)
 	_player_hover()
 
 
