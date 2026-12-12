@@ -812,7 +812,7 @@ func _update_aim() -> void:
 	var p = game.player
 	var a: Dictionary = p.ability(_aim_slot)
 	var aim: String = Abilities.aim_type(p, _aim_slot)
-	var rng := float(a.get("range", a.get("radius", 5.0)))
+	var rng := float(p.ability_value(_aim_slot, "range", p.ability_value(_aim_slot, "radius", 5.0)))
 	var pos: Vector3 = p.global_position + Vector3(0, 0.25, 0)
 	aim_range.visible = true
 	aim_range.global_position = pos
@@ -833,7 +833,7 @@ func _update_aim() -> void:
 		aim_area.global_position = target + Vector3(0, 0.25, 0)
 		aim_area.scale = Vector3(rad, 1, rad)
 	elif aim == "self":
-		var rad2 := float(a.get("radius", 2.0))
+		var rad2 := float(p.ability_value(_aim_slot, "radius", 2.0))
 		aim_area.global_position = pos
 		aim_area.scale = Vector3(rad2, 1, rad2)
 		aim_range.visible = false

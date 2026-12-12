@@ -220,7 +220,7 @@ func _use_abilities(e) -> void:
 		var a: Dictionary = h.ability(slot)
 		var kind: String = a.kind
 		var aim := Abilities.aim_type(h, slot)
-		var rng: float = float(a.get("range", a.get("radius", 6.0)))
+		var rng: float = float(h.ability_value(slot, "range", h.ability_value(slot, "radius", 6.0)))
 		var lead: Vector3 = e.global_position
 		match aim:
 			"direction":
@@ -252,7 +252,7 @@ func _use_abilities(e) -> void:
 				if kind == "voltaic" and dist <= 14.0 and h.hp / h.max_hp < 0.8:
 					h.cast(slot, h.global_position)
 					return
-				if kind == "gravity" and dist <= float(a.get("radius", 9.0)) * 0.85:
+				if kind == "gravity" and dist <= float(h.ability_value(slot, "radius", 9.0)) * 0.85:
 					h.cast(slot, h.global_position)
 					return
 				if kind == "clamps" and (not h.slows.is_empty() or (dist > h.attack_range + 1.0 and dist < 16.0)):
