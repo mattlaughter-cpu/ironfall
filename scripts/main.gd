@@ -122,6 +122,8 @@ func _ready() -> void:
 			_struct_hp = float(a.trim_prefix("--structhp="))
 		elif a.begins_with("--buytest="):
 			_buy_test = a.trim_prefix("--buytest=")
+		elif a == "--scraptest":
+			_scrap_test = 0.0
 		elif a == "--rockettest":
 			_rocket_test = 1
 		elif a == "--wardtest":
@@ -161,6 +163,7 @@ var _ward_test := false
 var _rocket_test := 0
 var _struct_hp := -1.0
 var _buy_test := ""
+var _scrap_test := -1.0   # debug: periodic scrap pops over nearby units (screenshots)
 var _abshot := ""      # debug: stage one Deadeye/Hound ability for a screenshot
 
 ## Debug staging for ability screenshots (--abshot=snipe|oil|anchor|barrier|hook).
@@ -364,6 +367,17 @@ func _process(delta: float) -> void:
 			s.tick(0.0)
 		return
 	time += delta
+	if _scrap_test >= 0.0 and player != null and time >= _shot_at - 0.05:
+		# Debug: one scrap pop over the player and the nearest few units, just before the
+		# screenshot fires (it waits 0.6 s), so the shot catches them mid-animation.
+		_scrap_test = -1.0
+		var near := [player]
+		for u in units:
+			if is_instance_valid(u) and u.alive and u != player and u.global_position.distance_to(player.global_position) < 16.0 and near.size() < 5:
+				near.append(u)
+		var amounts := [21, 14, 60, 300, 22]
+		for k in near.size():
+			fx.scrap_pop(_scrap_at(near[k]), amounts[k % amounts.size()], amounts[k % amounts.size()] >= 300)
 	if _buy_test != "" and player != null and time > 1.0:
 		# Debug: buy an item (and its lower tiers) to preview the purchase popup.
 		var chain: Array = []
@@ -876,6 +890,11 @@ func _credited_hero(u, killer):
 	return best
 
 
+## Where a Scrap pop appears: just above the unit's head.
+func _scrap_at(u) -> Vector3:
+	return u.global_position + Vector3(0, float(u.height) + 0.9, 0)
+
+
 func on_unit_died(u, killer) -> void:
 	var credit = _credited_hero(u, killer)
 	match u.kind:
@@ -885,7 +904,7 @@ func on_unit_died(u, killer) -> void:
 				credit.gold += u.gold_value
 				credit.cs += 1
 				if credit == player:
-					fx.float_text(u.global_position + Vector3(0, 2.5, 0), "+%dg" % u.gold_value, Color(1.0, 0.85, 0.3), 52)
+					fx.scrap_pop(_scrap_at(u), u.gold_value)
 					sfx.ui("coins", -15.0, 1.2)
 			_share_xp(u, 1 - u.team if u.team < 2 else -1)
 		Unit.Kind.CAMP:
@@ -903,7 +922,8 @@ func on_unit_died(u, killer) -> void:
 				credit.gold += cg
 				credit.gain_xp(cx)
 				if credit == player:
-					fx.float_text(u.global_position + Vector3(0, 3, 0), "+%dg" % cg, Color(1.0, 0.85, 0.3), 56)
+					fx.scrap_pop(_scrap_at(u), cg, u.ctype == "boss")
+					sfx.ui("coins", -12.0, 1.1)
 			var rec = u.camp
 			var all_dead := true
 			for m in rec.members:
@@ -941,7 +961,7 @@ func on_unit_died(u, killer) -> void:
 				credit.gold += bounty
 				credit.gain_xp(int(u.level * 40 + 60))
 				if credit == player:
-					fx.float_text(u.global_position + Vector3(0, 3.5, 0), "+%dg" % bounty, Color(1.0, 0.85, 0.3), 72)
+					fx.scrap_pop(_scrap_at(u), bounty, true)
 			for a in assisters:
 				a.assists += 1
 				a.gold += int(150.0 / maxf(1, assisters.size()))
@@ -955,6 +975,9 @@ func on_unit_died(u, killer) -> void:
 		Unit.Kind.STRUCTURE:
 			if credit != null:
 				credit.gold += u.gold_value
+				if credit == player:
+					fx.scrap_pop(_scrap_at(u), u.gold_value, true)
+					sfx.ui("coins", -8.0, 0.9)
 			for h in heroes:
 				if h.team != u.team:
 					h.gold += D.STRUCTURES[u.skind].team_gold

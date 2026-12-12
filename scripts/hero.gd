@@ -426,7 +426,7 @@ func can_buy(item_id: String) -> String:
 	if item_id == "lantern":
 		if game.wards.charges_of(self).n >= 3:
 			return "Lantern rack full"
-		return "Not enough credits" if gold < it.cost else ""
+		return "Not enough scrap" if gold < it.cost else ""
 	var from_id = it.get("from", "")
 	if it.family != "consumable":
 		for other in items:
@@ -439,7 +439,7 @@ func can_buy(item_id: String) -> String:
 	if slots_after > D.MAX_ITEMS:
 		return "No free hardpoints"
 	if gold < price_for(item_id):
-		return "Not enough credits"
+		return "Not enough scrap"
 	return ""
 
 

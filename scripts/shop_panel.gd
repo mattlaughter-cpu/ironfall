@@ -68,9 +68,16 @@ func setup(h) -> void:
 	_lbl(tv, "PLATFORM REFIT", 32, GOLD, true)
 	_sub_label = _lbl(tv, "", 15, DIM)
 	_sub_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var scrap_icon := TextureRect.new()
+	scrap_icon.texture = load("res://assets/ui/scrap.svg")
+	scrap_icon.custom_minimum_size = Vector2(40, 40)
+	scrap_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	scrap_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	scrap_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hdr.add_child(scrap_icon)
 	_gold_label = _lbl(hdr, "", 30, GOLD, true)
 	_gold_label.custom_minimum_size = Vector2(200, 0)
-	_gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var close := _btn(hdr, "✕  Close (P)", func(): hud.toggle_shop(), 16)
 	close.custom_minimum_size = Vector2(140, 44)
 	outer.add_child(_rule())
@@ -176,7 +183,7 @@ func update_gold() -> void:
 	var p = game.player
 	if p == null:
 		return
-	_gold_label.text = "◈ %d" % int(p.gold)
+	_gold_label.text = "%d scrap" % int(p.gold)
 	var where: String = "At your dropship — refit available" if game.in_fountain(p) or not p.alive else "Browse only — return to your dropship (B) to refit"
 	_sub_label.text = "%s  ·  %s  ·  hardpoints: %s  ·  %s" % [p.display_name, D.FRAMES[p.spec.frame].name, ", ".join(D.FRAMES[p.spec.frame].families), where]
 
@@ -319,8 +326,8 @@ func _card(id: String, w: float = 246.0) -> Control:
 		stats.append("%s %s" % [fmt_stat(k, it.stats[k]), SHORT_STATS.get(k, k)])
 	var sl := _lbl(v, " · ".join(stats.slice(0, 2 if w > 230.0 else 1)) if stats.size() else it.desc, 12, TEXT if fits else DIM)
 	sl.clip_text = true
-	var status := "✔ FITTED" if owned and it.family != "consumable" else ("◈ %d" % price)
-	var col := GOOD if owned else (GOLD if why == "" else (BAD if why == "Not enough credits" else DIM))
+	var status := "✔ FITTED" if owned and it.family != "consumable" else ("⚙ %d" % price)
+	var col := GOOD if owned else (GOLD if why == "" else (BAD if why == "Not enough scrap" else DIM))
 	_lbl(v, status, 15, col, true)
 	return card
 
@@ -375,7 +382,7 @@ func _fill_detail() -> void:
 	var from: String = it.get("from", "")
 	if from != "":
 		var have: bool = from in p.items
-		_lbl(_detail, "Upgrades %s%s" % [D.ITEMS[from].name, ("  (owned: −◈%d)" % int(D.ITEMS[from].cost)) if have else ""], 14, GOOD if have else DIM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_lbl(_detail, "Upgrades %s%s" % [D.ITEMS[from].name, ("  (owned: −⚙%d)" % int(D.ITEMS[from].cost)) if have else ""], 14, GOOD if have else DIM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var into: Array = []
 	for oid in D.ITEM_ORDER:
 		if D.ITEMS[oid].get("from", "") == id:
@@ -389,10 +396,10 @@ func _fill_detail() -> void:
 	_detail.add_child(spacer)
 	var why: String = p.can_buy(id)
 	if why != "":
-		var w := _lbl(_detail, why, 15, BAD if why == "Not enough credits" else DIM)
+		var w := _lbl(_detail, why, 15, BAD if why == "Not enough scrap" else DIM)
 		w.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		w.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var buy := _btn(_detail, "BUY   ◈ %d" % p.price_for(id), func(): _try_buy(id), 22)
+	var buy := _btn(_detail, "BUY   ⚙ %d" % p.price_for(id), func(): _try_buy(id), 22)
 	buy.custom_minimum_size = Vector2(0, 56)
 	buy.disabled = why != ""
 	if why == "":
@@ -414,7 +421,7 @@ func _fill_slots() -> void:
 		if i < p.items.size():
 			var it: Dictionary = D.ITEMS[p.items[i]]
 			b.text = it.name
-			b.tooltip_text = "Sell for ◈%d" % int(it.cost * 0.6)
+			b.tooltip_text = "Sell for ⚙%d" % int(it.cost * 0.6)
 			b.add_theme_color_override("font_color", FAMILY_COLORS[it.family].lerp(TEXT, 0.4))
 			b.add_theme_stylebox_override("normal", _box(Color(0.12, 0.085, 0.055, 0.95), FAMILY_COLORS[it.family].darkened(0.3), 6, 1))
 			b.add_theme_stylebox_override("hover", _box(Color(0.25, 0.08, 0.06, 0.95), BAD, 6, 1))

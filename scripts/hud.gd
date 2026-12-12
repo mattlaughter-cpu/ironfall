@@ -275,6 +275,14 @@ func _build_bottom() -> void:
 		item_boxes.append(slot)
 	var gh := HBoxContainer.new()
 	right.add_child(gh)
+	var scrap_icon := TextureRect.new()
+	scrap_icon.texture = load("res://assets/ui/scrap.svg")
+	scrap_icon.custom_minimum_size = Vector2(30, 30)
+	scrap_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	scrap_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	scrap_icon.tooltip_text = "Scrap: earned from last hits, kills, assists, camps and turrets. Spend it in the shop (P)."
+	scrap_icon.mouse_filter = Control.MOUSE_FILTER_PASS
+	gh.add_child(scrap_icon)
 	gold_label = _label(gh, "0", 22, C_GOLD)
 	gold_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(gh, "SHOP (P)", toggle_shop, 14)
@@ -616,7 +624,7 @@ func refresh() -> void:
 	en_bar.value = p.energy
 	en_text.text = "%d / %d" % [int(p.energy), int(p.max_energy)]
 	stats_label.text = "AD %d   AP %d   ARM %d\nAS %.2f   MS %.1f   CDR %d%%\nK/D/A %d/%d/%d   CS %d" % [p.ad, p.ap, p.armor, p.attack_speed, p.speed_now(), int(p.cdr * 100), p.kills, p.deaths, p.assists, p.cs]
-	gold_label.text = "◈ %d" % int(p.gold)
+	gold_label.text = "%d" % int(p.gold)
 	for s in ability_boxes:
 		var ab: Dictionary = ability_boxes[s]
 		ab.plus.visible = p.can_rank_up(s)
@@ -719,7 +727,7 @@ func show_scoreboard(v: bool) -> void:
 			if h.team != t:
 				continue
 			var items := ", ".join(h.items.map(func(i): return D.ITEMS[i].name))
-			txt += "  %s%-10s  lv %2d   %d/%d/%d   cs %3d   ◈%5d   %s\n" % ["▶ " if h.is_player else "   ", h.display_name, h.level, h.kills, h.deaths, h.assists, h.cs, int(h.gold), items]
+			txt += "  %s%-10s  lv %2d   %d/%d/%d   cs %3d   ⚙%5d   %s\n" % ["▶ " if h.is_player else "   ", h.display_name, h.level, h.kills, h.deaths, h.assists, h.cs, int(h.gold), items]
 		txt += "\n"
 	score_text.text = txt
 

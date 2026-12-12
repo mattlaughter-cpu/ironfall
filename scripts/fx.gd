@@ -323,6 +323,154 @@ func float_text(pos: Vector3, text: String, col: Color, size: int = 64) -> void:
 	tw.chain().tween_callback(l.queue_free)
 
 
+var _scrap_parts: Array = []   # [[mesh, material, transform], ...]
+
+## Chunky cog for the scrap pop: 8 square teeth, a rim, a bored hub. Axis along +Y.
+func _cog_mesh(r: float, t: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var disk := CylinderMesh.new()
+	disk.top_radius = r
+	disk.bottom_radius = r
+	disk.height = t
+	disk.radial_segments = 24
+	disk.rings = 1
+	st.append_from(disk, 0, Transform3D.IDENTITY)
+	var tooth := BoxMesh.new()
+	tooth.size = Vector3(r * 0.42, t, r * 0.4)
+	for i in 8:
+		var a := TAU * i / 8.0
+		st.append_from(tooth, 0, Transform3D(Basis(Vector3.UP, a), Vector3(sin(a), 0, cos(a)) * r * 1.12))
+	st.generate_normals()
+	return st.commit()
+
+
+func _scrap_kit() -> Array:
+	if not _scrap_parts.is_empty():
+		return _scrap_parts
+	# Bright, mostly self-lit brass so it reads at night and against busy ground; low metallic
+	# so it doesn't mirror the dark sky and go brown.
+	var brass := StandardMaterial3D.new()
+	brass.no_depth_test = true   # always drawn over units and props
+	brass.render_priority = 1
+	brass.albedo_color = Color(0.92, 0.6, 0.18)
+	brass.metallic = 0.35
+	brass.roughness = 0.35
+	brass.emission_enabled = true
+	brass.emission = Color(0.95, 0.55, 0.12)
+	brass.emission_energy_multiplier = 0.55
+	brass.rim_enabled = true
+	brass.rim = 0.7
+	brass.rim_tint = 0.6
+	var rim := StandardMaterial3D.new()
+	rim.no_depth_test = true   # always drawn over units and props
+	rim.render_priority = 2
+	rim.albedo_color = Color(0.55, 0.33, 0.1)
+	rim.metallic = 0.4
+	rim.roughness = 0.45
+	rim.emission_enabled = true
+	rim.emission = Color(0.7, 0.38, 0.1)
+	rim.emission_energy_multiplier = 0.35
+	var steel := StandardMaterial3D.new()
+	steel.no_depth_test = true   # always drawn over units and props
+	steel.render_priority = 3
+	steel.albedo_color = Color(0.85, 0.88, 0.92)
+	steel.metallic = 0.3
+	steel.roughness = 0.3
+	steel.emission_enabled = true
+	steel.emission = Color(0.75, 0.82, 0.92)
+	steel.emission_energy_multiplier = 0.35
+	var dark := StandardMaterial3D.new()
+	dark.no_depth_test = true   # always drawn over units and props
+	dark.render_priority = 4
+	dark.albedo_color = Color(0.05, 0.04, 0.03)
+	dark.roughness = 0.6
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.2
+	ring.outer_radius = 0.26
+	ring.rings = 24
+	ring.ring_segments = 8
+	var nut := CylinderMesh.new()
+	nut.top_radius = 0.14
+	nut.bottom_radius = 0.14
+	nut.height = 0.16
+	nut.radial_segments = 6
+	nut.rings = 1
+	var hole := CylinderMesh.new()
+	hole.top_radius = 0.06
+	hole.bottom_radius = 0.06
+	hole.height = 0.18
+	hole.radial_segments = 10
+	hole.rings = 1
+	var face := Basis(Vector3.RIGHT, PI * 0.5)   # axis along local Z: the cog faces the viewer
+	_scrap_parts = [
+		[_cog_mesh(0.34, 0.1), brass, Transform3D(face, Vector3.ZERO)],
+		[ring, rim, Transform3D(face.scaled(Vector3(1, 1.6, 1)), Vector3.ZERO)],
+		[nut, steel, Transform3D(face, Vector3.ZERO)],
+		[hole, dark, Transform3D(face, Vector3.ZERO)],
+	]
+	return _scrap_parts
+
+
+## Scrap reward pop: a brass cog with a steel nut springs up over the unit's head, spins like a
+## coin while it rises, then shrinks away. Shown for the player's own last hits and kill credit.
+func scrap_pop(pos: Vector3, amount: int, big: bool = false) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	add_child(root)
+	# pop (scale) -> tilt (face the camera, which looks down ~57° from +Z) -> spin (coin flip).
+	var pop := Node3D.new()
+	root.add_child(pop)
+	var tilt := Node3D.new()
+	tilt.rotation.x = -deg_to_rad(50.0)
+	pop.add_child(tilt)
+	var spin := Node3D.new()
+	tilt.add_child(spin)
+	for part in _scrap_kit():
+		var mi := MeshInstance3D.new()
+		mi.mesh = part[0]
+		mi.material_override = part[1]
+		mi.transform = part[2]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		spin.add_child(mi)
+	var l := Label3D.new()
+	l.text = "+%d" % amount
+	l.modulate = Color(1.0, 0.86, 0.42)
+	l.outline_modulate = Color(0.05, 0.03, 0.0, 0.9)
+	l.outline_size = 14
+	l.font_size = 60 if big else 46
+	l.pixel_size = 0.012
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.render_priority = 5
+	l.position = Vector3(0, 1.0 if not big else 1.3, 0)
+	root.add_child(l)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.72, 0.35)
+	light.light_energy = 2.0
+	light.omni_range = 4.0
+	light.shadow_enabled = false
+	root.add_child(light)
+	var sz := 2.1 if big else 1.6
+	var dur := 1.3 if big else 1.05
+	pop.scale = Vector3.ONE * 0.05
+	l.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(pop, "scale", Vector3.ONE * sz * 1.25, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pop, "scale", Vector3.ONE * sz, 0.12)
+	tw.tween_interval(dur - 0.5)
+	tw.tween_property(pop, "scale", Vector3.ONE * 0.02, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.tween_callback(root.queue_free)
+	var mv := create_tween()
+	mv.set_parallel(true)
+	mv.tween_property(root, "position:y", pos.y + (1.7 if big else 1.3), dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	# One full turn (two for big rewards), easing out so it settles face-on to the camera.
+	mv.tween_property(spin, "rotation:y", TAU * (1.0 if not big else 2.0), dur).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	mv.tween_property(l, "modulate:a", 1.0, 0.12)
+	mv.tween_property(l, "modulate:a", 0.0, 0.25).set_delay(dur - 0.1)
+	mv.tween_property(light, "light_energy", 0.0, 0.9).set_delay(0.2)
+
+
 func beam_line(from: Vector3, to: Vector3, col: Color, width: float, t: float) -> void:
 	var mi := MeshInstance3D.new()
 	var b := BoxMesh.new()

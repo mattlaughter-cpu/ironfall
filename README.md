@@ -25,7 +25,7 @@ godot --path ~/Projects/moba
   | Tesla | Reactor | Arc Bolt, EMP Field, Phase Blink, Chain Storm |
 
 - **Progression:** levels 1–18, one skill point per level. Basic abilities are capped at rank ⌈level/2⌉. The ultimate (R) unlocks at levels 6, 11 and 16. HP, damage, armor, attack speed and energy all scale with level.
-- **Credits (gold) and platform upgrades:** you earn credits from last hits, kills, assists, camps and turrets, plus a passive trickle. Spend them at your dropship (P). Each platform mounts only certain upgrade families (plating, melee, ballistic, energy, servo, mobility, core). Owning the previous tier discounts the upgrade. The Command Module fits every platform.
+- **Scrap and platform upgrades:** you earn scrap from last hits, kills, assists, camps and turrets, plus a passive trickle. Spend it at your dropship (P). Whenever you get the last hit or the kill credit, a brass scrap cog pops up over the wreck, spins and shows what you salvaged. Each platform mounts only certain upgrade families (plating, melee, ballistic, energy, servo, mobility, core). Owning the previous tier discounts the upgrade. The Command Module fits every platform.
 - **Bots:** they lane behind their wave, last-hit, respect turret range, trade when ahead, use abilities, retreat and recall, and shop. Junglers clear camps and gank.
 - **Fog of war:** you only see what your team's units can see.
 
