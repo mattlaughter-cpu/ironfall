@@ -1,0 +1,346 @@
+extends Node3D
+## Visual effects: explosions, shockwaves, muzzle flashes, slashes, telegraphs, recall beams,
+## floating combat text. Everything is fire-and-forget and frees itself.
+
+const D = preload("res://scripts/data.gd")
+const FIRE_SHADER := preload("res://shaders/fire.gdshader")
+const SMOKE_SHADER := preload("res://shaders/smoke.gdshader")
+const RING_SHADER := preload("res://shaders/ring.gdshader")
+
+var game: Node
+var _spark_mesh: QuadMesh
+var _smoke_mesh: QuadMesh
+var _fire_mesh: QuadMesh
+var _recall := {}
+
+
+func _ready() -> void:
+	_spark_mesh = _pmesh(FIRE_SHADER, 0.35)
+	_fire_mesh = _pmesh(FIRE_SHADER, 1.8)
+	_smoke_mesh = _pmesh(SMOKE_SHADER, 3.0)
+
+
+func _pmesh(shader: Shader, size: float) -> QuadMesh:
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size)
+	var m := ShaderMaterial.new()
+	m.shader = shader
+	q.material = m
+	return q
+
+
+func _life(n: Node, t: float) -> void:
+	get_tree().create_timer(t).timeout.connect(n.queue_free)
+
+
+func _burst(pos: Vector3, mesh: Mesh, amount: int, lifetime: float, vel: Vector2, spread: float, col_start: Color, col_end: Color, scale_range: Vector2, gravity: Vector3 = Vector3(0, -9, 0), radius: float = 0.3) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.amount = amount
+	p.lifetime = lifetime
+	p.draw_pass_1 = mesh
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	m.emission_sphere_radius = radius
+	m.direction = Vector3.UP
+	m.spread = spread
+	m.initial_velocity_min = vel.x
+	m.initial_velocity_max = vel.y
+	m.gravity = gravity
+	m.damping_min = 1.0
+	m.damping_max = 3.0
+	m.scale_min = scale_range.x
+	m.scale_max = scale_range.y
+	var g := Gradient.new()
+	g.set_color(0, col_start)
+	g.set_color(1, col_end)
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	m.color_ramp = gt
+	p.process_material = m
+	p.position = pos
+	p.visibility_aabb = AABB(Vector3(-15, -5, -15), Vector3(30, 30, 30))
+	add_child(p)
+	p.emitting = true
+	_life(p, lifetime + 0.5)
+	return p
+
+
+func _flash_light(pos: Vector3, col: Color, energy: float, rng: float, t: float) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = col
+	l.light_energy = energy
+	l.omni_range = rng
+	l.position = pos
+	add_child(l)
+	var tw := create_tween()
+	tw.tween_property(l, "light_energy", 0.0, t)
+	tw.tween_callback(l.queue_free)
+
+
+func _snd(group: String, pos: Vector3, vol: float = 0.0, pitch: float = 1.0) -> void:
+	if game and game.get("sfx"):
+		game.sfx.at(group, pos, vol, pitch)
+
+
+func explosion(pos: Vector3, size: float, col: Color) -> void:
+	if size >= 3.5:
+		_snd("explode_big", pos, 2.0, 0.9)
+		_snd("explode", pos, -2.0, 0.7)
+	elif size >= 1.6:
+		_snd("explode", pos, -4.0, 1.05 - size * 0.05)
+	else:
+		_snd("explode", pos, -13.0, 1.25)
+	_burst(pos, _fire_mesh, int(14 + size * 6), 0.7, Vector2(2, 7) * sqrt(size), 180, Color(1, 0.85, 0.5, 1), Color(0.6, 0.15, 0.02, 0), Vector2(0.5, 1.2) * sqrt(size), Vector3(0, 2, 0), 0.4 * size)
+	_burst(pos, _spark_mesh, int(10 + size * 6), 0.9, Vector2(6, 14), 70, Color(1, 0.9, 0.6, 1), Color(1, 0.4, 0.1, 0), Vector2(0.6, 1.2), Vector3(0, -18, 0))
+	_burst(pos + Vector3(0, 0.5, 0), _smoke_mesh, int(4 + size * 2), 2.2, Vector2(1, 3), 60, Color(0.15, 0.13, 0.12, 0.7), Color(0.3, 0.29, 0.28, 0), Vector2(0.6, 1.4) * sqrt(size), Vector3(0, 1, 0), 0.5 * size)
+	_flash_light(pos + Vector3(0, 1, 0), Color(1.0, 0.6, 0.3).lerp(col, 0.3), 4.0 * size, 6.0 + size * 3.0, 0.35)
+
+
+func melee_hit(pos: Vector3, col: Color) -> void:
+	_snd("hit_light", pos, -12.0)
+	_burst(pos, _spark_mesh, 10, 0.35, Vector2(5, 10), 80, Color(1, 0.95, 0.7, 1), Color(col.r, col.g, col.b, 0), Vector2(0.5, 1.0), Vector3(0, -15, 0))
+
+
+func muzzle(pos: Vector3, col: Color) -> void:
+	_burst(pos, _spark_mesh, 6, 0.2, Vector2(3, 6), 40, Color(1, 1, 0.9, 1), Color(col.r, col.g, col.b, 0), Vector2(1.0, 2.0), Vector3.ZERO)
+	_burst(pos, _smoke_mesh, 3, 1.1, Vector2(0.5, 1.5), 50, Color(0.9, 0.88, 0.85, 0.35), Color(0.8, 0.78, 0.75, 0), Vector2(0.3, 0.55), Vector3(0, 1.2, 0), 0.2)
+	_flash_light(pos, col, 3.0, 6.0, 0.12)
+
+
+func slash(pos: Vector3, col: Color) -> void:
+	_snd("blade", pos, -3.0)
+	_snd("clang", pos, -8.0, 1.2)
+	var p := pos + Vector3(0, 1.4, 0)
+	var arc := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 1.6
+	tor.outer_radius = 1.85
+	arc.mesh = tor
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = col.lightened(0.4)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.emission_enabled = true
+	m.emission = col
+	m.emission_energy_multiplier = 5.0
+	arc.material_override = m
+	arc.position = p
+	arc.rotation = Vector3(randf_range(-0.8, 0.8), randf() * TAU, randf_range(-0.4, 0.4))
+	arc.scale = Vector3(1, 0.15, 1)
+	add_child(arc)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(arc, "scale", Vector3(1.6, 0.05, 1.6), 0.25)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.25)
+	tw.chain().tween_callback(arc.queue_free)
+	melee_hit(pos + Vector3(0, 1, 0), col)
+
+
+func _ground_ring(pos: Vector3, radius: float, col: Color, thickness: float = 0.1, fill: float = 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.orientation = PlaneMesh.FACE_Y
+	q.size = Vector2(radius * 2, radius * 2)
+	mi.mesh = q
+	var m := ShaderMaterial.new()
+	m.shader = RING_SHADER
+	m.set_shader_parameter("color", col)
+	m.set_shader_parameter("thickness", thickness)
+	m.set_shader_parameter("fill", fill)
+	mi.material_override = m
+	mi.position = pos + Vector3(0, 0.2, 0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+
+func shockwave(pos: Vector3, radius: float, col: Color) -> void:
+	var r := _ground_ring(pos, radius, Color(col.r, col.g, col.b, 1.0), 0.25, 0.15)
+	r.scale = Vector3(0.1, 1, 0.1)
+	var m: ShaderMaterial = r.material_override
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(r, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(a): m.set_shader_parameter("color", Color(col.r, col.g, col.b, a)), 1.0, 0.0, 0.45)
+	tw.chain().tween_callback(r.queue_free)
+	_burst(pos + Vector3(0, 0.3, 0), _smoke_mesh, 10, 1.2, Vector2(4, 8) * sqrt(radius / 5.0), 85, Color(0.35, 0.32, 0.3, 0.6), Color(0.35, 0.32, 0.3, 0), Vector2(0.5, 1.0), Vector3(0, 0.5, 0), radius * 0.3)
+
+
+func telegraph(pos: Vector3, radius: float, t: float, col: Color) -> void:
+	var r := _ground_ring(pos, radius, Color(col.r, col.g, col.b, 0.9), 0.06, 0.25)
+	var m: ShaderMaterial = r.material_override
+	m.set_shader_parameter("pulse", 0.4)
+	_life(r, t)
+
+
+func thruster_trail(hero, col: Color) -> void:
+	var p := GPUParticles3D.new()
+	p.amount = 30
+	p.lifetime = 0.5
+	p.draw_pass_1 = _fire_mesh
+	var m := ParticleProcessMaterial.new()
+	m.direction = Vector3.UP
+	m.spread = 30
+	m.initial_velocity_min = 1
+	m.initial_velocity_max = 3
+	m.gravity = Vector3.ZERO
+	m.scale_min = 0.3
+	m.scale_max = 0.6
+	var g := Gradient.new()
+	g.set_color(0, Color(col.r, col.g, col.b, 0.9).lightened(0.3))
+	g.set_color(1, Color(col.r, col.g, col.b, 0))
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	m.color_ramp = gt
+	p.process_material = m
+	p.local_coords = false
+	p.position.y = 1.2
+	hero.add_child(p)
+	_life(p, 0.8)
+
+
+func shield_bubble(hero, t: float, col: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var s := SphereMesh.new()
+	s.radius = 2.2
+	s.height = 4.4
+	mi.mesh = s
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(col.r, col.g, col.b, 0.12)
+	m.rim_enabled = true
+	m.emission_enabled = true
+	m.emission = col
+	m.emission_energy_multiplier = 0.6
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	mi.position.y = 1.6
+	hero.add_child(mi)
+	var tw := create_tween()
+	tw.tween_interval(maxf(0.0, t - 0.3))
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.3)
+	tw.tween_callback(mi.queue_free)
+
+
+func haste(hero, t: float, col: Color) -> void:
+	var p := GPUParticles3D.new()
+	p.amount = 24
+	p.lifetime = 0.4
+	p.draw_pass_1 = _spark_mesh
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	m.emission_sphere_radius = 0.8
+	m.gravity = Vector3(0, 2, 0)
+	m.color = col.lightened(0.3)
+	p.process_material = m
+	p.local_coords = false
+	p.position.y = 1.0
+	hero.add_child(p)
+	_life(p, t)
+
+
+func blink(pos: Vector3, col: Color) -> void:
+	_snd("steam", pos, -7.0, 1.35)
+	_burst(pos + Vector3(0, 1.4, 0), _spark_mesh, 30, 0.5, Vector2(3, 8), 180, Color(1, 1, 1, 1), Color(col.r, col.g, col.b, 0), Vector2(0.8, 1.6), Vector3.ZERO, 0.8)
+	_flash_light(pos + Vector3(0, 1.5, 0), col, 5.0, 8.0, 0.25)
+
+
+func make_fire_at(pos: Vector3) -> void:
+	if game and game.map:
+		game.map.make_fire(pos, 1.1, true)
+
+
+func recall_start(hero) -> void:
+	recall_cancel(hero)
+	if game and game.get("sfx"):
+		game.sfx.attach_loop(hero, "loop_recall", -6.0, "recall")
+		game.sfx.set_loop_level(hero, 1.0, "recall")
+	var col: Color = D.TEAM_COLORS[hero.team].lightened(0.3)
+	var beam := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = 1.4
+	c.bottom_radius = 1.4
+	c.height = 30.0
+	beam.mesh = c
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(col.r, col.g, col.b, 0.0)
+	m.emission_enabled = true
+	m.emission = col
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam.material_override = m
+	beam.position.y = 15.0
+	hero.add_child(beam)
+	var tw := create_tween()
+	tw.tween_property(m, "albedo_color:a", 0.35, 6.0)
+	_recall[hero] = beam
+
+
+func recall_cancel(hero) -> void:
+	if game and game.get("sfx"):
+		game.sfx.detach_loop(hero, "recall")
+	if _recall.has(hero):
+		var b = _recall[hero]
+		if is_instance_valid(b):
+			b.queue_free()
+		_recall.erase(hero)
+
+
+func level_up(hero) -> void:
+	if game and game.get("sfx"):
+		if hero == game.player:
+			game.sfx.ui("levelup", -3.0)
+		else:
+			game.sfx.at("levelup", hero.global_position, -12.0)
+	var col := Color(1.0, 0.85, 0.3)
+	var r := _ground_ring(hero.global_position, 3.0, Color(col.r, col.g, col.b, 1.0), 0.15, 0.1)
+	var tw := create_tween()
+	tw.tween_property(r, "scale", Vector3(1.8, 1, 1.8), 0.6)
+	tw.tween_callback(r.queue_free)
+	_burst(hero.global_position + Vector3(0, 0.5, 0), _spark_mesh, 30, 1.0, Vector2(4, 9), 25, Color(1, 0.95, 0.6, 1), Color(1, 0.7, 0.2, 0), Vector2(0.6, 1.2), Vector3(0, -4, 0), 1.0)
+
+
+func float_text(pos: Vector3, text: String, col: Color, size: int = 64) -> void:
+	var l := Label3D.new()
+	l.text = text
+	l.modulate = col
+	l.outline_modulate = Color(0, 0, 0, 0.85)
+	l.outline_size = 14
+	l.font_size = size
+	l.pixel_size = 0.012
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.position = pos + Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6))
+	add_child(l)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(l, "position:y", l.position.y + 2.5, 0.9).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(l, "modulate:a", 0.0, 0.9).set_delay(0.35)
+	tw.chain().tween_callback(l.queue_free)
+
+
+func beam_line(from: Vector3, to: Vector3, col: Color, width: float, t: float) -> void:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = Vector3(width, width, 1.0)
+	mi.mesh = b
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = col.lightened(0.5)
+	m.emission_enabled = true
+	m.emission = col
+	m.emission_energy_multiplier = 8.0
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mi.material_override = m
+	add_child(mi)
+	mi.global_position = (from + to) * 0.5
+	mi.look_at(to, Vector3.UP)
+	mi.scale = Vector3(1, 1, from.distance_to(to))
+	var tw := create_tween()
+	tw.tween_property(m, "albedo_color:a", 0.0, t)
+	tw.tween_callback(mi.queue_free)
+	_flash_light(to, col, 3.0, 7.0, t)

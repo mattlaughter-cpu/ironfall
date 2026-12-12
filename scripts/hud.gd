@@ -1,0 +1,1118 @@
+extends CanvasLayer
+## Full HUD: hero select, ability bar (cooldowns, ranks, level-up), stats, items, health bars
+## over units, minimap, platform-upgrade shop, scoreboard, kill feed, announcements, aim indicators.
+
+const D = preload("res://scripts/data.gd")
+const Unit = preload("res://scripts/unit.gd")
+const Abilities = preload("res://scripts/abilities.gd")
+const RING_SHADER := preload("res://shaders/ring.gdshader")
+
+const C_PANEL := Color(0.085, 0.06, 0.04, 0.93)
+const C_EDGE := Color(0.82, 0.62, 0.32, 0.75)
+const C_GOLD := Color(1.0, 0.82, 0.35)
+const C_TEXT := Color(0.93, 0.88, 0.8)
+const C_DIM := Color(0.66, 0.6, 0.52)
+const SLOT_COLORS := {"Q": Color(0.35, 0.7, 1.0), "W": Color(0.4, 1.0, 0.6), "E": Color(1.0, 0.75, 0.3), "R": Color(1.0, 0.35, 0.35)}
+
+var game: Node
+var font: Font
+var serif: Font
+var root: Control
+var bars: Control
+var top_label: Label
+var clock_label: Label
+var announce_label: Label
+var toast_label: Label
+var feed: VBoxContainer
+var bottom: Control
+var portrait_name: Label
+var level_label: Label
+var xp_bar: ProgressBar
+var hp_bar: ProgressBar
+var hp_text: Label
+var en_bar: ProgressBar
+var en_text: Label
+var stats_label: Label
+var gold_label: Label
+var ability_boxes := {}
+var item_boxes: Array = []
+var minimap: Control
+var minimap_tex: TextureRect
+var minimap_panel: PanelContainer
+var ward_button: Button
+var _mm_hover := false
+var _mm_scale := 1.0
+const MM_HOVER_SCALE := 1.4
+var shop: PanelContainer
+var shop_list: GridContainer
+var shop_info: Label
+var scoreboard: PanelContainer
+var score_text: RichTextLabel
+var select_screen: Control
+var over_screen: Control
+var menu: Control
+var death_label: Label
+var tooltip: PanelContainer
+var tooltip_label: RichTextLabel
+var buff_label: Label
+
+var aim_range: MeshInstance3D
+var aim_area: MeshInstance3D
+var aim_line: MeshInstance3D
+var _aim_slot := ""
+var _announce_t := 0.0
+var _toast_t := 0.0
+var _mm_vp: SubViewport
+var _mm_cam: Camera3D
+
+
+func _ready() -> void:
+	layer = 10
+	var sf := SystemFont.new()
+	sf.font_names = PackedStringArray(["Rajdhani", "Oxanium", "Exo 2", "Inter", "Noto Sans", "DejaVu Sans"])
+	sf.font_weight = 600
+	font = sf
+	var ss := SystemFont.new()
+	ss.font_names = PackedStringArray(["Noto Serif", "Liberation Serif", "DejaVu Serif"])
+	ss.font_weight = 700
+	serif = ss
+	root = Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+	var th := Theme.new()
+	th.default_font = font
+	th.default_font_size = 16
+	root.theme = th
+	bars = BarsLayer.new()
+	bars.hud = self
+	bars.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(bars)
+	_build_top()
+	_build_bottom()
+	_build_minimap()
+	_build_shop()
+	_build_scoreboard()
+	_build_messages()
+	_build_tooltip()
+	_build_menu()
+	_build_aim()
+	_set_ingame_visible(false)
+
+
+# ---------------------------------------------------------------------------------------------
+# Styling helpers
+# ---------------------------------------------------------------------------------------------
+
+func _style(bg: Color, edge: Color = C_EDGE, radius: int = 6, border: int = 1) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = edge
+	s.set_border_width_all(border)
+	s.set_corner_radius_all(radius)
+	s.content_margin_left = 8
+	s.content_margin_right = 8
+	s.content_margin_top = 6
+	s.content_margin_bottom = 6
+	s.shadow_color = Color(0, 0, 0, 0.45)
+	s.shadow_size = 6
+	return s
+
+
+## Anchor a control and place it by offsets from that anchor (Control.position ignores anchors).
+func _anchor(c: Control, preset: int, off: Vector2) -> void:
+	c.set_anchors_preset(preset)
+	var sz := c.custom_minimum_size
+	c.offset_left = off.x
+	c.offset_top = off.y
+	c.offset_right = off.x + sz.x
+	c.offset_bottom = off.y + sz.y
+
+
+func _panel(parent: Control) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _style(C_PANEL))
+	parent.add_child(p)
+	return p
+
+
+func _label(parent: Node, text: String, size: int = 16, col: Color = C_TEXT) -> Label:
+	var l := Label.new()
+	l.text = text
+	if size >= 22:
+		l.add_theme_font_override("font", serif)
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	l.add_theme_constant_override("outline_size", 4)
+	parent.add_child(l)
+	return l
+
+
+func _bar(parent: Control, col: Color, h: float) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.show_percentage = false
+	b.custom_minimum_size = Vector2(0, h)
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.02, 0.02, 0.03, 0.9)
+	bg.set_corner_radius_all(3)
+	bg.border_color = Color(0, 0, 0, 1)
+	bg.set_border_width_all(1)
+	var fg := StyleBoxFlat.new()
+	fg.bg_color = col
+	fg.set_corner_radius_all(3)
+	b.add_theme_stylebox_override("background", bg)
+	b.add_theme_stylebox_override("fill", fg)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(b)
+	return b
+
+
+func _button(parent: Control, text: String, cb: Callable, size: int = 18) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.add_theme_font_size_override("font_size", size)
+	b.add_theme_stylebox_override("normal", _style(Color(0.16, 0.11, 0.07, 0.95)))
+	b.add_theme_stylebox_override("hover", _style(Color(0.2, 0.18, 0.12, 0.98), C_GOLD))
+	b.add_theme_stylebox_override("pressed", _style(Color(0.28, 0.22, 0.1, 1.0), C_GOLD))
+	b.add_theme_stylebox_override("disabled", _style(Color(0.08, 0.08, 0.09, 0.8), Color(0.3, 0.3, 0.3, 0.5)))
+	b.add_theme_color_override("font_color", C_TEXT)
+	b.add_theme_color_override("font_hover_color", C_GOLD)
+	b.pressed.connect(cb)
+	b.focus_mode = Control.FOCUS_NONE
+	parent.add_child(b)
+	return b
+
+
+# ---------------------------------------------------------------------------------------------
+# Build
+# ---------------------------------------------------------------------------------------------
+
+func _build_top() -> void:
+	var p := _panel(root)
+	_anchor(p, Control.PRESET_CENTER_TOP, Vector2(-150, 8))
+	p.custom_minimum_size = Vector2(300, 0)
+	p.name = "Top"
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 18)
+	p.add_child(h)
+	top_label = _label(h, "0  ⚔  0", 24)
+	clock_label = _label(h, "00:00", 20, C_DIM)
+	buff_label = _label(root, "", 15, C_GOLD)
+	buff_label.position = Vector2(16, 12)
+
+
+func _build_bottom() -> void:
+	bottom = _panel(root)
+	bottom.name = "Bottom"
+	bottom.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bottom.custom_minimum_size = Vector2(980, 150)
+	_anchor(bottom, Control.PRESET_CENTER_BOTTOM, Vector2(-490, -158))
+	bottom.mouse_filter = Control.MOUSE_FILTER_STOP
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	bottom.add_child(h)
+	# Portrait / level / stats
+	var left := VBoxContainer.new()
+	left.custom_minimum_size = Vector2(190, 0)
+	h.add_child(left)
+	portrait_name = _label(left, "—", 22, C_GOLD)
+	level_label = _label(left, "Level 1", 16)
+	xp_bar = _bar(left, Color(0.6, 0.4, 1.0), 6)
+	stats_label = _label(left, "", 13, C_DIM)
+	# Abilities + bars
+	var mid := VBoxContainer.new()
+	mid.custom_minimum_size = Vector2(430, 0)
+	mid.add_theme_constant_override("separation", 6)
+	h.add_child(mid)
+	var ab := HBoxContainer.new()
+	ab.add_theme_constant_override("separation", 10)
+	ab.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid.add_child(ab)
+	for s in ["Q", "W", "E", "R"]:
+		ability_boxes[s] = _ability_box(ab, s)
+	var hpw := Control.new()
+	hpw.custom_minimum_size = Vector2(0, 20)
+	mid.add_child(hpw)
+	hp_bar = _bar(hpw, Color(0.25, 0.85, 0.35), 20)
+	hp_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hp_text = _label(hpw, "", 14)
+	hp_text.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hp_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var enw := Control.new()
+	enw.custom_minimum_size = Vector2(0, 14)
+	mid.add_child(enw)
+	en_bar = _bar(enw, Color(0.25, 0.6, 1.0), 14)
+	en_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	en_text = _label(enw, "", 12)
+	en_text.set_anchors_preset(Control.PRESET_FULL_RECT)
+	en_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Items + gold
+	var right := VBoxContainer.new()
+	right.custom_minimum_size = Vector2(300, 0)
+	h.add_child(right)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	right.add_child(grid)
+	for i in D.MAX_ITEMS:
+		var slot := Button.new()
+		slot.custom_minimum_size = Vector2(92, 40)
+		slot.clip_text = true
+		slot.add_theme_font_size_override("font_size", 12)
+		slot.add_theme_stylebox_override("normal", _style(Color(0.12, 0.085, 0.055, 0.95), Color(0.55, 0.42, 0.25, 0.6), 4))
+		slot.add_theme_stylebox_override("hover", _style(Color(0.16, 0.15, 0.12, 0.98), C_GOLD, 4))
+		slot.focus_mode = Control.FOCUS_NONE
+		var idx := i
+		slot.pressed.connect(func(): _item_clicked(idx))
+		slot.mouse_entered.connect(func(): _item_hover(idx))
+		slot.mouse_exited.connect(_hide_tooltip)
+		grid.add_child(slot)
+		item_boxes.append(slot)
+	var gh := HBoxContainer.new()
+	right.add_child(gh)
+	gold_label = _label(gh, "0", 22, C_GOLD)
+	gold_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_button(gh, "SHOP (P)", toggle_shop, 14)
+	_button(gh, "RECALL (B)", _recall_pressed, 14)
+	ward_button = _button(gh, "WARD (G)", func(): game.begin_ward_aim(), 14)
+	ward_button.tooltip_text = "Place a clockwork watch-lantern: reveals the area around it for 2½ min"
+	death_label = _label(root, "", 34, Color(1, 0.4, 0.35))
+	_anchor(death_label, Control.PRESET_CENTER, Vector2(-200, -80))
+	death_label.custom_minimum_size = Vector2(400, 0)
+	death_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+func _recall_pressed() -> void:
+	if game.player:
+		game.player.start_recall()
+
+
+func _ability_box(parent: Control, slot: String) -> Dictionary:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	parent.add_child(v)
+	var plus := _button(v, "+", func(): _rank(slot), 16)
+	plus.custom_minimum_size = Vector2(86, 22)
+	var box := AbilityIcon.new()
+	box.hud = self
+	box.slot = slot
+	box.custom_minimum_size = Vector2(86, 72)
+	box.mouse_filter = Control.MOUSE_FILTER_STOP
+	box.mouse_entered.connect(func(): _ability_hover(slot))
+	box.mouse_exited.connect(_hide_tooltip)
+	v.add_child(box)
+	return {"plus": plus, "icon": box}
+
+
+func _build_minimap() -> void:
+	var p := _panel(root)
+	p.name = "Minimap"
+	minimap_panel = p
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_anchor(p, Control.PRESET_BOTTOM_RIGHT, Vector2(-288, -288))
+	p.custom_minimum_size = Vector2(280, 280)
+	minimap = MinimapLayer.new()
+	minimap.hud = self
+	minimap.custom_minimum_size = Vector2(264, 264)
+	minimap.mouse_filter = Control.MOUSE_FILTER_STOP
+	minimap.mouse_entered.connect(func(): _mm_hover = true)
+	minimap.mouse_exited.connect(func(): _mm_hover = false)
+	minimap_tex = TextureRect.new()
+	minimap_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
+	minimap_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	minimap_tex.stretch_mode = TextureRect.STRETCH_SCALE
+	minimap_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	minimap_tex.show_behind_parent = true   # markers are drawn by the parent layer: keep them on top
+	minimap_tex.modulate = Color(1.35, 1.35, 1.35)
+	minimap.add_child(minimap_tex)
+	p.add_child(minimap)
+	# Render the map once from above for the minimap background.
+	_mm_vp = SubViewport.new()
+	_mm_vp.size = Vector2i(512, 512)
+	_mm_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_mm_vp.own_world_3d = false
+	add_child(_mm_vp)
+	_mm_cam = Camera3D.new()
+	_mm_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_mm_cam.size = 240.0
+	_mm_cam.far = 400
+	_mm_cam.position = Vector3(0, 200, 0)
+	_mm_cam.rotation_degrees = Vector3(-90, 0, 0)
+	_mm_vp.add_child(_mm_cam)
+	minimap_tex.texture = _mm_vp.get_texture()
+
+
+func _build_shop() -> void:
+	shop = preload("res://scripts/shop_panel.gd").new()
+	shop.name = "Shop"
+	root.add_child(shop)
+	shop.setup(self)
+	_anchor(shop, Control.PRESET_CENTER, Vector2(-650, -390))
+	shop.visible = false
+
+
+func _build_scoreboard() -> void:
+	scoreboard = _panel(root)
+	_anchor(scoreboard, Control.PRESET_CENTER, Vector2(-430, -240))
+	scoreboard.custom_minimum_size = Vector2(860, 420)
+	scoreboard.visible = false
+	score_text = RichTextLabel.new()
+	score_text.bbcode_enabled = true
+	score_text.fit_content = true
+	score_text.custom_minimum_size = Vector2(840, 400)
+	score_text.add_theme_font_override("normal_font", font)
+	score_text.add_theme_font_size_override("normal_font_size", 17)
+	scoreboard.add_child(score_text)
+
+
+var upgrade_popup
+
+func _build_messages() -> void:
+	upgrade_popup = preload("res://scripts/upgrade_popup.gd").new()
+	upgrade_popup.setup(self)
+	root.add_child(upgrade_popup)
+	_anchor(upgrade_popup, Control.PRESET_CENTER_RIGHT, Vector2(-420, -230))
+	announce_label = _label(root, "", 36, C_GOLD)
+	_anchor(announce_label, Control.PRESET_CENTER_TOP, Vector2(-400, 110))
+	announce_label.custom_minimum_size = Vector2(800, 0)
+	announce_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_label = _label(root, "", 20, C_TEXT)
+	_anchor(toast_label, Control.PRESET_CENTER_BOTTOM, Vector2(-300, -210))
+	toast_label.custom_minimum_size = Vector2(600, 0)
+	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	feed = VBoxContainer.new()
+	_anchor(feed, Control.PRESET_TOP_RIGHT, Vector2(-380, 70))
+	feed.custom_minimum_size = Vector2(360, 0)
+	feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(feed)
+
+
+func _build_tooltip() -> void:
+	tooltip = _panel(root)
+	tooltip.visible = false
+	tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tooltip.custom_minimum_size = Vector2(340, 0)
+	tooltip_label = RichTextLabel.new()
+	tooltip_label.bbcode_enabled = true
+	tooltip_label.fit_content = true
+	tooltip_label.custom_minimum_size = Vector2(320, 0)
+	tooltip_label.add_theme_font_override("normal_font", font)
+	tooltip_label.add_theme_font_override("bold_font", font)
+	tooltip_label.add_theme_font_size_override("normal_font_size", 15)
+	tooltip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tooltip.add_child(tooltip_label)
+
+
+func _build_menu() -> void:
+	menu = ColorRect.new()
+	(menu as ColorRect).color = Color(0, 0, 0, 0.6)
+	menu.set_anchors_preset(Control.PRESET_FULL_RECT)
+	menu.visible = false
+	root.add_child(menu)
+	var p := _panel(menu)
+	_anchor(p, Control.PRESET_CENTER, Vector2(-160, -120))
+	p.custom_minimum_size = Vector2(320, 0)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	p.add_child(v)
+	_label(v, "IRONFALL", 30, C_GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(v, "Resume", toggle_menu)
+	_button(v, "Controls & Settings", func(): game.controls.open(true))
+	_button(v, "Quit to desktop", func(): get_tree().quit())
+
+
+func _build_aim() -> void:
+	aim_range = _ring_mesh(Color(0.6, 0.85, 1.0, 0.55), 0.02, 0.0)
+	aim_area = _ring_mesh(Color(1.0, 0.85, 0.4, 0.8), 0.06, 0.18)
+	aim_line = MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = Vector3(1, 0.05, 1)
+	aim_line.mesh = b
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(0.6, 0.85, 1.0, 0.28)
+	m.no_depth_test = true
+	aim_line.material_override = m
+	aim_line.top_level = true
+	for n in [aim_range, aim_area, aim_line]:
+		n.visible = false
+		game.add_child.call_deferred(n)
+
+
+func _ring_mesh(col: Color, thick: float, fill: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.orientation = PlaneMesh.FACE_Y
+	q.size = Vector2(2, 2)
+	mi.mesh = q
+	var m := ShaderMaterial.new()
+	m.shader = RING_SHADER
+	m.set_shader_parameter("color", col)
+	m.set_shader_parameter("thickness", thick)
+	m.set_shader_parameter("fill", fill)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.top_level = true
+	return mi
+
+
+# ---------------------------------------------------------------------------------------------
+# Hero select / game over
+# ---------------------------------------------------------------------------------------------
+
+func show_hero_select() -> void:
+	select_screen = ColorRect.new()
+	(select_screen as ColorRect).color = Color(0.02, 0.02, 0.03, 0.55)
+	select_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(select_screen)
+	var v := VBoxContainer.new()
+	_anchor(v, Control.PRESET_CENTER, Vector2(-830, -500))
+	v.custom_minimum_size = Vector2(1660, 0)
+	v.add_theme_constant_override("separation", 14)
+	select_screen.add_child(v)
+	var t := _label(v, "IRONFALL", 72, C_GOLD)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var st := _label(v, "5v5 · three old tramways through a shattered steam city · choose your engine", 20, C_DIM)
+	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var h := GridContainer.new()
+	h.columns = 4
+	h.add_theme_constant_override("h_separation", 16)
+	h.add_theme_constant_override("v_separation", 16)
+	var hc := CenterContainer.new()
+	v.add_child(hc)
+	hc.add_child(h)
+	for id in D.HERO_ORDER:
+		var spec: Dictionary = D.HEROES[id]
+		var card := _panel(h)
+		card.custom_minimum_size = Vector2(400, 248)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 4)
+		card.add_child(cv)
+		var nh := HBoxContainer.new()
+		cv.add_child(nh)
+		_label(nh, spec.name, 24, C_GOLD).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var loco: String = {"tracks": "TRACKED", "gyro": "HOVER"}.get(spec.get("chassis", ""), "HUMANOID" if spec.get("rig", "") == "robot" else "WALKER")
+		_label(nh, loco, 13, Color(0.6, 0.95, 0.85) if loco != "WALKER" else C_DIM)
+		_label(cv, spec.title + " · " + D.FRAMES[spec.frame].name, 14, C_DIM)
+		_label(cv, spec.role, 16)
+		var desc := RichTextLabel.new()
+		desc.bbcode_enabled = true
+		desc.fit_content = true
+		desc.custom_minimum_size = Vector2(280, 0)
+		desc.add_theme_font_override("normal_font", font)
+		desc.add_theme_font_size_override("normal_font_size", 14)
+		var txt := ""
+		for s in ["Q", "W", "E", "R"]:
+			var a: Dictionary = spec.abilities[s]
+			txt += "[color=#%s]%s[/color]  %s\n" % [SLOT_COLORS[s].to_html(false), s, a.name]
+		txt += "\n[color=#8a8f99]Hardpoints: %s[/color]" % ", ".join(D.FRAMES[spec.frame].families)
+		desc.text = txt
+		cv.add_child(desc)
+		var hid: String = id
+		_button(cv, "DEPLOY", func(): _pick(hid), 20).custom_minimum_size = Vector2(0, 40)
+	var hint := _label(v, "Right-click move/attack · Q W E R abilities (Ctrl+key to level) · 4 ward · P shop in base · B recall · Y camera lock", 15, C_DIM)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+func _pick(id: String) -> void:
+	select_screen.queue_free()
+	select_screen = null
+	game.start_match(id)
+
+
+func on_match_started() -> void:
+	_set_ingame_visible(true)
+	portrait_name.text = game.player.display_name
+	refresh()
+	announce("Welcome to Ironfall")
+
+
+func _set_ingame_visible(v: bool) -> void:
+	for n in ["Top", "Bottom", "Minimap"]:
+		var c := root.get_node_or_null(n)
+		if c:
+			c.visible = v
+	bars.visible = v
+
+
+func show_game_over(victory: bool) -> void:
+	if game.get("sfx"):
+		game.sfx.ui("victory" if victory else "defeat", -2.0)
+		var tw: Tween = game.sfx.create_tween()
+		tw.tween_property(game.sfx.music, "volume_db", -30.0, 2.5)
+	over_screen = ColorRect.new()
+	(over_screen as ColorRect).color = Color(0, 0, 0, 0.55)
+	over_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(over_screen)
+	var v := VBoxContainer.new()
+	_anchor(v, Control.PRESET_CENTER, Vector2(-300, -120))
+	v.custom_minimum_size = Vector2(600, 0)
+	over_screen.add_child(v)
+	var t := _label(v, "VICTORY" if victory else "DEFEAT", 96, C_GOLD if victory else Color(1, 0.35, 0.3))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var p = game.player
+	var s := _label(v, "%d / %d / %d   ·   %d CS   ·   level %d" % [p.kills, p.deaths, p.assists, p.cs, p.level], 22)
+	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(v, "Play again", func(): get_tree().reload_current_scene(), 22)
+	_button(v, "Quit", func(): get_tree().quit(), 22)
+
+
+# ---------------------------------------------------------------------------------------------
+# Runtime
+# ---------------------------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	var vs := get_viewport().get_visible_rect().size
+	if root.size != vs:
+		root.position = Vector2.ZERO
+		root.size = vs
+	if minimap_panel:
+		# Grows smoothly toward the screen centre while hovered, anchored at the bottom-right corner.
+		_mm_scale = lerpf(_mm_scale, MM_HOVER_SCALE if _mm_hover else 1.0, 1.0 - exp(-delta * 14.0))
+		minimap_panel.pivot_offset = minimap_panel.size
+		minimap_panel.scale = Vector2(_mm_scale, _mm_scale)
+		minimap_panel.position = vs - minimap_panel.size - Vector2(10, 10)
+	if _announce_t > 0:
+		_announce_t -= delta
+		announce_label.modulate.a = clampf(_announce_t, 0.0, 1.0)
+	if _toast_t > 0:
+		_toast_t -= delta
+		toast_label.modulate.a = clampf(_toast_t, 0.0, 1.0)
+	bars.queue_redraw()
+	if game == null or game.player == null:
+		return
+	refresh()
+	minimap.queue_redraw()
+	_update_aim()
+	if tooltip.visible:
+		tooltip.position = get_viewport().get_mouse_position() + Vector2(18, -tooltip.size.y - 10)
+
+
+func refresh() -> void:
+	var p = game.player
+	if p == null:
+		return
+	top_label.text = "[%d]  ⚔  [%d]" % [game.team_kills[0], game.team_kills[1]]
+	if ward_button:
+		var wc: Dictionary = game.wards.charges_of(p)
+		ward_button.text = "WARD (G) %d" % wc.n if wc.n > 0 else "WARD %ds" % int(ceil(wc.t))
+		ward_button.modulate = Color(1, 1, 1) if wc.n > 0 else Color(0.65, 0.6, 0.55)
+	var secs := int(game.time)
+	clock_label.text = "%02d:%02d" % [secs / 60, secs % 60]
+	level_label.text = "Level %d%s" % [p.level, ("   ·   %d point%s" % [p.skill_points, "s" if p.skill_points > 1 else ""]) if p.skill_points > 0 else ""]
+	xp_bar.max_value = maxi(1, p.xp_to_next())
+	xp_bar.value = p.xp
+	hp_bar.max_value = p.max_hp
+	hp_bar.value = p.hp
+	hp_text.text = "%d / %d%s" % [int(p.hp), int(p.max_hp), ("  (+%d)" % int(p.shield)) if p.shield > 0 else ""]
+	en_bar.max_value = p.max_energy
+	en_bar.value = p.energy
+	en_text.text = "%d / %d" % [int(p.energy), int(p.max_energy)]
+	stats_label.text = "AD %d   AP %d   ARM %d\nAS %.2f   MS %.1f   CDR %d%%\nK/D/A %d/%d/%d   CS %d" % [p.ad, p.ap, p.armor, p.attack_speed, p.speed_now(), int(p.cdr * 100), p.kills, p.deaths, p.assists, p.cs]
+	gold_label.text = "◈ %d" % int(p.gold)
+	for s in ability_boxes:
+		var ab: Dictionary = ability_boxes[s]
+		ab.plus.visible = p.can_rank_up(s)
+		ab.plus.modulate.a = 0.6 + 0.4 * sin(Time.get_ticks_msec() / 150.0) if p.can_rank_up(s) else 1.0
+		ab.icon.queue_redraw()
+	for i in item_boxes.size():
+		var b: Button = item_boxes[i]
+		b.text = D.ITEMS[p.items[i]].name if i < p.items.size() else ""
+	if not p.alive:
+		death_label.text = "RESPAWN IN %d" % int(ceil(p.respawn_t))
+	elif p.recall_t >= 0.0:
+		death_label.text = "Recalling… %.1f" % (D.RECALL_TIME - p.recall_t)
+	else:
+		death_label.text = ""
+	var b2 := []
+	if p.buffs.has("power_cell"):
+		b2.append("POWER CELL %ds" % int(p.buffs.power_cell.t))
+	if p.buffs.has("colossus"):
+		b2.append("COLOSSUS CORE %ds" % int(p.buffs.colossus.t))
+	if p.buffs.has("haste"):
+		b2.append("OVERDRIVE")
+	if p.buffs.has("draught"):
+		b2.append("OVERPRESSURE %ds" % int(p.buffs.draught.t))
+	if p.buffs.has("voltaic"):
+		b2.append("VOLTAIC BARRIER %.1fs" % p.buffs.voltaic.t)
+	if p.buffs.has("clamps"):
+		b2.append("MAG-CLAMPS")
+	if p.buffs.has("insulated"):
+		b2.append("INSULATED")
+	if p.silence_t > 0.0:
+		b2.append("SILENCED %.1fs" % p.silence_t)
+	if p.channel_t > 0.0:
+		b2.append("AIMING…")
+	if p.root_t > 0.0:
+		b2.append("ROOTED %.1fs" % p.root_t)
+	if is_instance_valid(p.ignored) and p.ignored.alive:
+		b2.append("IGNORING %s" % p.ignored.display_name)
+	buff_label.text = "   ".join(b2)
+	if shop.visible:
+		shop.update_gold()
+
+
+func on_player_level() -> void:
+	toast("Level %d — spend a point (Ctrl+Q/W/E/R or click +)" % game.player.level)
+
+
+func _rank(slot: String) -> void:
+	if game.player and game.player.rank_up(slot):
+		refresh()
+
+
+func announce(text: String) -> void:
+	announce_label.text = text
+	if game.get("sfx") and game.started:
+		game.sfx.ui("announce", -7.0)
+	_announce_t = 3.2
+
+
+func toast(text: String) -> void:
+	toast_label.text = text
+	_toast_t = 2.6
+
+
+func kill_feed(killer, victim, assists: int) -> void:
+	var l := _label(feed, "", 16)
+	var kname: String = killer.display_name if killer != null else "Turret"
+	var kc: Color = D.TEAM_COLORS[victim.team ^ 1]
+	l.text = "%s  ⟶  %s%s" % [kname, victim.display_name, ("  +%d" % assists) if assists > 0 else ""]
+	l.add_theme_color_override("font_color", kc.lightened(0.3))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	get_tree().create_timer(8.0).timeout.connect(l.queue_free)
+	while feed.get_child_count() > 6:
+		feed.get_child(0).free()
+
+
+func toggle_shop() -> void:
+	shop.visible = not shop.visible
+	if game.get("sfx"):
+		game.sfx.ui("ui_open" if shop.visible else "ui_close", -6.0)
+	if shop.visible:
+		_fill_shop()
+
+
+func toggle_menu() -> void:
+	if shop.visible:
+		shop.visible = false
+		return
+	menu.visible = not menu.visible
+
+
+func show_scoreboard(v: bool) -> void:
+	scoreboard.visible = v
+	if not v:
+		return
+	var txt := "[center][color=#e8c35a]SCOREBOARD[/color]   %02d:%02d[/center]\n\n" % [int(game.time) / 60, int(game.time) % 60]
+	for t in [0, 1]:
+		var c: Color = D.TEAM_COLORS[t]
+		txt += "[color=#%s]%s TEAM — %d kills[/color]\n" % [c.to_html(false), "BLUE" if t == 0 else "RED", game.team_kills[t]]
+		for h in game.heroes:
+			if h.team != t:
+				continue
+			var items := ", ".join(h.items.map(func(i): return D.ITEMS[i].name))
+			txt += "  %s%-10s  lv %2d   %d/%d/%d   cs %3d   ◈%5d   %s\n" % ["▶ " if h.is_player else "   ", h.display_name, h.level, h.kills, h.deaths, h.assists, h.cs, int(h.gold), items]
+		txt += "\n"
+	score_text.text = txt
+
+
+func set_cursor_attack(on: bool) -> void:
+	Input.set_default_cursor_shape(Input.CURSOR_CROSS if on else Input.CURSOR_ARROW)
+
+
+# ---------------------------------------------------------------------------------------------
+# Shop
+# ---------------------------------------------------------------------------------------------
+
+func _fill_shop() -> void:
+	shop.refresh()
+
+
+func _buy(id: String) -> void:
+	if game.player.buy(id):
+		upgrade_popup.show_item(game.player, id)
+		_fill_shop()
+
+
+func _item_clicked(i: int) -> void:
+	var p = game.player
+	if i >= p.items.size():
+		return
+	if D.CONSUMABLE_KEYS.has(p.items[i]):
+		p.use_consumable(p.items[i])
+	elif shop.visible:
+		p.sell(i)
+		_fill_shop()
+
+
+func _item_hover(i: int) -> void:
+	var p = game.player
+	if p == null or i >= p.items.size():
+		return
+	var it: Dictionary = D.ITEMS[p.items[i]]
+	_show_tooltip("[color=#e8c35a]%s[/color]\n%s\n[color=#8a8f99]%s · sells for %d (in shop)[/color]" % [it.name, it.desc, it.family, int(it.cost * 0.6)])
+
+
+func _ability_hover(slot: String) -> void:
+	var p = game.player
+	if p == null:
+		return
+	var a: Dictionary = p.ability(slot)
+	var rank: int = p.ranks[slot]
+	var lines := "[color=#%s]%s — %s[/color]  rank %d/%d\n%s\n" % [SLOT_COLORS[slot].to_html(false), slot, a.name, rank, p.max_rank(slot), a.desc]
+	if a.has("dmg"):
+		lines += "\nDamage: %s" % str(a.dmg)
+	lines += "\nCooldown: %s   Cost: %d" % [str(a.cd), int(a.get("cost", 0))]
+	if slot == "R":
+		lines += "\n[color=#8a8f99]Unlocks at levels 6 / 11 / 16[/color]"
+	_show_tooltip(lines)
+
+
+func _show_tooltip(text: String) -> void:
+	tooltip_label.text = text
+	tooltip.visible = true
+	tooltip.reset_size()
+
+
+func _hide_tooltip() -> void:
+	tooltip.visible = false
+
+
+# ---------------------------------------------------------------------------------------------
+# Aim indicators
+# ---------------------------------------------------------------------------------------------
+
+func show_aim(slot: String) -> void:
+	_aim_slot = slot
+	if slot == "":
+		aim_range.visible = false
+		aim_area.visible = false
+		aim_line.visible = false
+
+
+func _update_aim() -> void:
+	if _aim_slot == "" or game.player == null or not game.player.alive:
+		return
+	var p = game.player
+	var a: Dictionary = p.ability(_aim_slot)
+	var aim: String = Abilities.aim_type(p, _aim_slot)
+	var rng := float(a.get("range", a.get("radius", 5.0)))
+	var pos: Vector3 = p.global_position + Vector3(0, 0.25, 0)
+	aim_range.visible = true
+	aim_range.global_position = pos
+	aim_range.scale = Vector3(rng, 1, rng)
+	var mp: Vector3 = game.ground_point(get_viewport().get_mouse_position())
+	var dir = mp - p.global_position
+	dir.y = 0
+	aim_line.visible = aim == "direction"
+	aim_area.visible = aim == "point" or aim == "unit" or (aim == "self" and a.has("radius"))
+	if aim == "direction":
+		var w := float(a.get("width", 2.0))
+		var d = dir.normalized() if dir.length() > 0.1 else Vector3.FORWARD
+		aim_line.global_position = pos + d * rng * 0.5
+		aim_line.global_basis = Basis.looking_at(d, Vector3.UP).scaled(Vector3(w * 2.0, 1, rng))
+	elif aim == "point" or aim == "unit":
+		var target = p.global_position + (dir if dir.length() <= rng else dir.normalized() * rng)
+		var rad := float(p.ability_value(game.aiming_slot, "radius", 2.0) if typeof(a.get("radius")) == TYPE_ARRAY else a.get("radius", 2.0))
+		aim_area.global_position = target + Vector3(0, 0.25, 0)
+		aim_area.scale = Vector3(rad, 1, rad)
+	elif aim == "self":
+		var rad2 := float(a.get("radius", 2.0))
+		aim_area.global_position = pos
+		aim_area.scale = Vector3(rad2, 1, rad2)
+		aim_range.visible = false
+
+
+# ---------------------------------------------------------------------------------------------
+# Inner controls
+# ---------------------------------------------------------------------------------------------
+
+class AbilityIcon extends Control:
+	var hud
+	var slot := "Q"
+
+	func _draw() -> void:
+		var p = hud.game.player
+		if p == null:
+			return
+		var r := Rect2(Vector2.ZERO, size)
+		var col: Color = hud.SLOT_COLORS[slot]
+		var rank: int = p.ranks[slot]
+		var a: Dictionary = p.ability(slot)
+		var learned := rank > 0
+		draw_rect(r, Color(0.04, 0.045, 0.06, 1.0))
+		# Emblem
+		var base := col.darkened(0.55) if learned else Color(0.12, 0.12, 0.13)
+		draw_rect(r.grow(-3), base)
+		var center := size * 0.5 + Vector2(0, -6)
+		draw_circle(center, 20, col.darkened(0.25) if learned else Color(0.2, 0.2, 0.22))
+		draw_arc(center, 20, 0, TAU, 32, col.lightened(0.3) if learned else Color(0.3, 0.3, 0.3), 2.0)
+		var f: Font = hud.font
+		draw_string(f, center + Vector2(-8, 9), slot, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 1, 1, 0.95 if learned else 0.4))
+		var name_txt: String = a.name
+		draw_string(f, Vector2(4, size.y - 6), name_txt, HORIZONTAL_ALIGNMENT_CENTER, size.x - 8, 11, Color(1, 1, 1, 0.85 if learned else 0.4))
+		# Second press pending (Phase Anchor): pulsing gold frame + countdown.
+		if p.recast.has(slot):
+			var rt: float = p.recast[slot].t
+			var win: float = float(a.get("window", 3.0))
+			var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)
+			draw_rect(Rect2(0, size.y * (1.0 - rt / win), size.x, size.y * rt / win), Color(1.0, 0.8, 0.3, 0.18 + 0.12 * pulse))
+			draw_rect(r.grow(-1), Color(1.0, 0.85, 0.35, 0.6 + 0.4 * pulse), false, 3.0)
+			draw_string(f, Vector2(0, size.y * 0.5 + 2), "RETURN", HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(1, 0.92, 0.6))
+			draw_string(f, Vector2(0, size.y * 0.5 + 20), "%.1f" % rt, HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color(1, 1, 1))
+		# Silenced: no abilities.
+		elif learned and p.silence_t > 0.0:
+			draw_rect(r, Color(0.35, 0.1, 0.5, 0.6))
+			draw_line(Vector2(8, 8), size - Vector2(8, 8), Color(0.9, 0.6, 1.0, 0.9), 3.0)
+			draw_string(f, Vector2(0, size.y * 0.5 + 6), "JAMMED", HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, Color(1, 0.85, 1.0))
+		# Cooldown sweep
+		elif learned and p.cds[slot] > 0.0:
+			var frac: float = clampf(p.cds[slot] / maxf(p.cooldown_of(slot), 0.01), 0.0, 1.0)
+			draw_rect(Rect2(0, 0, size.x, size.y * frac), Color(0, 0, 0, 0.62))
+			draw_string(f, size * 0.5 + Vector2(-14, 8), "%.0f" % ceil(p.cds[slot]) if p.cds[slot] >= 1.0 else "%.1f" % p.cds[slot], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1, 1, 1))
+		elif learned and p.energy < float(a.get("cost", 0)):
+			draw_rect(r, Color(0.05, 0.1, 0.4, 0.5))
+		# Rank pips
+		var mr: int = p.max_rank(slot)
+		for i in mr:
+			var x := 6 + i * ((size.x - 12) / mr)
+			draw_rect(Rect2(x, 3, (size.x - 12) / mr - 3, 4), col if i < rank else Color(0.25, 0.25, 0.28))
+		draw_rect(r, col if learned else Color(0.3, 0.3, 0.32), false, 2.0)
+		if slot == "R" and not learned:
+			draw_string(f, Vector2(4, 30), "LV 6", HORIZONTAL_ALIGNMENT_CENTER, size.x - 8, 12, Color(1, 0.6, 0.5, 0.8))
+
+
+class BarsLayer extends Control:
+	func _ground_ring(c: Camera3D, centre: Vector3, r: float, col: Color, w: float) -> void:
+		var pts := PackedVector2Array()
+		for i in 49:
+			var a := TAU * i / 48.0
+			var q := centre + Vector3(cos(a) * r, 0.1, sin(a) * r)
+			if c.is_position_behind(q):
+				return
+			pts.append(c.unproject_position(q))
+		draw_polyline(pts, col, w, true)
+
+	const D = preload("res://scripts/data.gd")
+	const Unit = preload("res://scripts/unit.gd")
+	var hud
+
+	## A square bracketed around a unit on screen (target marker / ignored marker).
+	func _square(c: Camera3D, u, col: Color, pad: float) -> void:
+		var corners := PackedVector2Array()
+		var r: float = u.radius + pad
+		var h: float = u.height + 0.6
+		for p in [Vector3(-r, 0.2, -r), Vector3(r, 0.2, -r), Vector3(r, 0.2, r), Vector3(-r, 0.2, r), Vector3(-r, h, -r), Vector3(r, h, -r), Vector3(r, h, r), Vector3(-r, h, r)]:
+			var q: Vector3 = u.global_position + p
+			if c.is_position_behind(q):
+				return
+			corners.append(c.unproject_position(q))
+		var box := Rect2(corners[0], Vector2.ZERO)
+		for pt in corners:
+			box = box.expand(pt)
+		box = box.grow(3.0)
+		var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.008)
+		draw_rect(box, Color(col.r, col.g, col.b, 0.95 * pulse), false, 3.0)
+		# Corner ticks so it reads as a targeting reticle.
+		var L := 11.0
+		for s in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			var corner := Vector2(box.end.x if s.x > 0 else box.position.x, box.end.y if s.y > 0 else box.position.y)
+			draw_line(corner, corner - Vector2(s.x * L, 0), col, 4.0)
+			draw_line(corner, corner - Vector2(0, s.y * L), col, 4.0)
+
+	func _draw() -> void:
+		var g = hud.game
+		if g == null or g.cam == null or not g.started:
+			return
+		var c: Camera3D = g.cam.camera
+		var f: Font = hud.font
+		var p = g.player
+		if p != null:
+			if is_instance_valid(p.target) and p.target.alive and p.target.visible:
+				_square(c, p.target, Color(1.0, 0.85, 0.3), 0.15)
+			if is_instance_valid(p.ignored) and p.ignored.alive and p.ignored.visible and p.ignored != p.target:
+				_square(c, p.ignored, Color(0.6, 0.6, 0.65), 0.3)
+		for u in g.units:
+			if not is_instance_valid(u) or not u.alive or not u.visible:
+				continue
+			if u.kind == Unit.Kind.STRUCTURE and u.invulnerable and u.hp >= u.max_hp:
+				pass
+			var top: Vector3 = u.global_position + Vector3(0, u.height + 0.9, 0)
+			if c.is_position_behind(top):
+				continue
+			var sp := c.unproject_position(top)
+			if sp.x < -100 or sp.y < -50 or sp.x > size.x + 100 or sp.y > size.y + 50:
+				continue
+			var w := 46.0
+			var h := 5.0
+			var col: Color
+			if u.team == 2:
+				col = Color(0.95, 0.7, 0.25)
+			elif g.player != null and u.team == g.player.team:
+				col = Color(0.3, 0.8, 1.0) if u != g.player else Color(0.35, 0.95, 0.4)
+			else:
+				col = Color(1.0, 0.3, 0.25)
+			if u.kind == Unit.Kind.HERO:
+				w = 104.0
+				h = 10.0
+			elif u.kind == Unit.Kind.STRUCTURE:
+				w = 120.0
+				h = 9.0
+			elif u.kind == Unit.Kind.CAMP:
+				w = 60.0 * minf(2.0, D.CAMPS[u.ctype].size)
+			var x := sp.x - w * 0.5
+			var y := sp.y
+			draw_rect(Rect2(x - 1, y - 1, w + 2, h + 2), Color(0, 0, 0, 0.85))
+			var frac: float = clampf(u.hp / u.max_hp, 0.0, 1.0)
+			draw_rect(Rect2(x, y, w * frac, h), col)
+			if u.shield > 0.0:
+				var sf: float = clampf(u.shield / u.max_hp, 0.0, 1.0 - frac)
+				draw_rect(Rect2(x + w * frac, y, w * sf, h), Color(0.9, 0.9, 0.9))
+			if u.kind == Unit.Kind.HERO:
+				# Tick marks every 100 hp like League.
+				var ticks := int(u.max_hp / 100.0)
+				for i in range(1, ticks + 1):
+					var tx = x + w * (i * 100.0 / u.max_hp)
+					draw_line(Vector2(tx, y), Vector2(tx, y + (h if i % 10 == 0 else h * 0.5)), Color(0, 0, 0, 0.55), 1.0)
+				draw_rect(Rect2(x - 22, y - 3, 20, h + 6), Color(0.05, 0.05, 0.07, 0.95))
+				draw_string(f, Vector2(x - 22, y + h), str(u.level), HORIZONTAL_ALIGNMENT_CENTER, 20, 13, Color(1, 0.9, 0.6))
+				draw_string(f, Vector2(x, y - 4), u.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, col.lightened(0.35))
+				var en: float = clampf(u.energy / maxf(1.0, u.max_energy), 0.0, 1.0)
+				draw_rect(Rect2(x, y + h + 1, w * en, 3), Color(0.3, 0.6, 1.0))
+				if u.is_stunned():
+					draw_string(f, Vector2(x + w + 4, y + h), "STUN", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.9, 0.3))
+			if u.kind == Unit.Kind.STRUCTURE and u.invulnerable:
+				draw_string(f, Vector2(x, y - 3), "SHIELDED", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.8, 0.8, 0.9, 0.8))
+		# Ward placement preview: range ring round the player + lantern vision circle at the cursor.
+		if g.ward_aim and g.player != null:
+			var W = g.wards
+			var pp: Vector3 = g.player.global_position
+			var mp3: Vector3 = g.ground_point(get_viewport().get_mouse_position())
+			var dd := Vector3(mp3.x - pp.x, 0, mp3.z - pp.z)
+			if dd.length() > W.PLACE_RANGE:
+				dd = dd.normalized() * W.PLACE_RANGE
+			_ground_ring(c, pp, W.PLACE_RANGE, Color(1.0, 0.8, 0.4, 0.7), 2.0)
+			_ground_ring(c, pp + dd, W.SIGHT, Color(1.0, 0.85, 0.5, 0.45), 2.0)
+			_ground_ring(c, pp + dd, 0.8, Color(1.0, 0.85, 0.5, 0.95), 3.0)
+		# Hover outline hint
+		var hv = g.hovered
+		if hv != null and is_instance_valid(hv) and hv.alive and g.player != null and g.player.is_enemy(hv):
+			var hp := c.unproject_position(hv.global_position + Vector3(0, hv.height * 0.5, 0))
+			draw_arc(hp, 26, 0, TAU, 32, Color(1, 0.3, 0.25, 0.8), 2.0)
+
+
+class MinimapLayer extends Control:
+	const D = preload("res://scripts/data.gd")
+	const Unit = preload("res://scripts/unit.gd")
+	var hud
+
+	func _world_to_mm(p: Vector3) -> Vector2:
+		return Vector2((p.x + 120.0) / 240.0 * size.x, (p.z + 120.0) / 240.0 * size.y)
+
+	func _mm_to_world(m: Vector2) -> Vector3:
+		return Vector3(m.x / size.x * 240.0 - 120.0, 0, m.y / size.y * 240.0 - 120.0)
+
+	func _draw() -> void:
+		var g = hud.game
+		if g == null or g.player == null:
+			return
+		var pt: int = g.player.team
+		var now := Time.get_ticks_msec() / 1000.0
+		# Ward vision + lantern markers (own team's, and enemy ones currently revealed).
+		for w in g.wards.wards:
+			var wm := _world_to_mm(Vector3(w.pos.x, 0, w.pos.y))
+			if w.team == pt:
+				var rr: float = g.wards.SIGHT / 240.0 * size.x
+				draw_circle(wm, rr, Color(1.0, 0.85, 0.5, 0.10))
+				draw_arc(wm, rr, 0, TAU, 32, Color(1.0, 0.85, 0.5, 0.45), 1.0, true)
+			elif not (is_instance_valid(w.node) and w.node.visible):
+				continue
+			var wc: Color = D.TEAM_COLORS[w.team]
+			var dia := PackedVector2Array([wm + Vector2(0, -5), wm + Vector2(4, 0), wm + Vector2(0, 5), wm + Vector2(-4, 0)])
+			draw_colored_polygon(dia, Color(0, 0, 0))
+			draw_colored_polygon(PackedVector2Array([wm + Vector2(0, -3.5), wm + Vector2(2.8, 0), wm + Vector2(0, 3.5), wm + Vector2(-2.8, 0)]), wc.lerp(Color(1, 0.85, 0.5), 0.4))
+		var heroes_to_draw: Array = []
+		for u in g.units:
+			if not is_instance_valid(u) or not u.alive:
+				continue
+			if u.team != pt and not u.visible_to[pt]:
+				continue
+			var mp := _world_to_mm(u.global_position)
+			var col: Color = D.TEAM_COLORS[u.team] if u.team < 2 else Color(0.95, 0.75, 0.3)
+			match u.kind:
+				Unit.Kind.HERO:
+					heroes_to_draw.append(u)   # drawn last so they sit on top of minions/structures
+				Unit.Kind.MINION:
+					draw_rect(Rect2(mp - Vector2(1.5, 1.5), Vector2(3, 3)), col)
+				Unit.Kind.STRUCTURE:
+					draw_rect(Rect2(mp - Vector2(4, 4), Vector2(8, 8)), Color(0, 0, 0))
+					draw_rect(Rect2(mp - Vector2(3, 3), Vector2(6, 6)), col)
+				Unit.Kind.CAMP:
+					draw_circle(mp, 3.0, col)
+		# Heroes: enemies first, then allies, then the player on top of everything.
+		heroes_to_draw.sort_custom(func(x, y): return _hero_rank(x, g, pt) < _hero_rank(y, g, pt))
+		for u in heroes_to_draw:
+			var mp := _world_to_mm(u.global_position)
+			var col: Color = D.TEAM_COLORS[u.team]
+			var initial: String = String(u.display_name).substr(0, 1).to_upper()
+			if u == g.player:
+				# You: big gold-ringed marker with a facing arrow and a pulsing halo.
+				var pulse := fmod(now, 1.4) / 1.4
+				draw_arc(mp, 9.0 + pulse * 12.0, 0, TAU, 32, Color(1.0, 0.85, 0.35, 0.8 * (1.0 - pulse)), 2.0, true)
+				var fwd := Vector2(sin(u.facing), cos(u.facing))
+				var side := Vector2(-fwd.y, fwd.x)
+				var tip := mp + fwd * 15.0
+				draw_colored_polygon(PackedVector2Array([tip + fwd * 1.5, mp + fwd * 8.0 + side * 6.0, mp + fwd * 8.0 - side * 6.0]), Color(0, 0, 0))
+				draw_colored_polygon(PackedVector2Array([tip, mp + fwd * 9.0 + side * 4.5, mp + fwd * 9.0 - side * 4.5]), Color(1.0, 0.85, 0.35))
+				draw_circle(mp, 10.0, Color(0, 0, 0))
+				draw_circle(mp, 8.5, Color(1.0, 0.85, 0.35))
+				draw_circle(mp, 6.5, col)
+				draw_string(hud.font, mp + Vector2(-5, 5), initial, HORIZONTAL_ALIGNMENT_CENTER, 10, 12, Color(1, 1, 1))
+			elif u.team == pt:
+				# Allies: team-coloured disc with a white rim and their initial.
+				draw_circle(mp, 8.0, Color(0, 0, 0))
+				draw_circle(mp, 7.0, Color(0.95, 0.95, 0.95))
+				draw_circle(mp, 5.5, col)
+				draw_string(hud.font, mp + Vector2(-5, 4.5), initial, HORIZONTAL_ALIGNMENT_CENTER, 10, 10, Color(1, 1, 1))
+			else:
+				# Enemies: dark-rimmed red marker.
+				draw_circle(mp, 7.5, Color(0, 0, 0))
+				draw_circle(mp, 6.0, col)
+				draw_string(hud.font, mp + Vector2(-5, 4.5), initial, HORIZONTAL_ALIGNMENT_CENTER, 10, 10, Color(1, 1, 1))
+		# Camera footprint
+		var c: Camera3D = g.cam.camera
+		var vs := get_viewport_rect().size
+		var corners := [Vector2(0, 0), Vector2(vs.x, 0), Vector2(vs.x, vs.y), Vector2(0, vs.y)]
+		var pts := PackedVector2Array()
+		for s in corners:
+			pts.append(_world_to_mm(g.ground_point(s)))
+		pts.append(pts[0])
+		draw_polyline(pts, Color(1, 1, 1, 0.8), 1.5)
+
+	func _hero_rank(u, g, pt: int) -> int:
+		return 2 if u == g.player else (1 if u.team == pt else 0)
+
+	func _gui_input(event: InputEvent) -> void:
+		var g = hud.game
+		if g == null or g.player == null:
+			return
+		if event is InputEventMouseButton and event.pressed:
+			var w := _mm_to_world(event.position)
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				g.cam.locked = false
+				g.cam.look_at_point(w)
+			elif event.button_index == MOUSE_BUTTON_RIGHT:
+				g.player.order_move(w)
+			accept_event()
+		elif event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			g.cam.locked = false
+			g.cam.look_at_point(_mm_to_world(event.position))
+			accept_event()

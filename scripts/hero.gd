@@ -1,0 +1,873 @@
+extends "res://scripts/unit.gd"
+## Player-or-bot controlled mech: levels 1-18, Q/W/E/R ranks, energy, platform upgrades.
+
+const Abilities = preload("res://scripts/abilities.gd")
+const Steam = preload("res://scripts/steam.gd")
+const MECH_SHADER := preload("res://shaders/mech_steam.gdshader")
+const Parts = preload("res://scripts/platform_parts.gd")
+const Hardware = preload("res://scripts/hardware.gd")
+const Chassis = preload("res://scripts/chassis.gd")
+const RobotRig = preload("res://scripts/robot_rig.gd")
+
+var chassis   # tracked / hover platform replacing the legs (null for walkers)
+var rig       # humanoid automaton rig (robot_rig.gd) for "rig": "robot" heroes
+var channel_t := 0.0            # rooted while channelling (Longshot)
+var recast := {}                # slot -> {t, pos, beacon}: pending second cast (Phase Anchor)
+
+## Bone names the mech parts/hardware use, mapped onto the humanoid robot skeleton.
+const BONE_ALIAS := {"Chest": "Torso_2", "Torso": "Torso_2", "Head": "Head_2", "Neck": "Neck", "Hips": "Hips"}
+
+var hardware := {}   # family -> part entry in `parts`
+
+var parts: Array = []
+var skeleton: Skeleton3D
+var _part_t := 0.0
+
+var exhaust: Node3D
+var exhaust_fx: GPUParticles3D
+
+const SLOTS := ["Q", "W", "E", "R"]
+
+var hero_id := ""
+var spec: Dictionary = {}
+var level := 1
+var xp := 0
+var gold := D.START_GOLD
+var skill_points := 1
+var ranks := {"Q": 0, "W": 0, "E": 0, "R": 0}
+var cds := {"Q": 0.0, "W": 0.0, "E": 0.0, "R": 0.0}
+var energy := 0.0
+var max_energy := 0.0
+var energy_regen := 6.0
+var cdr := 0.0
+var items: Array = []           # item ids (max 6)
+var kills := 0
+var deaths := 0
+var assists := 0
+var cs := 0
+var respawn_t := 0.0
+var recall_t := -1.0
+var is_player := false
+var role := "mid"
+var bot = null                  # bot brain (bot.gd) or null
+var dash = null                 # {from, to, t, dur, on_end: Callable}
+var repair_t := 0.0
+var bonus := {}                 # summed item stats
+var spawn_point := Vector3.ZERO
+
+var _anim_state := ""
+var _idle := "Idle"
+var _run := "Run"
+var _attack := "Shoot"
+var _model_scale := 0.6
+
+
+func setup_hero(id: String, t: int, g: Node) -> void:
+	hero_id = id
+	spec = D.HEROES[id]
+	team = t
+	kind = Kind.HERO
+	display_name = spec.name
+	melee = spec.melee
+	radius = 1.3
+	height = 4.4
+	sight = 20.0
+	projectile_speed = 55.0
+	gold_value = 300
+	xp_value = 200
+	_attack = spec.anim_attack
+	_run = spec.anim_run
+	_model_scale = spec.scale
+	recompute()
+	hp = max_hp
+	energy = max_energy
+	setup(g)
+	_build_model()
+
+
+func _build_robot() -> void:
+	var scene: PackedScene = load("res://assets/robots/%s.glb" % spec.model)
+	model = scene.instantiate()
+	add_child(model)
+	rig = RobotRig.new(self, model)
+	skeleton = rig.skeleton
+	parts = Parts.build(self)
+	collect_flash_meshes()
+	exhaust = Node3D.new()
+	add_child(exhaust)
+	anim = model.find_children("*", "AnimationPlayer", true, false)[0]
+	for n in ["Idle", "Running", "Walking"]:
+		if anim.has_animation(n):
+			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	_play("Idle", 0.2)
+	var strip := OmniLight3D.new()
+	strip.light_color = D.TEAM_COLORS[team]
+	strip.light_energy = 1.2
+	strip.omni_range = 4.5
+	strip.position = Vector3(0, 1.2, 0)
+	strip.shadow_enabled = false
+	add_child(strip)
+
+
+func _bone(n: String) -> int:
+	if skeleton == null:
+		return -1
+	var bi := skeleton.find_bone(n)
+	if bi < 0 and BONE_ALIAS.has(n):
+		bi = skeleton.find_bone(BONE_ALIAS[n])
+	return bi
+
+
+func _build_model() -> void:
+	if spec.get("rig", "") == "robot":
+		_build_robot()
+		return
+	var scene: PackedScene = load("res://assets/mechs/%s.fbx" % spec.model)
+	model = scene.instantiate()
+	model.scale = Vector3.ONE * _model_scale
+	add_child(model)
+	var tex: Texture2D = load("res://assets/mechs/%s_Texture.png" % spec.model)
+	var mat := ShaderMaterial.new()
+	mat.shader = MECH_SHADER
+	mat.set_shader_parameter("albedo_tex", tex)
+	var tc: Color = D.TEAM_COLORS[team]
+	mat.set_shader_parameter("enamel", Color(0.1, 0.22, 0.5) if team == D.TEAM_BLUE else Color(0.5, 0.1, 0.08))
+	mat.set_shader_parameter("team_glow", tc)
+	Parts.apply_palette(mat, spec.frame, team)
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_override = mat
+	var sks := model.find_children("*", "Skeleton3D", true, false)
+	if sks.size() > 0:
+		skeleton = sks[0]
+		if spec.has("chassis"):
+			chassis = Chassis.new(model, spec.chassis, team, self)
+		parts = Parts.build(self)
+		_hide_offhand()
+	collect_flash_meshes()
+	# Steam exhaust venting from the mech's back; puffs harder while moving.
+	exhaust = Node3D.new()
+	add_child(exhaust)
+	exhaust_fx = Steam.steam(exhaust, Vector3(0, height * 0.78, -0.7), 0.55, 0.25, Vector3(0, 0, -0.4))
+	# Running lamp: a soft warm light so the mech reads in dark jungle.
+	var hl := OmniLight3D.new()
+	hl.light_color = Color(1.0, 0.8, 0.55).lerp(tc, 0.25)
+	hl.light_energy = 1.4
+	hl.omni_range = 8.0
+	hl.omni_attenuation = 1.4
+	hl.position = Vector3(0, height + 1.5, 0.6)
+	exhaust.add_child(hl)
+	anim = model.find_children("*", "AnimationPlayer", true, false)[0]
+	for n in ["Idle", "Run", "Run_Holding", "Walk", "Walk_Holding", "Run_Tall"]:
+		if anim.has_animation(n):
+			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	_play("Idle", 0.2)
+	# Team-coloured hard-light strip so mechs read at a glance under the same textures.
+	var strip := OmniLight3D.new()
+	strip.light_color = D.TEAM_COLORS[team]
+	strip.light_energy = 1.4
+	strip.omni_range = 4.5
+	strip.position = Vector3(0, 1.2, 0)
+	strip.shadow_enabled = false
+	add_child(strip)
+
+
+func _play(n: String, blend: float = 0.15, speed: float = 1.0) -> void:
+	if anim == null or not anim.has_animation(n):
+		return
+	if _anim_state == n and anim.is_playing():
+		anim.speed_scale = speed
+		return
+	_anim_state = n
+	anim.play(n, blend)
+	anim.speed_scale = speed
+
+
+func _play_idle() -> void:
+	if dash == null:
+		_play(_idle)
+
+
+func _play_move() -> void:
+	_play(_run, 0.15, clampf(speed_now() / 9.0, 0.8, 1.6))
+
+
+func _play_attack() -> void:
+	var length := 0.6
+	if anim and anim.has_animation(_attack):
+		length = anim.get_animation(_attack).length
+	_anim_state = ""
+	_play(_attack, 0.08, clampf(length * attack_speed * 1.2, 0.8, 3.5))
+
+
+# ---------------------------------------------------------------------------------------------
+# Stats
+# ---------------------------------------------------------------------------------------------
+
+func recompute() -> void:
+	var L := float(level - 1)
+	bonus = {"hp": 0.0, "ad": 0.0, "ap": 0.0, "armor": 0.0, "as": 0.0, "speed": 0.0, "cdr": 0.0, "regen": 0.0, "energy": 0.0, "lifesteal": 0.0}
+	for id in items:
+		var st: Dictionary = D.ITEMS[id].stats
+		for k in st:
+			bonus[k] = bonus.get(k, 0.0) + float(st[k])
+	var ratio := hp / max_hp if max_hp > 0 else 1.0
+	max_hp = spec.hp + spec.hp_lvl * L + bonus.hp
+	ad = spec.ad + spec.ad_lvl * L + bonus.ad
+	ap = bonus.ap
+	if buffs.has("draught"):
+		ad += 20.0
+		ap += 35.0
+	armor = spec.armor + spec.armor_lvl * L + bonus.armor
+	var as_bonus: float = spec.as_lvl * L + bonus["as"]
+	var haste_move := 0.0
+	if buffs.has("haste"):
+		as_bonus += buffs.haste.as_bonus
+		haste_move = buffs.haste.move
+	if buffs.has("clamps"):
+		haste_move += float(buffs.clamps.move)
+	if buffs.has("power_cell"):
+		as_bonus += 0.15
+	attack_speed = minf(2.5, spec["as"] * (1.0 + as_bonus))
+	attack_range = spec.range
+	move_speed = (spec.speed + bonus.speed) * (1.0 + haste_move)
+	hp_regen = spec.regen * (1.0 + 0.08 * L) + bonus.regen + (6.0 if buffs.has("power_cell") else 0.0)
+	max_energy = spec.energy + spec.energy_lvl * L + bonus.energy
+	energy_regen = 5.0 + 0.4 * L
+	cdr = minf(0.4, bonus.cdr + (0.1 if buffs.has("power_cell") else 0.0))
+	lifesteal = bonus.lifesteal
+	if alive:
+		hp = clampf(ratio * max_hp, 1.0, max_hp)
+
+
+func _on_buff_end(_k: String) -> void:
+	recompute()
+
+
+var attack_move := false
+var ignored = null   # unit the player marked "don't touch" (Shift + right-click): skipped by auto-attack
+
+## Player mechs auto-acquire like League: when idle (or attack-moving) shoot the nearest enemy
+## in range. Bots choose targets in bot.gd.
+func _think(_delta: float) -> void:
+	if not is_player or target != null:
+		return
+	if has_goal and not attack_move:
+		return
+	if ignored != null and (not is_instance_valid(ignored) or not ignored.alive):
+		ignored = null
+	var best = null
+	var bd := INF
+	for o in game.nearby_units(global_position, attack_range + 6.0):
+		if not can_target(o) or o == ignored:
+			continue
+		var d := edge_dist(o)
+		var lim := attack_range + (4.0 if attack_move else 0.5)
+		if d <= lim and d < bd:
+			bd = d
+			best = o
+	if best != null:
+		target = best
+		has_goal = false
+		attack_move = false
+
+
+func xp_to_next() -> int:
+	return D.XP_CURVE[level - 1] if level < D.MAX_LEVEL else 0
+
+
+func gain_xp(amount: int) -> void:
+	if level >= D.MAX_LEVEL:
+		return
+	xp += amount
+	while level < D.MAX_LEVEL and xp >= xp_to_next():
+		xp -= xp_to_next()
+		level += 1
+		skill_points += 1
+		recompute()
+		if spec.get("dual_level", 0) > 0 and level >= int(spec.dual_level):
+			unlock_offhand()
+		hp = minf(max_hp, hp + spec.hp_lvl)
+		energy = minf(max_energy, energy + spec.energy_lvl)
+		game.on_level_up(self)
+	if level >= D.MAX_LEVEL:
+		xp = 0
+
+
+func max_rank(slot: String) -> int:
+	return D.ULT_MAX_RANK if slot == "R" else D.BASIC_MAX_RANK
+
+
+## League rules: basic abilities can't exceed ceil(level/2); R unlocks at 6/11/16.
+func can_rank_up(slot: String) -> bool:
+	if skill_points <= 0 or ranks[slot] >= max_rank(slot):
+		return false
+	if slot == "R":
+		return level >= D.ULT_LEVELS[ranks.R]
+	return ranks[slot] < int(ceil(level / 2.0))
+
+
+func rank_up(slot: String) -> bool:
+	if not can_rank_up(slot):
+		return false
+	ranks[slot] += 1
+	skill_points -= 1
+	return true
+
+
+func ability(slot: String) -> Dictionary:
+	return spec.abilities[slot]
+
+
+func ability_value(slot: String, key: String, default = 0.0):
+	var a: Dictionary = spec.abilities[slot]
+	if not a.has(key):
+		return default
+	var v = a[key]
+	if v is Array:
+		return v[clampi(ranks[slot] - 1, 0, v.size() - 1)]
+	return v
+
+
+func cooldown_of(slot: String) -> float:
+	return float(ability_value(slot, "cd", 10.0)) * (1.0 - cdr)
+
+
+func can_cast(slot: String) -> bool:
+	if not alive or is_stunned() or dash != null or silence_t > 0.0 or channel_t > 0.0:
+		return false
+	if recast.has(slot):
+		return true
+	if ranks[slot] <= 0 or cds[slot] > 0.0:
+		return false
+	return energy >= float(spec.abilities[slot].get("cost", 0))
+
+
+func cast(slot: String, point: Vector3, unit = null) -> bool:
+	if not can_cast(slot):
+		return false
+	cancel_recall()
+	if recast.has(slot):
+		Abilities.recast(self, slot)
+		cds[slot] = cooldown_of(slot)
+		game.on_ability_cast(self, slot)
+		return true
+	var ok: bool = Abilities.cast(self, slot, point, unit)
+	if ok:
+		energy -= float(spec.abilities[slot].get("cost", 0))
+		cds[slot] = cooldown_of(slot)
+		if has_meta("execute_reset"):
+			remove_meta("execute_reset")
+			cds[slot] = 0.5
+		if recast.has(slot):
+			cds[slot] = 0.3   # second press available almost immediately
+		game.on_ability_cast(self, slot)
+	return ok
+
+
+## A pending recast ran out (or was jammed): the ability goes on its full cooldown.
+func end_recast(slot: String) -> void:
+	if not recast.has(slot):
+		return
+	var r: Dictionary = recast[slot]
+	recast.erase(slot)
+	if r.has("beacon") and is_instance_valid(r.beacon):
+		(r.beacon as Node).queue_free()
+	cds[slot] = maxf(0.5, cooldown_of(slot) - float(spec.abilities[slot].get("window", 0.0)))
+
+
+func silence(t: float) -> void:
+	silence_t = maxf(silence_t, t)
+	channel_t = 0.0
+	for s in recast.keys():
+		end_recast(s)
+
+
+func apply_slow(amt: float, t: float) -> void:
+	if buffs.has("clamps"):
+		return
+	super.apply_slow(amt, t)
+
+
+func apply_root(t: float) -> void:
+	super.apply_root(t)
+	dash = null
+	cancel_recall()
+
+
+# ---------------------------------------------------------------------------------------------
+# Items
+# ---------------------------------------------------------------------------------------------
+
+func fits_platform(item_id: String) -> bool:
+	var it: Dictionary = D.ITEMS[item_id]
+	if it.family == "consumable":
+		return true
+	return it.family in D.FRAMES[spec.frame].families
+
+
+func price_for(item_id: String) -> int:
+	var it: Dictionary = D.ITEMS[item_id]
+	var price: int = it.cost
+	var from = it.get("from", "")
+	if from != "" and from in items:
+		price -= int(D.ITEMS[from].cost)
+	return price
+
+
+func can_buy(item_id: String) -> String:
+	if not fits_platform(item_id):
+		return "Doesn't fit the %s" % D.FRAMES[spec.frame].name.to_lower()
+	if not game.in_fountain(self) and alive:
+		return "Return to your dropship to refit"
+	var it: Dictionary = D.ITEMS[item_id]
+	if it.family != "consumable" and item_id in items:
+		return "Already mounted"
+	if item_id == "lantern":
+		if game.wards.charges_of(self).n >= 3:
+			return "Lantern rack full"
+		return "Not enough credits" if gold < it.cost else ""
+	var from_id = it.get("from", "")
+	if it.family != "consumable":
+		for other in items:
+			if other != from_id and D.ITEMS[other].family == it.family:
+				return "Hardpoint holds %s" % D.ITEMS[other].name
+	var from = it.get("from", "")
+	var slots_after := items.size() + (0 if from != "" and from in items else 1)
+	if it.family == "consumable":
+		slots_after = items.size() + (0 if item_id in items else 1)
+	if slots_after > D.MAX_ITEMS:
+		return "No free hardpoints"
+	if gold < price_for(item_id):
+		return "Not enough credits"
+	return ""
+
+
+func buy(item_id: String) -> bool:
+	if can_buy(item_id) != "":
+		return false
+	var it: Dictionary = D.ITEMS[item_id]
+	gold -= price_for(item_id)
+	if item_id == "lantern":
+		game.wards.charges_of(self).n += 1
+		return true
+	var from = it.get("from", "")
+	if from != "" and from in items:
+		items[items.find(from)] = item_id
+	else:
+		items.append(item_id)
+	recompute()
+	mount_hardware(item_id)
+	return true
+
+
+## Bolt the item's hardware onto the mech (replacing a lower tier of the same family) and play the
+## assembly morph. Consumables don't mount.
+func mount_hardware(item_id: String) -> void:
+	var it: Dictionary = D.ITEMS[item_id]
+	var fam: String = it.family
+	if fam == "consumable" or skeleton == null:
+		return
+	_unmount(fam)
+	var dev := Hardware.build(fam, int(it.tier), team)
+	dev.top_level = true
+	add_child(dev)
+	var m := Hardware.mount_for(fam, skeleton)
+	if chassis and String(m[0]).contains("Leg"):
+		m = ["Torso", Vector3(1.25, -0.2, 0.3), Basis.from_euler(Vector3(0, 0, PI * 0.5))]
+	var entry := {"node": dev, "bone": m[0], "offset": m[1], "basis": m[2], "hw": fam}
+	var spin := dev.find_child("HWSpin", true, false)
+	if spin:
+		entry["spin"] = spin
+	parts.append(entry)
+	hardware[fam] = entry
+	update_parts(0.0)
+	if visible:
+		Hardware.assemble(dev, 1.4, 0.45)
+		if game.get("fx"):
+			game.fx.blink(global_position + Vector3(0, height * 0.4, 0), Color(1.0, 0.75, 0.4))
+	collect_flash_meshes()
+
+
+func _unmount(fam: String) -> void:
+	if hardware.has(fam):
+		var e: Dictionary = hardware[fam]
+		parts.erase(e)
+		if is_instance_valid(e.node):
+			(e.node as Node).queue_free()
+		hardware.erase(fam)
+
+
+func _sync_hardware() -> void:
+	var fams := {}
+	for id in items:
+		fams[D.ITEMS[id].family] = true
+	for fam in hardware.keys():
+		if not fams.has(fam):
+			_unmount(fam)
+
+
+func sell(index: int) -> void:
+	if index < 0 or index >= items.size() or not game.in_fountain(self):
+		return
+	var id: String = items[index]
+	gold += int(D.ITEMS[id].cost * 0.6)
+	items.remove_at(index)
+	recompute()
+	_sync_hardware()
+
+
+## Use a consumable from the item bar (repair kit / boiler tonic / overpressure draught).
+func use_consumable(id: String) -> void:
+	if id == "repair":
+		use_repair()
+		return
+	var i := items.find(id)
+	if i < 0 or not alive:
+		return
+	match id:
+		"tonic":
+			energy = minf(max_energy, energy + 150.0)
+			hp = minf(max_hp, hp + 60.0)
+		"draught":
+			buffs["draught"] = {"t": 90.0}
+		"ampoule":
+			if game.has_method("heal"):
+				game.heal(self, self, 220.0)
+		_:
+			return
+	if game.get("sfx"):
+		game.sfx.at("field" if id == "tonic" else "steam", global_position, -4.0, 1.2 if id == "tonic" else 0.8)
+	items.remove_at(i)
+	recompute()
+	if game.get("fx"):
+		game.fx.blink(global_position + Vector3(0, height * 0.5, 0), Color(0.5, 0.8, 1.0) if id == "tonic" else Color(1.0, 0.5, 0.2))
+
+
+func use_repair() -> void:
+	var i := items.find("repair")
+	if i < 0 or repair_t > 0 or not alive:
+		return
+	items.remove_at(i)
+	repair_t = 10.0
+	recompute()
+	if game.get("sfx"):
+		game.sfx.at("latch", global_position, -3.0)
+
+
+# ---------------------------------------------------------------------------------------------
+# Tick
+# ---------------------------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if chassis:
+		chassis.update(delta)
+	if rig:
+		rig.update(delta)
+	update_parts(delta)
+	_sounds(delta)
+
+
+var _last_pos := Vector3.INF
+var _stride := 0.0
+var _engine_on := false
+
+## Footfalls for walkers; engine loops for tracked / hover platforms.
+func _sounds(delta: float) -> void:
+	var sfx = game.get("sfx") if game else null
+	if sfx == null or delta <= 0.0:
+		return
+	var p := global_position
+	var moved := 0.0 if _last_pos == Vector3.INF else Vector2(p.x - _last_pos.x, p.z - _last_pos.z).length()
+	_last_pos = p
+	if moved > 4.0:   # teleport (recall, revive, blink)
+		moved = 0.0
+	var spd := moved / delta
+	if chassis:
+		if not _engine_on:
+			_engine_on = true
+			if spec.chassis == "tracks":
+				sfx.attach_loop(self, "loop_crawler", -9.0 if self == game.player else -14.0)
+			else:
+				sfx.attach_loop(self, "loop_gyro", -10.0 if self == game.player else -15.0)
+		var lvl := clampf(spd / maxf(move_speed, 1.0), 0.0, 1.0)
+		sfx.set_loop_level(self, (0.35 + 0.65 * lvl) if alive else 0.0)
+		if spec.chassis == "tracks" and moved > 0.0:
+			_stride += moved
+			if _stride > 3.2:
+				_stride = 0.0
+				sfx.at("hit_light", p, -22.0, 0.55)   # tread links clattering
+		return
+	if not alive or moved <= 0.0:
+		return
+	_stride += moved
+	var stride_len := 2.6 * (_model_scale / 0.6)
+	if _stride >= stride_len:
+		_stride = 0.0
+		sfx.at("step", p, -7.0 if self == game.player else -12.0, 1.15 - (_model_scale - 0.6) * 0.6, 0.1)
+
+
+## Bolt-on platform parts follow a skeleton bone (position) and the hero's facing (rotation).
+func update_parts(delta: float) -> void:
+	if skeleton == null or parts.is_empty():
+		return
+	_part_t += delta
+	var yaw := Basis(Vector3.UP, model.global_rotation.y)
+	for p in parts:
+		var n: Node3D = p.node
+		n.visible = visible and alive and (model == null or model.visible)
+		if not n.visible:
+			continue
+		var bi := _bone(p.bone)
+		if bi < 0:
+			continue
+		var bone_pos: Vector3 = (skeleton.global_transform * skeleton.get_bone_global_pose(bi)).origin
+		n.global_transform = Transform3D(yaw * p.basis, bone_pos + yaw * (p.offset * _model_scale / 0.6))
+		n.scale = Vector3.ONE * (_model_scale / 0.6)
+		if p.has("spin"):
+			(p.spin as Node3D).rotate_object_local(Vector3.UP, delta * 6.0)
+		if p.has("arcs"):
+			var flick := int(_part_t * 14.0)
+			for k in p.arcs.size():
+				var arc: MeshInstance3D = p.arcs[k]
+				var h := hash(flick * 7 + k)
+				arc.visible = (h % 3) != 0
+				var a := float(h % 628) / 100.0
+				var tip := Vector3(0, 2.6, 0)
+				var end := tip + Vector3(cos(a), -0.6 - float(h % 50) / 60.0, sin(a)) * 1.0
+				arc.position = (tip + end) * 0.5
+				arc.basis = Basis.looking_at((end - tip).normalized(), Vector3.UP if absf((end - tip).normalized().y) < 0.95 else Vector3.RIGHT)
+				arc.scale = Vector3(1, 1, (end - tip).length())
+
+
+func tick(delta: float) -> void:
+	if exhaust:
+		exhaust.rotation.y = facing
+		exhaust.visible = alive
+		if exhaust_fx:
+			exhaust_fx.speed_scale = 1.6 if (has_goal or dash != null) else 0.8
+	for s in SLOTS:
+		cds[s] = maxf(0.0, cds[s] - delta)
+	if not alive:
+		respawn_t -= delta
+		if respawn_t <= 0.0:
+			game.respawn_hero(self)
+		return
+	energy = minf(max_energy, energy + energy_regen * delta)
+	if repair_t > 0:
+		repair_t -= delta
+		hp = minf(max_hp, hp + 15.0 * delta)
+	if game.in_fountain(self):
+		hp = minf(max_hp, hp + max_hp * 0.12 * delta)
+		energy = minf(max_energy, energy + max_energy * 0.12 * delta)
+	if recall_t >= 0.0:
+		recall_t += delta
+		if recall_t >= D.RECALL_TIME:
+			recall_t = -1.0
+			game.finish_recall(self)
+		return
+	for s in recast.keys():
+		recast[s].t -= delta
+		if recast[s].t <= 0.0:
+			end_recast(s)
+	if dash != null:
+		_tick_dash(delta)
+		return
+	if channel_t > 0.0:
+		channel_t -= delta
+		if is_stunned():
+			channel_t = 0.0
+		_play("Idle")
+		return
+	if bot != null:
+		bot.tick(delta)
+	super.tick(delta)
+
+
+func _tick_dash(delta: float) -> void:
+	dash.t += delta
+	var k := clampf(dash.t / dash.dur, 0.0, 1.0)
+	var p: Vector3 = dash.from.lerp(dash.to, k)
+	# Ground dashes stop at walls and structures (anything off the walkable navmesh).
+	if float(dash.get("arc", 0.0)) <= 0.0:
+		var map_rid: RID = game.get_world_3d().navigation_map
+		var flat := Vector3(p.x, 0, p.z)
+		var snap := NavigationServer3D.map_get_closest_point(map_rid, flat)
+		if Vector2(snap.x - flat.x, snap.z - flat.z).length() > 0.35:
+			k = 1.0
+			p = Vector3(global_position.x, 0, global_position.z)
+			dash.t = dash.dur
+	p.y = sin(k * PI) * float(dash.get("arc", 0.0))
+	global_position = p
+	if model:
+		model.rotation.y = facing
+	if dash.has("on_step"):
+		dash.on_step.call(self)
+	if k >= 1.0:
+		var d = dash
+		dash = null
+		global_position.y = 0
+		if d.has("on_end"):
+			d.on_end.call(self)
+
+
+func start_dash(to: Vector3, dur: float, arc: float = 0.0, on_end = null, on_step = null, forced: bool = false) -> void:
+	if root_t > 0.0 and not forced:
+		return
+	var map_rid: RID = game.get_world_3d().navigation_map
+	to = NavigationServer3D.map_get_closest_point(map_rid, to)
+	to.y = 0
+	var d := {"from": global_position, "to": to, "t": 0.0, "dur": dur, "arc": arc}
+	if on_end != null:
+		d["on_end"] = on_end
+	if on_step != null:
+		d["on_step"] = on_step
+	var dir := to - global_position
+	if dir.length() > 0.1:
+		facing = atan2(dir.x, dir.z)
+	dash = d
+	target = null
+	has_goal = false
+	windup = -1.0
+	_anim_state = ""
+	_play("Jump" if arc > 0.0 else _run, 0.05, 1.6)
+
+
+func start_recall() -> void:
+	if not alive or recall_t >= 0.0:
+		return
+	stop()
+	recall_t = 0.0
+	_play("Idle")
+	game.fx.recall_start(self)
+
+
+func cancel_recall() -> void:
+	if recall_t >= 0.0:
+		recall_t = -1.0
+		game.fx.recall_cancel(self)
+
+
+## The second sword (the skirmish frame bolts one blade on each side). Hidden until dual_level.
+var _offhand = null
+var _offhand_out := false
+
+func _hide_offhand() -> void:
+	if int(spec.get("dual_level", 0)) <= 0:
+		return
+	for part in parts:
+		if part.get("hw", "") == "" and (part.offset as Vector3).x < -0.5:
+			_offhand = part
+			(part.node as Node3D).visible = false
+			return
+
+
+func unlock_offhand() -> void:
+	if _offhand_out or _offhand == null:
+		return
+	_offhand_out = true
+	var n := _offhand.node as Node3D
+	n.visible = true
+	Hardware.assemble(n, 1.6, 0.5)
+	if game and game.get("sfx"):
+		game.sfx.at("blade", global_position, -2.0, 1.1)
+	if is_player and game.get("hud"):
+		game.hud.toast("Second sword drawn")
+
+
+## Every swing also cuts the enemies in an arc in front of him. The arc widens with level, and
+## once the second sword is out each swing lands a quick follow-up hit.
+func _release_attack(t) -> void:
+	super._release_attack(t)
+	if not spec.get("cleave", false):
+		return
+	var arc := deg_to_rad(lerpf(100.0, 170.0, clampf((level - 1) / 17.0, 0.0, 1.0)))
+	_cleave(t, 0.55, arc)
+	if _offhand_out:
+		var sweep := func():
+			if alive:
+				_cleave(null, 0.35, arc)
+				if game.get("sfx"):
+					game.sfx.at("blade", global_position, -6.0, 1.25)
+		var tw := create_tween()
+		tw.tween_interval(0.13)
+		tw.tween_callback(sweep)
+
+
+func _cleave(primary, fraction: float, arc: float) -> void:
+	var fwd := Vector3(sin(facing), 0, cos(facing))
+	for o in game.enemies_near(self, global_position, attack_range + 1.5):
+		if o == primary or o.kind == Kind.STRUCTURE:
+			continue
+		var to: Vector3 = o.global_position - global_position
+		to.y = 0
+		if to.length() < 0.1 or fwd.angle_to(to.normalized()) > arc * 0.5:
+			continue
+		game.deal_damage(self, o, ad * fraction, DmgType.PHYSICAL, false)
+		game.fx.slash(o.global_position + Vector3(0, o.height * 0.4, 0), D.TEAM_COLORS[team])
+
+
+func order_move(p: Vector3) -> void:
+	cancel_recall()
+	super.order_move(p)
+
+
+func order_attack(o) -> void:
+	cancel_recall()
+	if o != null and o == ignored:
+		ignored = null   # clicking it deliberately lifts the "don't touch"
+	super.order_attack(o)
+
+
+static var _reflecting := false
+
+func take_damage(amount: float, src) -> float:
+	if recall_t >= 0.0 and amount > 0.0:
+		cancel_recall()
+	if buffs.has("voltaic") and amount > 0.0:
+		var vb: Dictionary = buffs.voltaic
+		amount *= 1.0 - float(vb.reduce)
+		# Electrocute the attacker (once per 0.4 s each; never ping-pong between two barriers).
+		if not _reflecting and src != null and is_instance_valid(src) and src != self and src.alive and src.team != team:
+			var insulated: bool = src.get("buffs") != null and src.buffs.has("insulated")
+			var last: float = vb.icd.get(src.get_instance_id(), -9.0)
+			if not insulated and game.time - last > 0.4:
+				vb.icd[src.get_instance_id()] = game.time
+				_reflecting = true
+				game.deal_damage(self, src, float(vb.zap), DmgType.MAGIC, true)
+				_reflecting = false
+				game.voltaic_zap(self, src)
+	return super.take_damage(amount, src)
+
+
+func die(killer) -> void:
+	if not alive:
+		return
+	cancel_recall()
+	dash = null
+	channel_t = 0.0
+	for s in recast.keys():
+		end_recast(s)
+	_anim_state = ""
+	_play("Death", 0.1)
+	ring.visible = false
+	respawn_t = D.RESPAWN_BASE + D.RESPAWN_PER_LEVEL * level
+	if game.get("sfx"):
+		game.sfx.at("explode", global_position, 0.0, 0.8)
+		game.sfx.at("clang", global_position, -4.0, 0.6)
+		game.sfx.at("steam", global_position, -6.0, 0.7)
+	super.die(killer)
+
+
+func revive(at: Vector3) -> void:
+	alive = true
+	global_position = at
+	hp = max_hp
+	energy = max_energy
+	stop()
+	slows.clear()
+	stun_t = 0.0
+	silence_t = 0.0
+	ring.visible = true
+	visible = true
+	_anim_state = ""
+	_play("Idle")

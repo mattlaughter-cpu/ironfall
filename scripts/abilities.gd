@@ -1,0 +1,352 @@
+extends RefCounted
+## Ability implementations, keyed by the "kind" field in data.gd. Each returns true if it fired.
+
+const D = preload("res://scripts/data.gd")
+const Unit = preload("res://scripts/unit.gd")
+
+## How the player aims each kind: "direction" (skillshot line), "point" (ground target),
+## "unit" (enemy under/near cursor), "self" (instant).
+const AIM := {
+	"dash_strike": "direction", "dash_through": "direction", "skillshot": "direction",
+	"leap_slam": "point", "barrage": "point", "field": "point", "blink": "point",
+	"execute": "unit", "chain": "unit",
+	"shield": "self", "nova": "self", "haste": "self",
+	"snipe": "direction", "hook": "direction", "oil": "point", "anchor_blink": "point", "jammer": "point",
+	"voltaic": "self", "clamps": "self", "breach": "unit",
+	"whirlwind": "direction",
+	"mend": "ally", "mend_field": "point", "panacea": "point", "gravity": "self", "cone": "direction",
+}
+
+
+static func aim_type(hero, slot: String) -> String:
+	return AIM.get(hero.spec.abilities[slot].kind, "self")
+
+
+static func cast_range(hero, slot: String) -> float:
+	return float(hero.ability_value(slot, "range", 0.0))
+
+
+static func dmg(hero, slot: String) -> float:
+	var base := float(hero.ability_value(slot, "dmg", 0.0))
+	base += hero.ad * float(hero.ability_value(slot, "ad_ratio", 0.0))
+	base += hero.ap * float(hero.ability_value(slot, "ap_ratio", 0.0))
+	return base
+
+
+static func _clamp_point(hero, point: Vector3, rng: float) -> Vector3:
+	var from: Vector3 = hero.global_position
+	var d := point - from
+	d.y = 0
+	if d.length() > rng:
+		d = d.normalized() * rng
+	return from + d
+
+
+static func _dir(hero, point: Vector3) -> Vector3:
+	var d: Vector3 = point - hero.global_position
+	d.y = 0
+	if d.length() < 0.1:
+		d = Vector3(sin(hero.facing), 0, cos(hero.facing))
+	return d.normalized()
+
+
+static func cast(hero, slot: String, point: Vector3, unit) -> bool:
+	var a: Dictionary = hero.spec.abilities[slot]
+	var g = hero.game
+	var col: Color = D.TEAM_COLORS[hero.team]
+	match a.kind:
+		"dash_strike":
+			var dir := _dir(hero, point)
+			var rng := float(a.range)
+			var hit := {"done": false}
+			var dmg_v := dmg(hero, slot)
+			var stun := float(hero.ability_value(slot, "stun", 0.5))
+			var rad := float(a.radius)
+			var on_end := func(h):
+				g.fx.shockwave(h.global_position, rad * 0.6, col)
+			var on_step := func(h):
+				if hit.done:
+					return
+				for o in g.enemies_near(h, h.global_position, rad * 0.6):
+					hit.done = true
+					g.deal_damage(h, o, dmg_v, Unit.DmgType.PHYSICAL, true)
+					o.apply_stun(stun)
+					g.fx.explosion(o.global_position, 1.4, col)
+					h.dash.t = h.dash.dur
+					break
+			hero.start_dash(hero.global_position + dir * rng, rng / 42.0, 0.0, on_end, on_step)
+			g.fx.thruster_trail(hero, col)
+			return true
+		"whirlwind":
+			var dir := _dir(hero, point)
+			var dist := float(a.range)
+			var rad := float(hero.ability_value(slot, "radius", 4.0))
+			var ticks := int(hero.ability_value(slot, "ticks", 3))
+			var dmg_v := dmg(hero, slot)
+			var dur := 0.22 * ticks
+			var last := {}
+			var spin := func(h):
+				var now: float = h.game.time
+				g.fx.shockwave(h.global_position, rad * 0.6, col)
+				for o in g.enemies_near(h, h.global_position, rad):
+					if o.kind == Unit.Kind.STRUCTURE:
+						continue
+					if now - float(last.get(o, -9.0)) < 0.2:
+						continue
+					last[o] = now
+					g.deal_damage(h, o, dmg_v, Unit.DmgType.PHYSICAL, true)
+					g.fx.slash(o.global_position + Vector3(0, o.height * 0.4, 0), col)
+			hero.start_dash(hero.global_position + dir * dist, dur, 0.0, null, spin)
+			g.fx.thruster_trail(hero, col)
+			return true
+		"dash_through":
+			var dir := _dir(hero, point)
+			var rng := float(a.range)
+			var hits := {}
+			var dmg_v := dmg(hero, slot)
+			var w := float(a.width)
+			var on_step2 := func(h):
+				for o in g.enemies_near(h, h.global_position, w):
+					if not hits.has(o):
+						hits[o] = true
+						g.deal_damage(h, o, dmg_v, Unit.DmgType.PHYSICAL, true)
+						g.fx.slash(o.global_position, col)
+			hero.start_dash(hero.global_position + dir * rng, rng / 50.0, 0.0, null, on_step2)
+			g.fx.thruster_trail(hero, col)
+			return true
+		"skillshot":
+			var dir := _dir(hero, point)
+			g.spawn_skillshot(hero, dir, float(a.range), float(a.width), float(a.speed), dmg(hero, slot), bool(a.get("pierce", false)), float(a.get("explode", 0.0)), Unit.DmgType.MAGIC if a.has("ap_ratio") else Unit.DmgType.PHYSICAL, bool(a.get("rocket", false)))
+			hero._anim_state = ""
+			hero._play(hero._attack, 0.05, 1.5)
+			return true
+		"shield":
+			var amt = float(hero.ability_value(slot, "shield")) + hero.max_hp * float(a.get("hp_ratio", 0.0))
+			hero.add_shield(amt, float(a.duration))
+			g.fx.shield_bubble(hero, float(a.duration), col)
+			return true
+		"nova":
+			var rad := float(a.radius)
+			var dmg_v := dmg(hero, slot)
+			for o in g.enemies_near(hero, hero.global_position, rad):
+				g.deal_damage(hero, o, dmg_v, Unit.DmgType.PHYSICAL, true)
+				if float(a.get("slow", 0.0)) > 0:
+					o.apply_slow(float(a.slow), float(a.slow_time))
+			g.fx.shockwave(hero.global_position, rad, col)
+			hero._anim_state = ""
+			hero._play("Punch" if hero.hero_id == "vanguard" else "SwordSlash", 0.05, 1.4)
+			return true
+		"haste":
+			hero.buffs["haste"] = {"t": float(a.duration), "move": float(hero.ability_value(slot, "move")), "as_bonus": float(hero.ability_value(slot, "as_bonus"))}
+			hero.recompute()
+			g.fx.haste(hero, float(a.duration), col)
+			return true
+		"blink":
+			var to := _clamp_point(hero, point, float(a.range))
+			var map_rid: RID = g.get_world_3d().navigation_map
+			to = NavigationServer3D.map_get_closest_point(map_rid, to)
+			g.fx.blink(hero.global_position, col)
+			hero.global_position = Vector3(to.x, 0, to.z)
+			hero.stop()
+			g.fx.blink(hero.global_position, col)
+			return true
+		"leap_slam":
+			var to := _clamp_point(hero, point, float(a.range))
+			var rad := float(a.radius)
+			var dmg_v := dmg(hero, slot)
+			var stun := float(hero.ability_value(slot, "stun", 1.0))
+			g.fx.telegraph(to, rad, 0.9, col)
+			var on_land := func(h):
+				for o in g.enemies_near(h, h.global_position, rad):
+					g.deal_damage(h, o, dmg_v, Unit.DmgType.PHYSICAL, true)
+					o.apply_stun(stun)
+				g.fx.explosion(h.global_position, rad * 0.7, col)
+				g.fx.shockwave(h.global_position, rad, col)
+				g.shake(0.6)
+			hero.start_dash(to, 0.9, 9.0, on_land)
+			return true
+		"execute":
+			var t = unit
+			if t == null or not hero.can_target(t) or hero.dist_to(t) > float(a.range) + 1.5:
+				t = g.best_target_near(hero, point, float(a.range) + 1.5, true)
+			if t == null:
+				return false
+			var dmg_v = dmg(hero, slot) * (1.0 + float(a.missing_hp_ratio) * (1.0 - t.hp / t.max_hp) * 3.0)
+			var behind: Vector3 = t.global_position + (t.global_position - hero.global_position).normalized() * 1.5
+			g.fx.blink(hero.global_position, col)
+			var nav_rid: RID = g.get_world_3d().navigation_map
+			behind = NavigationServer3D.map_get_closest_point(nav_rid, Vector3(behind.x, 0, behind.z))
+			hero.global_position = Vector3(behind.x, 0, behind.z)
+			hero.facing = atan2(t.global_position.x - hero.global_position.x, t.global_position.z - hero.global_position.z)
+			g.fx.slash(t.global_position, col)
+			g.deal_damage(hero, t, dmg_v, Unit.DmgType.TRUE, true)
+			if not t.alive and t.kind == Unit.Kind.HERO:
+				hero.set_meta("execute_reset", true)
+			hero.order_attack(t if t.alive else null)
+			return true
+		"barrage":
+			var to := _clamp_point(hero, point, float(a.range))
+			g.artillery_barrage(hero, to, float(a.radius), int(a.shells), dmg(hero, slot), float(a.delay))
+			hero._anim_state = ""
+			hero._play(hero._attack, 0.05, 1.2)
+			return true
+		"field":
+			var to := _clamp_point(hero, point, float(a.range))
+			g.emp_field(hero, to, float(a.radius), float(a.duration), dmg(hero, slot), float(a.slow))
+			return true
+		"chain":
+			var t = unit
+			if t == null or not hero.can_target(t) or hero.dist_to(t) > float(a.range):
+				t = g.best_target_near(hero, point, float(a.range), false)
+			if t == null:
+				return false
+			g.chain_lightning(hero, t, dmg(hero, slot), int(a.bounces), float(a.bounce_range))
+			hero._anim_state = ""
+			hero._play(hero._attack, 0.05, 1.2)
+			return true
+		# --- Deadeye ---------------------------------------------------------------------------
+		"snipe":
+			var dir := _dir(hero, point)
+			g.hazards.snipe(hero, dir, float(a.range), float(a.width), dmg(hero, slot), float(a.charge), float(a.dist_bonus))
+			return true
+		"oil":
+			var to := _clamp_point(hero, point, float(a.range))
+			g.hazards.oil(hero, to, float(hero.ability_value(slot, "radius", 5.0)), float(a.duration), float(hero.ability_value(slot, "stun", 0.8)), float(a.slow))
+			return true
+		"anchor_blink":
+			var to := _clamp_point(hero, point, float(a.range))
+			var map_rid: RID = g.get_world_3d().navigation_map
+			to = NavigationServer3D.map_get_closest_point(map_rid, to)
+			var from: Vector3 = hero.global_position
+			hero.recast[slot] = {"t": float(a.window), "pos": from, "beacon": g.hazards.anchor_beacon(hero, from, float(a.window))}
+			g.fx.blink(from, col)
+			hero.global_position = Vector3(to.x, 0, to.z)
+			hero.stop()
+			g.fx.blink(hero.global_position, col)
+			return true
+		"voltaic":
+			var dur := float(hero.ability_value(slot, "duration", 4.0))
+			var zap: float = float(hero.ability_value(slot, "zap", 60.0)) + hero.ad * float(a.get("ad_ratio", 0.0))
+			hero.buffs["voltaic"] = {"t": dur, "reduce": float(hero.ability_value(slot, "reduce", 0.5)), "zap": zap, "icd": {}}
+			g.hazards.voltaic_shell(hero, dur)
+			return true
+		# --- Hound -----------------------------------------------------------------------------
+		"hook":
+			var dir := _dir(hero, point)
+			g.hazards.hook(hero, dir, float(a.range), float(a.width), float(a.speed), dmg(hero, slot), float(a.get("stun", 0.3)))
+			hero._anim_state = ""
+			hero._play(hero._attack, 0.05, 1.5)
+			return true
+		"jammer":
+			var to := _clamp_point(hero, point, float(a.range))
+			g.hazards.jammer(hero, to, float(a.radius), float(hero.ability_value(slot, "silence", 1.5)), dmg(hero, slot))
+			return true
+		"clamps":
+			hero.slows.clear()
+			hero.buffs["clamps"] = {"t": float(a.duration), "move": float(hero.ability_value(slot, "move", 0.3))}
+			hero.recompute()
+			g.fx.haste(hero, float(a.duration), Color(0.75, 0.85, 1.0))
+			return true
+		"breach":
+			var t = unit
+			if t == null or not hero.can_target(t) or hero.dist_to(t) > float(a.range) + 1.5:
+				t = g.best_target_near(hero, point, float(a.range) + 1.5, true)
+			if t == null:
+				return false
+			g.hazards.breach(hero, t, dmg(hero, slot), float(a.stun), float(a.strip_bonus), float(a.insulate))
+			return true
+		"mend":
+			var t = unit
+			if t == null or not is_instance_valid(t) or t.team != hero.team or not t.alive:
+				t = g.best_ally_near(hero, point, float(a.range))
+			if t == null:
+				t = hero
+			if t != hero and hero.dist_to(t) > float(a.range) + 2.0:
+				return false
+			var amt: float = float(hero.ability_value(slot, "heal", 80.0)) + hero.ap * float(a.get("ap_ratio", 0.0))
+			g.heal(hero, t, amt)
+			if t != hero:
+				g.fx.beam_line(hero.global_position + Vector3(0, hero.height * 0.6, 0), t.global_position + Vector3(0, t.height * 0.6, 0), Color(0.5, 1.0, 0.6), 0.12, 0.35)
+			return true
+		"mend_field":
+			var to := _clamp_point(hero, point, float(a.range))
+			g.mend_field(hero, to, float(hero.ability_value(slot, "radius", 6.0)), float(a.duration), float(hero.ability_value(slot, "heal", 20.0)) + hero.ap * float(a.get("ap_ratio", 0.0)))
+			return true
+		"panacea":
+			var to2 := _clamp_point(hero, point, float(a.range))
+			var rad := float(a.radius)
+			var burst: float = float(hero.ability_value(slot, "heal", 200.0)) + hero.ap * float(a.get("ap_ratio", 0.0))
+			g.fx.shockwave(to2, rad, Color(0.6, 1.0, 0.7))
+			g.fx.telegraph(to2, rad, 1.2, Color(0.5, 1.0, 0.65))
+			for o in g.nearby_units(to2, rad + 3.0):
+				if o.team == hero.team and o.alive and o.targetable() and o.kind != Unit.Kind.STRUCTURE:
+					if Vector2(o.global_position.x - to2.x, o.global_position.z - to2.z).length() <= rad + o.radius:
+						g.heal(hero, o, burst)
+			return true
+		"gravity":
+			var radg := float(hero.ability_value(slot, "radius", 10.0))
+			var hold: float = float(hero.ability_value(slot, "root", 2.0))
+			var dmg_v := dmg(hero, slot)
+			g.fx.shockwave(hero.global_position, radg, col)
+			g.fx.telegraph(hero.global_position, radg, 0.6, col)
+			if g.get("sfx"):
+				g.sfx.at("clang", hero.global_position, 1.0, 0.55)
+				g.sfx.at("field", hero.global_position, -2.0, 0.5)
+			for o in g.enemies_near(hero, hero.global_position, radg):
+				if o.kind == Unit.Kind.STRUCTURE or o.kind == Unit.Kind.CAMP:
+					continue
+				var away: Vector3 = o.global_position - hero.global_position
+				away.y = 0
+				if away.length() < 0.4:
+					away = Vector3(1, 0, 0)
+				var dest: Vector3 = hero.global_position + away.normalized() * (hero.radius + o.radius + 0.7)
+				g.deal_damage(hero, o, dmg_v, Unit.DmgType.MAGIC, true)
+				o.apply_root(0.5)
+				if o.kind == Unit.Kind.HERO:
+					o.start_dash(dest, 0.4, 2.0, func(h): h.apply_root(hold), null, true)
+				else:
+					var tw: Tween = o.create_tween()
+					tw.tween_property(o, "global_position", dest, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+					tw.tween_callback(func():
+						if is_instance_valid(o):
+							o.apply_root(hold))
+			hero._anim_state = ""
+			hero._play("Punch", 0.05, 1.2)
+			return true
+		"cone":
+			var dir := _dir(hero, point)
+			var reach := float(a.range)
+			var half: float = deg_to_rad(float(a.get("angle", 80.0))) * 0.5
+			var dmg_c := dmg(hero, slot)
+			for o in g.enemies_near(hero, hero.global_position, reach):
+				if o.kind == Unit.Kind.STRUCTURE:
+					continue
+				var rel: Vector3 = o.global_position - hero.global_position
+				rel.y = 0
+				if rel.length() > reach + o.radius or rel.length() < 0.1:
+					continue
+				if dir.angle_to(rel.normalized()) <= half:
+					g.deal_damage(hero, o, dmg_c, Unit.DmgType.MAGIC, true)
+					o.apply_slow(float(a.get("slow", 0.0)), float(a.get("slow_time", 0.0)))
+					g.fx.explosion(o.global_position + Vector3(0, 1.0, 0), 0.8, Color(1.0, 0.45, 0.15))
+			g.fx.shockwave(hero.global_position + dir * 2.0, 3.0, Color(1.0, 0.4, 0.1))
+			if g.get("sfx"):
+				g.sfx.at("steam", hero.global_position, -1.0, 0.6)
+			hero._anim_state = ""
+			hero._play(hero._attack, 0.05, 1.3)
+			return true
+	return false
+
+
+## Second press of a recast ability (Phase Anchor: snap back to the beacon).
+static func recast(hero, slot: String) -> void:
+	var r: Dictionary = hero.recast[slot]
+	hero.recast.erase(slot)
+	var g = hero.game
+	var col: Color = D.TEAM_COLORS[hero.team]
+	g.fx.blink(hero.global_position, col)
+	hero.global_position = r.pos
+	hero.stop()
+	g.fx.blink(hero.global_position, col)
+	if r.has("beacon") and is_instance_valid(r.beacon):
+		(r.beacon as Node).queue_free()

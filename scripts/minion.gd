@@ -1,0 +1,129 @@
+extends "res://scripts/unit.gd"
+## Lane minion: marches its lane's waypoints, fights whatever is nearest, and answers
+## "call for help" when an enemy hero attacks an allied hero nearby (League rules).
+
+const TEAM_SHADER := preload("res://shaders/team.gdshader")
+const MODELS := {"melee": "enemy-ufo-a", "ranged": "enemy-ufo-b-weapon", "siege": "enemy-ufo-c-weapon", "super": "enemy-ufo-d-weapon"}
+const SCALES := {"melee": 2.0, "ranged": 2.0, "siege": 2.8, "super": 3.2}
+
+var mtype := "melee"
+var lane := "mid"
+var waypoints: Array = []
+var wp_i := 0
+var aggro_t := 0.0
+var _bob := 0.0
+static var _mats := {}
+
+
+func setup_minion(t: int, type: String, lane_name: String, pts: Array, g: Node, wave_scale: float) -> void:
+	team = t
+	kind = Kind.MINION
+	mtype = type
+	lane = lane_name
+	waypoints = pts
+	var s: Dictionary = D.MINIONS[type]
+	display_name = type.capitalize() + " drone"
+	max_hp = s.hp * wave_scale
+	ad = s.ad * (1.0 + (wave_scale - 1.0) * 0.6)
+	armor = s.armor
+	attack_speed = s["as"]
+	attack_range = s.range
+	move_speed = s.speed
+	melee = type == "melee" or type == "super"
+	gold_value = s.gold
+	xp_value = s.xp
+	radius = 0.75 if type != "siege" and type != "super" else 1.1
+	height = 2.0
+	sight = 13.0
+	projectile_speed = 38.0
+	_bob = randf() * TAU
+	setup(g)
+	_build_model()
+
+
+func _build_model() -> void:
+	model = load("res://assets/td/%s.glb" % MODELS[mtype]).instantiate()
+	model.scale = Vector3.ONE * SCALES[mtype]
+	model.position.y = 0.9
+	add_child(model)
+	var key := "%d" % team
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var src: Material = (mi as MeshInstance3D).mesh.surface_get_material(0)
+		var tex: Texture2D = src.albedo_texture if src is BaseMaterial3D else null
+		if tex == null:
+			continue
+		if not _mats.has(key):
+			var m := ShaderMaterial.new()
+			m.shader = TEAM_SHADER
+			m.set_shader_parameter("albedo_tex", tex)
+			m.set_shader_parameter("team_color", D.TEAM_COLORS[team])
+			m.set_shader_parameter("glow", 1.6)
+			_mats[key] = m
+		(mi as MeshInstance3D).material_override = _mats[key]
+	collect_flash_meshes()
+
+
+func tick(delta: float) -> void:
+	super.tick(delta)
+	if model and alive:
+		_bob += delta * 3.0
+		model.position.y = 0.9 + sin(_bob) * 0.15
+
+
+func _think(delta: float) -> void:
+	aggro_t -= delta
+	if target != null and aggro_t > 0.0 and is_instance_valid(target) and target.alive:
+		return
+	aggro_t = 0.4
+	var best = null
+	var best_score := INF
+	for o in game.nearby_units(global_position, sight):
+		if not can_target(o):
+			continue
+		var d := edge_dist(o)
+		# Priority: enemy hero hitting our hero > minions > heroes > structures.
+		var pri := 2.0
+		if o.kind == Kind.MINION:
+			pri = 1.0
+		elif o.kind == Kind.HERO:
+			pri = 2.0
+			if game.time - o.get_meta("hit_ally_hero_t", -100.0) < 2.0:
+				pri = 0.0
+		elif o.kind == Kind.STRUCTURE:
+			pri = 3.0
+		elif o.kind == Kind.CAMP:
+			continue
+		var score := pri * 100.0 + d
+		if score < best_score:
+			best_score = score
+			best = o
+	if best != null:
+		if best != target:
+			order_attack_keep_lane(best)
+		return
+	target = null
+	_march()
+
+
+func order_attack_keep_lane(o) -> void:
+	target = o
+	windup = -1.0
+
+
+func _march() -> void:
+	if wp_i >= waypoints.size():
+		return
+	var wp: Vector3 = waypoints[wp_i]
+	if Vector2(global_position.x, global_position.z).distance_to(Vector2(wp.x, wp.z)) < 4.0:
+		wp_i += 1
+		if wp_i >= waypoints.size():
+			return
+		wp = waypoints[wp_i]
+	if not has_goal or move_goal.distance_to(wp) > 1.0:
+		_set_goal(wp + Vector3(randf_range(-2.0, 2.0), 0, randf_range(-2.0, 2.0)))
+
+
+func die(killer) -> void:
+	super.die(killer)
+	game.fx.explosion(global_position + Vector3(0, 1, 0), 1.2 if mtype != "siege" else 2.2, D.TEAM_COLORS[team])
+	queue_free()

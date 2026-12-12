@@ -1,0 +1,394 @@
+extends RefCounted
+## All tunable game data. Heroes, abilities, platform upgrades, structures, map layout.
+## Everything gameplay reads its numbers from here so balancing never touches logic.
+
+const MAP_HALF := 110.0          # playable square is [-MAP_HALF, MAP_HALF] on x and z
+const BASE := 92.0               # base corner distance from centre (blue at (-BASE, +BASE), red at (+BASE, -BASE))
+const LANE_EDGE := 92.0          # top/bot lane roads run along x/z = ±LANE_EDGE
+const ROAD_WIDTH := 11.0
+
+const TEAM_BLUE := 0
+const TEAM_RED := 1
+const TEAM_NEUTRAL := 2
+const TEAM_COLORS := [Color(0.25, 0.62, 1.0), Color(1.0, 0.28, 0.22), Color(1.0, 0.72, 0.25)]
+
+const START_GOLD := 500
+const PASSIVE_GOLD_PER_SEC := 2.0
+const MAX_LEVEL := 18
+const RESPAWN_BASE := 6.0
+const RESPAWN_PER_LEVEL := 2.2
+const WAVE_INTERVAL := 30.0
+const FIRST_WAVE := 8.0
+const XP_SHARE_RADIUS := 16.0
+const RECALL_TIME := 6.0
+
+# xp needed to go from level L to L+1 is XP_CURVE[L-1]
+const XP_CURVE := [280, 380, 480, 580, 680, 780, 880, 980, 1080, 1180, 1280, 1380, 1480, 1580, 1680, 1780, 1880]
+
+## Ability ranks: Q/W/E max 5, R max 3 at levels 6/11/16 (League rules).
+const BASIC_MAX_RANK := 5
+const ULT_MAX_RANK := 3
+const ULT_LEVELS := [6, 11, 16]
+
+## Heroes. "model" is the Quaternius mech, "frame" is the platform class that decides which
+## upgrades fit. Abilities: kind decides the code path in abilities.gd, the rest are numbers
+## per rank (arrays index rank-1).
+const HEROES := {
+	"vanguard": {
+		"name": "VANGUARD", "title": "Siege Frame", "model": "Stan", "frame": "assault",
+		"role": "Melee tank · frontline", "melee": true,
+		"hp": 680.0, "hp_lvl": 105.0, "ad": 64.0, "ad_lvl": 3.6, "armor": 34.0, "armor_lvl": 4.2,
+		"as": 0.66, "as_lvl": 0.018, "range": 3.4, "speed": 9.2, "regen": 3.2,
+		"energy": 300.0, "energy_lvl": 40.0, "scale": 0.86,
+		"anim_attack": "Punch", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Rocket Fist", "kind": "dash_strike", "cd": [9, 8.5, 8, 7.5, 7], "cost": 40, "dmg": [80, 125, 170, 215, 260], "ad_ratio": 1.0, "range": 12.0, "radius": 3.2, "stun": 0.6,
+				"desc": "Thruster-dash forward, punching the first enemy hit and stunning it."},
+			"W": {"name": "Bulwark", "kind": "shield", "cd": [16, 15, 14, 13, 12], "cost": 50, "shield": [90, 140, 190, 240, 290], "hp_ratio": 0.08, "duration": 3.5,
+				"desc": "Projects a hard-light shield that absorbs damage."},
+			"E": {"name": "Seismic Stomp", "kind": "nova", "cd": [11, 10, 9, 8, 7], "cost": 45, "dmg": [60, 100, 140, 180, 220], "ad_ratio": 0.5, "radius": 7.0, "slow": 0.35, "slow_time": 1.8,
+				"desc": "Slams the street, damaging and slowing nearby enemies."},
+			"R": {"name": "Orbital Drop", "kind": "leap_slam", "cd": [110, 95, 80], "cost": 100, "dmg": [200, 325, 450], "ad_ratio": 1.0, "range": 24.0, "radius": 8.0, "stun": [1.0, 1.25, 1.5],
+				"desc": "Launches skyward and crashes down on a target area, stunning everything caught."},
+		},
+	},
+	"razor": {
+		"name": "RAZOR", "title": "Hunter Frame", "model": "Leela", "frame": "skirmish",
+		"role": "Melee assassin · jungle", "melee": true,
+		"hp": 590.0, "hp_lvl": 92.0, "ad": 68.0, "ad_lvl": 4.0, "armor": 28.0, "armor_lvl": 3.6,
+		"as": 0.72, "as_lvl": 0.025, "range": 3.2, "speed": 10.2, "regen": 2.6,
+		"energy": 260.0, "energy_lvl": 35.0, "scale": 0.98,
+		"anim_attack": "SwordSlash", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Blade Dash", "kind": "dash_through", "cd": [8, 7.5, 7, 6.5, 6], "cost": 35, "dmg": [70, 110, 150, 190, 230], "ad_ratio": 0.9, "range": 13.0, "width": 2.6,
+				"desc": "Dashes in a line, slicing every enemy passed through."},
+			"W": {"name": "Overdrive", "kind": "haste", "cd": [14, 13, 12, 11, 10], "cost": 40, "move": [0.35, 0.4, 0.45, 0.5, 0.55], "as_bonus": [0.3, 0.4, 0.5, 0.6, 0.7], "duration": 4.0,
+				"desc": "Overclocks servos: bonus move and attack speed."},
+			"E": {"name": "Whirl", "kind": "nova", "cd": [9, 8.5, 8, 7.5, 7], "cost": 40, "dmg": [65, 105, 145, 185, 225], "ad_ratio": 0.8, "radius": 5.5, "slow": 0.0, "slow_time": 0.0,
+				"desc": "Spins both blades, cutting everything nearby."},
+			"R": {"name": "Execute", "kind": "execute", "cd": [90, 75, 60], "cost": 100, "dmg": [175, 275, 375], "ad_ratio": 1.2, "missing_hp_ratio": 0.3, "range": 9.0,
+				"desc": "Blinks to an enemy and strikes for more damage the lower its health. Kills reset the cooldown."},
+		},
+	},
+	"longbow": {
+		"name": "LONGBOW", "title": "Artillery Frame", "model": "Mike", "frame": "artillery",
+		"role": "Ranged marksman · bot", "melee": false,
+		"hp": 560.0, "hp_lvl": 90.0, "ad": 60.0, "ad_lvl": 3.4, "armor": 24.0, "armor_lvl": 3.4,
+		"as": 0.68, "as_lvl": 0.03, "range": 14.0, "speed": 9.4, "regen": 2.4,
+		"energy": 320.0, "energy_lvl": 45.0, "scale": 0.8,
+		"anim_attack": "Shoot", "anim_run": "Run_Holding",
+		"abilities": {
+			"Q": {"name": "Rocket Lance", "kind": "skillshot", "cd": [7, 6.5, 6, 5.5, 5], "cost": 45, "dmg": [80, 130, 180, 230, 280], "ad_ratio": 1.1, "range": 30.0, "width": 1.6, "speed": 48.0, "pierce": false, "explode": 3.2, "rocket": true,
+				"desc": "Fires a heavy steam rocket that bursts on the first enemy hit, damaging everything nearby."},
+			"W": {"name": "Overclock", "kind": "haste", "cd": [16, 15, 14, 13, 12], "cost": 40, "move": [0.1, 0.12, 0.14, 0.16, 0.18], "as_bonus": [0.4, 0.55, 0.7, 0.85, 1.0], "duration": 5.0,
+				"desc": "Vents the autoloader: big bonus attack speed."},
+			"E": {"name": "Grapple Retreat", "kind": "blink", "cd": [18, 16, 14, 12, 10], "cost": 50, "range": 10.0,
+				"desc": "Fires a grapple and yanks itself a short distance."},
+			"R": {"name": "Rocket Barrage", "kind": "barrage", "cd": [100, 85, 70], "cost": 100, "dmg": [70, 105, 140], "ad_ratio": 0.35, "range": 60.0, "radius": 9.0, "shells": 8, "delay": 0.9,
+				"desc": "Calls a rolling barrage of rockets down onto a distant area."},
+		},
+	},
+	"tesla": {
+		"name": "TESLA", "title": "Reactor Frame", "model": "George", "frame": "reactor",
+		"role": "Ranged caster · mid", "melee": false,
+		"hp": 560.0, "hp_lvl": 88.0, "ad": 52.0, "ad_lvl": 3.0, "armor": 22.0, "armor_lvl": 3.2,
+		"as": 0.64, "as_lvl": 0.015, "range": 12.0, "speed": 9.2, "regen": 2.4,
+		"energy": 380.0, "energy_lvl": 55.0, "scale": 0.78,
+		"anim_attack": "Shoot", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Arc Bolt", "kind": "skillshot", "cd": [5, 4.5, 4, 3.5, 3], "cost": 50, "dmg": [85, 130, 175, 220, 265], "ap_ratio": 0.75, "range": 26.0, "width": 2.2, "speed": 45.0, "pierce": false, "explode": 3.5,
+				"desc": "Hurls a ball of plasma that detonates on the first enemy hit."},
+			"W": {"name": "EMP Field", "kind": "field", "cd": [12, 11, 10, 9, 8], "cost": 70, "dmg": [30, 45, 60, 75, 90], "ap_ratio": 0.2, "range": 22.0, "radius": 6.5, "duration": 3.0, "slow": 0.3,
+				"desc": "Drops a crackling field that burns and slows enemies standing in it."},
+			"E": {"name": "Phase Blink", "kind": "blink", "cd": [16, 14.5, 13, 11.5, 10], "cost": 60, "range": 12.0,
+				"desc": "Short-range teleport to the cursor."},
+			"R": {"name": "Chain Storm", "kind": "chain", "cd": [90, 75, 60], "cost": 100, "dmg": [220, 330, 440], "ap_ratio": 0.9, "range": 22.0, "bounces": 5, "bounce_range": 12.0,
+				"desc": "Calls lightning that leaps between up to five enemies."},
+		},
+	},
+	# Tracked platform: a gunner torso bolted onto a steam crawler hull (scripts/chassis.gd).
+	"ironclad": {
+		"name": "IRONCLAD", "title": "Crawler Frame", "model": "Mike", "frame": "crawler", "chassis": "tracks",
+		"role": "Ranged bruiser · top", "melee": false,
+		"hp": 650.0, "hp_lvl": 102.0, "ad": 58.0, "ad_lvl": 3.4, "armor": 32.0, "armor_lvl": 4.0,
+		"as": 0.62, "as_lvl": 0.02, "range": 11.0, "speed": 8.6, "regen": 3.0,
+		"energy": 300.0, "energy_lvl": 40.0, "scale": 0.8,
+		"anim_attack": "Shoot", "anim_run": "Idle",
+		"abilities": {
+			"Q": {"name": "Shrapnel Shell", "kind": "skillshot", "cd": [8, 7.5, 7, 6.5, 6], "cost": 45, "dmg": [75, 120, 165, 210, 255], "ad_ratio": 0.9, "range": 24.0, "width": 1.8, "speed": 40.0, "pierce": false, "explode": 4.0, "rocket": true,
+				"desc": "Lobs a shrapnel shell that bursts on the first enemy hit, shredding everything around it."},
+			"W": {"name": "Boiler Plate", "kind": "shield", "cd": [15, 14, 13, 12, 11], "cost": 50, "shield": [80, 130, 180, 230, 280], "hp_ratio": 0.1, "duration": 4.0,
+				"desc": "Slams armour shutters down over the hull, absorbing damage."},
+			"E": {"name": "Steam Ram", "kind": "dash_strike", "cd": [12, 11, 10, 9, 8], "cost": 50, "dmg": [70, 110, 150, 190, 230], "ad_ratio": 0.8, "range": 11.0, "radius": 3.4, "stun": 0.75,
+				"desc": "Opens the boiler valves and rams forward, stunning the first enemy hit."},
+			"R": {"name": "Siege Mortar", "kind": "barrage", "cd": [110, 95, 80], "cost": 100, "dmg": [90, 135, 180], "ad_ratio": 0.4, "range": 50.0, "radius": 8.0, "shells": 6, "delay": 1.1,
+				"desc": "Anchors the treads and shells a distant area with heavy mortar rounds."},
+		},
+	},
+	# Hover platform: a caster torso slung under a pair of ducted steam rotors.
+	"zephyr": {
+		"name": "ZEPHYR", "title": "Gyro Frame", "model": "George", "frame": "aero", "chassis": "gyro",
+		"role": "Ranged harrier · mid / support", "melee": false,
+		"hp": 540.0, "hp_lvl": 86.0, "ad": 55.0, "ad_lvl": 3.2, "armor": 21.0, "armor_lvl": 3.2,
+		"as": 0.66, "as_lvl": 0.022, "range": 12.5, "speed": 10.0, "regen": 2.3,
+		"energy": 340.0, "energy_lvl": 48.0, "scale": 0.78,
+		"anim_attack": "Shoot", "anim_run": "Idle",
+		"abilities": {
+			"Q": {"name": "Harpoon Volley", "kind": "skillshot", "cd": [6, 5.5, 5, 4.5, 4], "cost": 45, "dmg": [70, 110, 150, 190, 230], "ad_ratio": 0.6, "ap_ratio": 0.4, "range": 28.0, "width": 1.4, "speed": 55.0, "pierce": true,
+				"desc": "Fires a harpoon that punches through every enemy in a line."},
+			"W": {"name": "Tailwind", "kind": "haste", "cd": [14, 13, 12, 11, 10], "cost": 40, "move": [0.3, 0.35, 0.4, 0.45, 0.5], "as_bonus": [0.2, 0.25, 0.3, 0.35, 0.4], "duration": 3.5,
+				"desc": "Opens the rotors to full throttle: bonus move and attack speed."},
+			"E": {"name": "Updraft", "kind": "blink", "cd": [15, 13.5, 12, 10.5, 9], "cost": 55, "range": 13.0,
+				"desc": "Rides a column of steam to the cursor."},
+			"R": {"name": "Storm Front", "kind": "field", "cd": [100, 85, 70], "cost": 100, "dmg": [60, 90, 120], "ap_ratio": 0.3, "range": 26.0, "radius": 10.0, "duration": 4.0, "slow": 0.4,
+				"desc": "Whips up a squall over an area that batters and slows enemies inside it."},
+		},
+	},
+	# Humanoid automaton marksman (RobotExpressive rig, scripts/robot_rig.gd): glowing lantern head,
+	# long rifle, holstered pepperbox and a voltaic capacitor pack.
+	"deadeye": {
+		"name": "DEADEYE", "title": "Automaton Marksman", "model": "RobotExpressive", "rig": "robot", "frame": "marksman",
+		"role": "Ranged sniper · bot / mid", "melee": false,
+		"hp": 520.0, "hp_lvl": 84.0, "ad": 63.0, "ad_lvl": 3.7, "armor": 19.0, "armor_lvl": 3.0,
+		"as": 0.58, "as_lvl": 0.022, "range": 15.0, "speed": 9.6, "regen": 2.2,
+		"energy": 300.0, "energy_lvl": 42.0, "scale": 0.8,
+		"anim_attack": "Idle", "anim_run": "Running",
+		"abilities": {
+			"Q": {"name": "Longshot", "kind": "snipe", "cd": [10, 9.5, 9, 8.5, 8], "cost": 60, "dmg": [110, 170, 230, 290, 350], "ad_ratio": 1.3, "range": 44.0, "width": 1.3, "charge": 0.7, "dist_bonus": 0.5,
+				"desc": "Shoulders the rifle, charges for a moment behind a laser sight, then fires a round that hits the first enemy in line. Up to +50% damage at long range."},
+			"W": {"name": "Oil Slick", "kind": "oil", "cd": [14, 13, 12, 11, 10], "cost": 50, "range": 20.0, "radius": [4.5, 4.8, 5.1, 5.4, 5.7], "duration": 6.0, "stun": [0.7, 0.8, 0.9, 1.0, 1.1], "slow": 0.3,
+				"desc": "Lobs a canister that bursts into a slick of engine oil. The first time each enemy steps in it they slip and fall (brief stun), then stagger slowed."},
+			"E": {"name": "Phase Anchor", "kind": "anchor_blink", "cd": [18, 16.5, 15, 13.5, 12], "cost": 55, "range": 13.0, "window": 3.0,
+				"desc": "Drops an anchor beacon and teleports to the cursor. Press again within 3 seconds to snap back to the beacon."},
+			"R": {"name": "Voltaic Barrier", "kind": "voltaic", "cd": [90, 80, 70], "cost": 100, "duration": [3.5, 4.0, 4.5], "reduce": [0.4, 0.5, 0.6], "zap": [60, 95, 130], "ad_ratio": 0.3,
+				"desc": "Charges a crackling barrier: reduces all damage taken, and every attacker that hits Deadeye is electrocuted."},
+		},
+	},
+	# The counter: a tracker built to run snipers down. Hook drags them out of range, the jammer
+	# silences teleports and barriers, mag-clamps grip through oil and slows, the breach charge
+	# strips shields and barriers and insulates Hound against shocks.
+	"hound": {
+		"name": "HOUND", "title": "Tracker Frame", "model": "Leela", "frame": "tracker",
+		"role": "Melee hunter · jungle / top", "melee": true,
+		"hp": 640.0, "hp_lvl": 100.0, "ad": 66.0, "ad_lvl": 3.8, "armor": 30.0, "armor_lvl": 3.8,
+		"as": 0.7, "as_lvl": 0.024, "range": 3.3, "speed": 10.4, "regen": 3.0,
+		"energy": 280.0, "energy_lvl": 38.0, "scale": 0.94,
+		"anim_attack": "Punch", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Seeker Hook", "kind": "hook", "cd": [12, 11, 10, 9, 8], "cost": 55, "dmg": [70, 110, 150, 190, 230], "ad_ratio": 0.7, "range": 22.0, "width": 1.6, "speed": 62.0, "stun": 0.35,
+				"desc": "Fires a chain hook that drags the first enemy hit to Hound and briefly stuns it."},
+			"W": {"name": "Signal Jammer", "kind": "jammer", "cd": [16, 15, 14, 13, 12], "cost": 60, "dmg": [40, 65, 90, 115, 140], "ad_ratio": 0.4, "range": 14.0, "radius": 6.0, "silence": [1.2, 1.4, 1.6, 1.8, 2.0],
+				"desc": "Bursts a jamming field: enemies inside are silenced (no abilities), channels are broken and pending teleport returns are cancelled."},
+			"E": {"name": "Mag-Clamps", "kind": "clamps", "cd": [14, 13, 12, 11, 10], "cost": 40, "duration": 3.0, "move": [0.25, 0.3, 0.35, 0.4, 0.45],
+				"desc": "Magnetic clamps grip the street: removes slows and grants bonus move speed and immunity to slows and slipping."},
+			"R": {"name": "Breach Charge", "kind": "breach", "cd": [90, 75, 60], "cost": 100, "dmg": [200, 300, 400], "ad_ratio": 1.0, "range": 12.0, "stun": 0.6, "strip_bonus": 0.5, "insulate": 4.0,
+				"desc": "Leaps onto an enemy and detonates a breaching charge: strips shields and barriers (bonus damage from what was stripped), stuns, and insulates Hound against shocks."},
+		},
+	},
+	# Sword skirmisher: every swing cleaves the minions in front of him, a second sword unlocks as
+	# he levels, and his spin attack carries him through a whole wave.
+	"ronin": {
+		"name": "RONIN", "title": "Blade Frame", "model": "Leela", "frame": "skirmish",
+		"role": "Melee skirmisher · top / jungle", "melee": true, "cleave": true, "dual_level": 6,
+		"hp": 605.0, "hp_lvl": 94.0, "ad": 64.0, "ad_lvl": 3.8, "armor": 27.0, "armor_lvl": 3.5,
+		"as": 0.74, "as_lvl": 0.026, "range": 3.3, "speed": 10.0, "regen": 2.7,
+		"energy": 270.0, "energy_lvl": 36.0, "scale": 0.96,
+		"anim_attack": "SwordSlash", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Blade Slide", "kind": "dash_through", "cd": [9, 8.5, 8, 7.5, 7], "cost": 40, "dmg": [70, 115, 160, 205, 250], "ad_ratio": 0.9, "range": 16.0, "width": 3.4,
+				"desc": "Slides straight through a minion line on a cushion of steam, cutting everyone he passes."},
+			"W": {"name": "Cross Cut", "kind": "dash_strike", "cd": [11, 10, 9, 8, 7], "cost": 45, "dmg": [60, 100, 140, 180, 220], "ad_ratio": 0.8, "range": 8.0, "radius": 3.0, "stun": 0.5,
+				"desc": "Lunges onto the first enemy in front of him and stuns it with a crossed cut."},
+			"E": {"name": "Whirlwind", "kind": "whirlwind", "cd": [12, 11, 10, 9, 8], "cost": 50, "dmg": [40, 65, 90, 115, 140], "ad_ratio": 0.45, "range": 9.0, "radius": [3.4, 3.8, 4.2, 4.6, 5.0], "ticks": [3, 3, 4, 4, 5],
+				"desc": "Spins both swords and advances, hitting everything around him again and again. Wider and longer as it ranks up."},
+			"R": {"name": "Finisher", "kind": "execute", "cd": [85, 70, 55], "cost": 100, "dmg": [160, 260, 360], "ad_ratio": 1.1, "missing_hp_ratio": 0.35, "range": 10.0,
+				"desc": "Blinks to an enemy and cuts it down for more damage the lower its health. A kill refreshes the cooldown."},
+		},
+	},
+	# Field hospital on legs: mends allies, drops a healing vapour and a big restorative burst.
+	"salve": {
+		"name": "SALVE", "title": "Clinic Frame", "model": "George", "frame": "clinic",
+		"role": "Ranged healer · support", "melee": false,
+		"hp": 520.0, "hp_lvl": 84.0, "ad": 46.0, "ad_lvl": 2.4, "armor": 20.0, "armor_lvl": 3.0,
+		"as": 0.62, "as_lvl": 0.016, "range": 11.0, "speed": 9.5, "regen": 2.8,
+		"energy": 360.0, "energy_lvl": 50.0, "scale": 0.82,
+		"anim_attack": "Shoot", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Suture", "kind": "mend", "cd": [8, 7.5, 7, 6.5, 6], "cost": 50, "heal": [100, 150, 200, 250, 300], "ap_ratio": 0.55, "range": 16.0,
+				"desc": "A beam of warm vapour that knits an ally back together. Heals Salve herself if no ally is aimed."},
+			"W": {"name": "Vapour Ward", "kind": "mend_field", "cd": [14, 13, 12, 11, 10], "cost": 70, "heal": [28, 40, 52, 64, 76], "ap_ratio": 0.12, "range": 20.0, "radius": [5.5, 6.0, 6.5, 7.0, 7.5], "duration": 4.0,
+				"desc": "Sets a cloud of medicinal steam. Allies standing in it are healed the whole time it lasts."},
+			"E": {"name": "House Call", "kind": "blink", "cd": [16, 14.5, 13, 11.5, 10], "cost": 40, "range": 12.0,
+				"desc": "A short hop to a patient, or out of trouble."},
+			"R": {"name": "Panacea", "kind": "panacea", "cd": [100, 85, 70], "cost": 100, "heal": [220, 340, 460], "ap_ratio": 0.5, "range": 22.0, "radius": 11.0,
+				"desc": "Floods an area with restorative vapour, mending every ally caught in it at once."},
+		},
+	},
+	# Walking magnet: enormous armour, and an ult that hauls everyone nearby in and pins them down.
+	"lodestone": {
+		"name": "LODESTONE", "title": "Bulwark Frame", "model": "Stan", "frame": "bulwark",
+		"role": "Melee tank · top / support", "melee": true,
+		"hp": 780.0, "hp_lvl": 115.0, "ad": 60.0, "ad_lvl": 3.2, "armor": 42.0, "armor_lvl": 4.6,
+		"as": 0.6, "as_lvl": 0.015, "range": 3.2, "speed": 8.3, "regen": 3.6,
+		"energy": 280.0, "energy_lvl": 36.0, "scale": 1.02,
+		"anim_attack": "Punch", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Ballast", "kind": "shield", "cd": [14, 13, 12, 11, 10], "cost": 50, "shield": [120, 180, 240, 300, 360], "hp_ratio": 0.1, "duration": 4.0,
+				"desc": "Locks the plating shut. A heavy shield that soaks a great deal of damage."},
+			"W": {"name": "Pile Driver", "kind": "dash_strike", "cd": [12, 11, 10, 9, 8], "cost": 50, "dmg": [70, 110, 150, 190, 230], "ad_ratio": 0.7, "range": 9.0, "radius": 3.4, "stun": 0.8,
+				"desc": "Lunges and hammers the first enemy hit, stunning it."},
+			"E": {"name": "Trench Slam", "kind": "nova", "cd": [11, 10, 9, 8, 7], "cost": 45, "dmg": [60, 95, 130, 165, 200], "ad_ratio": 0.4, "radius": 7.0, "slow": 0.4, "slow_time": 1.6,
+				"desc": "Brings both fists down. Damages and slows everyone nearby."},
+			"R": {"name": "Lodestone", "kind": "gravity", "cd": [110, 95, 80], "cost": 100, "dmg": [120, 200, 280], "ap_ratio": 0.2, "radius": [9.0, 10.5, 12.0], "root": [2.0, 2.25, 2.5],
+				"desc": "Spins the chest magnet up to full. Hauls every nearby enemy in and roots them in place for a couple of seconds."},
+		},
+	},
+	# Close-range firebox: a cone of flame, slag plating, and a boiler explosion.
+	"bellows": {
+		"name": "BELLOWS", "title": "Foundry Frame", "model": "Mike", "frame": "foundry",
+		"role": "Short-range burner · mid / top", "melee": false,
+		"hp": 640.0, "hp_lvl": 100.0, "ad": 58.0, "ad_lvl": 3.3, "armor": 30.0, "armor_lvl": 3.8,
+		"as": 0.64, "as_lvl": 0.018, "range": 7.5, "speed": 8.8, "regen": 3.0,
+		"energy": 300.0, "energy_lvl": 40.0, "scale": 0.9,
+		"anim_attack": "Shoot", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Firebox", "kind": "cone", "cd": [8, 7.5, 7, 6.5, 6], "cost": 45, "dmg": [70, 110, 150, 190, 230], "ad_ratio": 0.7, "range": 8.5, "angle": 78.0, "slow": 0.3, "slow_time": 1.2,
+				"desc": "Vents the furnace in a cone. Burns and slows everyone caught in the blast."},
+			"W": {"name": "Slag Plate", "kind": "shield", "cd": [14, 13, 12, 11, 10], "cost": 50, "shield": [90, 140, 190, 240, 290], "hp_ratio": 0.08, "duration": 3.5,
+				"desc": "A skin of cooling slag. Absorbs damage."},
+			"E": {"name": "Backdraft", "kind": "blink", "cd": [15, 13.5, 12, 10.5, 9], "cost": 40, "range": 10.0,
+				"desc": "A burst of exhaust that throws Bellows a short distance."},
+			"R": {"name": "Blowout", "kind": "nova", "cd": [100, 85, 70], "cost": 100, "dmg": [180, 280, 380], "ad_ratio": 0.8, "radius": 8.5, "slow": 0.45, "slow_time": 2.0,
+				"desc": "The boiler goes. A blast centred on Bellows that scorches and slows everything around him."},
+		},
+	},
+}
+
+const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "zephyr", "deadeye", "hound", "ronin", "salve", "lodestone", "bellows"]
+
+## Platform frames decide which upgrade lines can be mounted. Hybrid frames take two families.
+const FRAMES := {
+	"assault":   {"name": "Assault platform",   "families": ["plating", "melee", "servo", "core"]},
+	"skirmish":  {"name": "Skirmish platform",  "families": ["melee", "servo", "mobility", "core"]},
+	"artillery": {"name": "Artillery platform", "families": ["ballistic", "servo", "mobility", "core"]},
+	"reactor":   {"name": "Reactor platform",   "families": ["energy", "mobility", "plating", "core"]},
+	"crawler":   {"name": "Crawler platform",   "families": ["plating", "ballistic", "servo", "core"]},
+	"aero":      {"name": "Gyro platform",      "families": ["energy", "ballistic", "mobility", "core"]},
+	"marksman":  {"name": "Marksman automaton", "families": ["ballistic", "energy", "mobility", "core"]},
+	"tracker":   {"name": "Tracker platform",   "families": ["melee", "plating", "servo", "mobility"]},
+	"clinic":    {"name": "Clinic platform",    "families": ["mend", "energy", "core", "mobility"]},
+	"bulwark":   {"name": "Bulwark platform",   "families": ["plating", "melee", "servo", "core"]},
+	"foundry":   {"name": "Foundry platform",   "families": ["melee", "energy", "plating", "core"]},
+}
+
+## Platform upgrades (items). "from" is the lower tier it upgrades from: owning it discounts the price.
+## stats: hp, ad, ap, armor, as (bonus %), speed (flat), cdr (fraction), regen, energy, lifesteal
+const ITEMS := {
+	"repair":      {"name": "Field Repair Kit", "family": "consumable", "cost": 50, "tier": 0, "stats": {}, "desc": "Restores 150 HP over 10s. Consumed on use (key 1)."},
+	"tonic":       {"name": "Boiler Tonic",     "family": "consumable", "cost": 60, "tier": 0, "stats": {}, "desc": "Instantly restores 150 energy and 60 HP. Consumed on use (key 2)."},
+	"draught":     {"name": "Overpressure Draught", "family": "consumable", "cost": 140, "tier": 0, "stats": {}, "desc": "For 90s: +20 ATK and +35 POWER. Consumed on use (key 3)."},
+	"lantern":     {"name": "Spare Watch-Lantern", "family": "consumable", "cost": 75, "tier": 0, "stats": {}, "desc": "Adds a ward charge immediately (up to 3). Takes no slot."},
+	"plate1":      {"name": "Ferro Plating",     "family": "plating",   "cost": 400, "tier": 1, "stats": {"hp": 180, "armor": 10}, "desc": "Bolted-on armour."},
+	"plate2":      {"name": "Reactive Bulwark",  "family": "plating",   "cost": 1250, "tier": 2, "from": "plate1", "stats": {"hp": 450, "armor": 35}, "desc": "Explosive-reactive panels."},
+	"plate3":      {"name": "Juggernaut Hull",   "family": "plating",   "cost": 2900, "tier": 3, "from": "plate2", "stats": {"hp": 900, "armor": 60, "regen": 6}, "desc": "Capital-grade hull with self-repair."},
+	"melee1":      {"name": "Hydraulic Fists",   "family": "melee",     "cost": 450, "tier": 1, "stats": {"ad": 18}, "desc": "Bigger pistons, bigger hits."},
+	"melee2":      {"name": "Mono-Edge Blades",  "family": "melee",     "cost": 1300, "tier": 2, "from": "melee1", "stats": {"ad": 45, "lifesteal": 0.08}, "desc": "Molecular edge. Heals on hit."},
+	"melee3":      {"name": "Breaker Claws",     "family": "melee",     "cost": 3100, "tier": 3, "from": "melee2", "stats": {"ad": 80, "lifesteal": 0.15, "hp": 250}, "desc": "Rip plating straight off."},
+	"ball1":       {"name": "Autocannon",        "family": "ballistic", "cost": 450, "tier": 1, "stats": {"ad": 15, "as": 0.1}, "desc": "Belt-fed 30mm."},
+	"ball2":       {"name": "Gauss Rifle",       "family": "ballistic", "cost": 1400, "tier": 2, "from": "ball1", "stats": {"ad": 40, "as": 0.2}, "desc": "Magnetic accelerator."},
+	"ball3":       {"name": "Siege Railgun",     "family": "ballistic", "cost": 3200, "tier": 3, "from": "ball2", "stats": {"ad": 75, "as": 0.3, "lifesteal": 0.1}, "desc": "Punches through a building."},
+	"energy1":     {"name": "Capacitor Bank",    "family": "energy",    "cost": 435, "tier": 1, "stats": {"ap": 25, "energy": 150}, "desc": "Stores a heavier charge."},
+	"energy2":     {"name": "Plasma Lattice",    "family": "energy",    "cost": 1300, "tier": 2, "from": "energy1", "stats": {"ap": 65, "energy": 300, "cdr": 0.1}, "desc": "Faster recharge cycles."},
+	"energy3":     {"name": "Fusion Overcore",   "family": "energy",    "cost": 3000, "tier": 3, "from": "energy2", "stats": {"ap": 120, "energy": 400, "cdr": 0.2}, "desc": "Star in a bottle."},
+	"servo1":      {"name": "Servo Actuators",   "family": "servo",     "cost": 300, "tier": 1, "stats": {"as": 0.15}, "desc": "Snappier joints."},
+	"servo2":      {"name": "Targeting Uplink",  "family": "servo",     "cost": 1100, "tier": 2, "from": "servo1", "stats": {"as": 0.35, "ad": 15}, "desc": "Fire-control computer."},
+	"mob1":        {"name": "Jump Jets",         "family": "mobility",  "cost": 300, "tier": 1, "stats": {"speed": 1.2}, "desc": "Bonus movement speed."},
+	"mob2":        {"name": "Afterburners",      "family": "mobility",  "cost": 1000, "tier": 2, "from": "mob1", "stats": {"speed": 2.2, "cdr": 0.1}, "desc": "Faster everywhere."},
+	"core1":       {"name": "Coolant Loop",      "family": "core",      "cost": 450, "tier": 1, "stats": {"regen": 3, "cdr": 0.08}, "desc": "Runs cooler, cycles faster."},
+	"core2":       {"name": "Command Module",    "family": "core",      "cost": 1500, "tier": 2, "from": "core1", "stats": {"hp": 200, "ad": 15, "ap": 30, "cdr": 0.15}, "desc": "Hybrid module: fits every platform."},
+	# Alternate branches: each family can go a second way from tier 1, plus tier-3 caps everywhere.
+	"plate2b":     {"name": "Riveted Ram Plate", "family": "plating",  "cost": 1200, "tier": 2, "from": "plate1", "stats": {"hp": 300, "armor": 20, "ad": 20}, "desc": "Armour with a cutting edge: tank and hit back."},
+	"plate3b":     {"name": "Dreadnought Ram",   "family": "plating",  "cost": 2800, "tier": 3, "from": "plate2b", "stats": {"hp": 550, "armor": 40, "ad": 45, "lifesteal": 0.06}, "desc": "Battleship prow plating. Heals on hit."},
+	"melee2b":     {"name": "Chain Saw-Arm",     "family": "melee",    "cost": 1250, "tier": 2, "from": "melee1", "stats": {"ad": 35, "as": 0.2}, "desc": "Fast, ragged cuts."},
+	"melee3b":     {"name": "Steam Hammer",      "family": "melee",    "cost": 3000, "tier": 3, "from": "melee2b", "stats": {"ad": 70, "as": 0.25, "hp": 200}, "desc": "A foundry hammer on a piston."},
+	"ball2b":      {"name": "Gatling Battery",   "family": "ballistic", "cost": 1350, "tier": 2, "from": "ball1", "stats": {"ad": 25, "as": 0.35}, "desc": "Six barrels, hand-cranked by clockwork."},
+	"ball3b":      {"name": "Volley Organ",      "family": "ballistic", "cost": 3100, "tier": 3, "from": "ball2b", "stats": {"ad": 50, "as": 0.55}, "desc": "A pipe organ that fires shells."},
+	"energy2b":    {"name": "Tesla Accumulator", "family": "energy",   "cost": 1250, "tier": 2, "from": "energy1", "stats": {"ap": 50, "energy": 200, "regen": 3}, "desc": "Leyden jars wired in series."},
+	"energy3b":    {"name": "Aether Dynamo",     "family": "energy",   "cost": 2900, "tier": 3, "from": "energy2b", "stats": {"ap": 95, "energy": 350, "hp": 300, "cdr": 0.1}, "desc": "Spins power out of thin air."},
+	"servo2b":     {"name": "Gyro Stabiliser",   "family": "servo",    "cost": 1000, "tier": 2, "from": "servo1", "stats": {"as": 0.25, "armor": 20}, "desc": "Steady footing under fire."},
+	"servo3":      {"name": "Clockwork Overdrive", "family": "servo",  "cost": 2600, "tier": 3, "from": "servo2", "stats": {"as": 0.6, "ad": 30, "speed": 0.6}, "desc": "Every joint wound to bursting."},
+	"mob2b":       {"name": "Steam Skates",      "family": "mobility", "cost": 950, "tier": 2, "from": "mob1", "stats": {"speed": 1.8, "as": 0.15}, "desc": "Skids on jets of steam."},
+	"mob3":        {"name": "Aether Turbines",   "family": "mobility", "cost": 2400, "tier": 3, "from": "mob2", "stats": {"speed": 3.2, "cdr": 0.15, "hp": 150}, "desc": "Practically flying."},
+	"core2b":      {"name": "Boiler Heart",      "family": "core",     "cost": 1300, "tier": 2, "from": "core1", "stats": {"hp": 350, "regen": 8, "cdr": 0.1}, "desc": "A bigger furnace: tougher and self-repairing."},
+	"core3":       {"name": "Difference Engine", "family": "core",     "cost": 3200, "tier": 3, "from": "core2", "stats": {"hp": 350, "ad": 30, "ap": 60, "cdr": 0.25}, "desc": "Babbage's masterpiece, battle-hardened."},
+	"ampoule":     {"name": "Field Ampoule",    "family": "consumable", "cost": 60, "tier": 0, "stats": {}, "desc": "Instantly restores 220 HP. Consumed on use (click it)."},
+	"mend1":       {"name": "Lint and Laudanum", "family": "mend",    "cost": 400, "tier": 1, "stats": {"ap": 20, "regen": 4, "heal": 0.1}, "desc": "Dressings and a measure of laudanum. Mends a little harder."},
+	"mend2":       {"name": "Infirmary Pump",   "family": "mend",     "cost": 1200, "tier": 2, "from": "mend1", "stats": {"ap": 45, "regen": 8, "heal": 0.2, "hp": 200}, "desc": "A hand pump that keeps the vapour coming."},
+	"mend3":       {"name": "Panacea Engine",   "family": "mend",     "cost": 2800, "tier": 3, "from": "mend2", "stats": {"ap": 85, "regen": 14, "heal": 0.35, "cdr": 0.1}, "desc": "Hospital-grade. Every treatment lands harder."},
+	"plate2c":     {"name": "Lamellar Coat",    "family": "plating",  "cost": 1150, "tier": 2, "from": "plate1", "stats": {"hp": 250, "armor": 45, "regen": 4}, "desc": "Overlapping scales. Less bulk, more steel."},
+	"plate3c":     {"name": "Citadel Scales",   "family": "plating",  "cost": 2750, "tier": 3, "from": "plate2c", "stats": {"hp": 500, "armor": 80, "regen": 8}, "desc": "A walking keep."},
+}
+const ITEM_ORDER := ["repair", "tonic", "draught", "lantern", "ampoule",
+	"plate1", "plate2", "plate3", "plate2b", "plate3b", "plate2c", "plate3c",
+	"mend1", "mend2", "mend3",
+	"melee1", "melee2", "melee3", "melee2b", "melee3b",
+	"ball1", "ball2", "ball3", "ball2b", "ball3b",
+	"energy1", "energy2", "energy3", "energy2b", "energy3b",
+	"servo1", "servo2", "servo3", "servo2b",
+	"mob1", "mob2", "mob3", "mob2b",
+	"core1", "core2", "core3", "core2b"]
+## Consumables usable from the item bar, and their hotkeys.
+const CONSUMABLE_KEYS := {"repair": "1", "tonic": "2", "draught": "3"}
+## Shop categories (tabs) and suggested builds per hero.
+const FAMILY_NAMES := {"consumable": "Supplies", "plating": "Plating", "melee": "Melee", "ballistic": "Ballistic", "energy": "Energy", "servo": "Servos", "mobility": "Mobility", "core": "Core", "mend": "Infirmary"}
+const RECOMMENDED := {
+	"vanguard": ["plate1", "melee1", "plate2", "core2", "melee2b"],
+	"razor": ["melee1", "servo1", "melee2", "mob2", "servo3"],
+	"longbow": ["ball1", "servo1", "ball2", "mob2", "ball3"],
+	"tesla": ["energy1", "plate1", "energy2", "mob2", "energy3"],
+	"ironclad": ["plate1", "ball1", "plate2b", "ball2b", "core2b"],
+	"zephyr": ["energy1", "mob1", "energy2b", "mob2", "core2"],
+	"deadeye": ["ball1", "mob1", "ball2", "core2", "ball3"],
+	"hound": ["melee1", "servo1", "melee2b", "mob2", "plate2"],
+	"ronin": ["melee1", "servo1", "melee2", "mob2", "melee3"],
+	"salve": ["mend1", "energy1", "mend2", "mob1", "mend3"],
+	"lodestone": ["plate1", "melee1", "plate2c", "core2b", "plate3c"],
+	"bellows": ["energy1", "melee1", "energy2", "plate2", "energy3"],
+}
+const MAX_ITEMS := 6
+
+## Minions
+const MINIONS := {
+	"melee":  {"hp": 480.0, "ad": 14.0, "armor": 0.0, "as": 1.25, "range": 2.4, "speed": 6.5, "gold": 21, "xp": 60, "hp_min": 4.0},
+	"ranged": {"hp": 300.0, "ad": 24.0, "armor": 0.0, "as": 0.67, "range": 10.0, "speed": 6.5, "gold": 14, "xp": 30, "hp_min": 2.5},
+	"siege":  {"hp": 900.0, "ad": 42.0, "armor": 20.0, "as": 0.5, "range": 13.0, "speed": 6.0, "gold": 60, "xp": 92, "hp_min": 9.0},
+	"super":  {"hp": 1600.0, "ad": 90.0, "armor": 40.0, "as": 0.85, "range": 3.0, "speed": 6.5, "gold": 60, "xp": 97, "hp_min": 12.0},
+}
+
+## Structures. Damage ramps on consecutive hero hits like League towers.
+const STRUCTURES := {
+	"outer":   {"hp": 3500.0, "ad": 150.0, "armor": 60.0, "range": 18.0, "gold": 250, "team_gold": 50},
+	"inner":   {"hp": 3300.0, "ad": 170.0, "armor": 60.0, "range": 18.0, "gold": 225, "team_gold": 50},
+	"base":    {"hp": 3300.0, "ad": 170.0, "armor": 60.0, "range": 18.0, "gold": 200, "team_gold": 50},
+	"inhib":   {"hp": 3000.0, "ad": 0.0, "armor": 20.0, "range": 0.0, "gold": 50, "team_gold": 50},
+	"nexus_t": {"hp": 2700.0, "ad": 150.0, "armor": 60.0, "range": 18.0, "gold": 50, "team_gold": 50},
+	"nexus":   {"hp": 5500.0, "ad": 0.0, "armor": 0.0, "range": 0.0, "gold": 0, "team_gold": 0},
+}
+const INHIB_RESPAWN := 240.0
+## Jungle catch-up: camp XP drops 15% per level the killer is above the lobby average (min 40%),
+## and camp gold drops 8% per level above (min 60%), so a fed jungler can't snowball off camps.
+const CAMP_XP_PENALTY := 0.15
+const CAMP_XP_FLOOR := 0.4
+const CAMP_GOLD_PENALTY := 0.08
+const CAMP_GOLD_FLOOR := 0.6
+
+## Jungle camps (neutral). Positions are filled by map.gd (mirrored).
+const CAMPS := {
+	"scrap":   {"name": "Scrap Drones",   "hp": 420.0,  "ad": 16.0, "armor": 5.0, "gold": 22, "xp": 34, "respawn": 135.0, "count": 3, "size": 0.9},
+	"sentry":  {"name": "Rogue Sentry",   "hp": 1000.0, "ad": 28.0, "armor": 12.0, "gold": 60, "xp": 85, "respawn": 135.0, "count": 1, "size": 1.5},
+	"buff":    {"name": "Power Cell",     "hp": 1500.0, "ad": 38.0, "armor": 18.0, "gold": 80, "xp": 130, "respawn": 300.0, "count": 1, "size": 1.8, "buff": true},
+	"boss":    {"name": "Colossus",       "hp": 6500.0, "ad": 140.0, "armor": 40.0, "gold": 300, "xp": 600, "respawn": 360.0, "count": 1, "size": 3.0, "boss": true},
+}
+
+## Bot behaviour lanes: each team: top, jungle, mid, bot carry, bot support.
+const BOT_ROLES := ["top", "jungle", "mid", "bot", "bot"]
