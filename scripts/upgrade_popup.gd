@@ -117,7 +117,9 @@ func show_item(hero, item_id: String) -> void:
 	if sk and it.family != "consumable":
 		var m := Hardware.mount_for(it.family, sk)
 		var bi := sk.find_bone(m[0])
-		var bone_pos: Vector3 = (sk.global_transform * sk.get_bone_global_rest(bi)).origin
+		if bi < 0 and hero.BONE_ALIAS.has(m[0]):
+			bi = sk.find_bone(hero.BONE_ALIAS[m[0]])
+		var bone_pos: Vector3 = (sk.global_transform * sk.get_bone_global_rest(bi)).origin if bi >= 0 else Vector3(0, hero.height * 0.7, 0)
 		var dev := Hardware.build(it.family, int(it.tier), hero.team)
 		world.add_child(dev)
 		dev.global_transform = Transform3D(m[2], bone_pos + m[1] * sc)
@@ -154,8 +156,17 @@ func _rebuild_mech(hero) -> void:
 	if _mech:
 		_mech.queue_free()
 	_mech_model = model_name
-	_mech = (load("res://assets/mechs/%s.fbx" % model_name) as PackedScene).instantiate()
-	_mech.scale = Vector3.ONE * hero._model_scale
+	# Automaton heroes (rig "robot") come from assets/robots/*.glb and size themselves in the rig;
+	# mirror the live model's scale instead of the mech pack's.
+	var is_robot: bool = hero.spec.get("rig", "") == "robot"
+	var path := ("res://assets/robots/%s.glb" if is_robot else "res://assets/mechs/%s.fbx") % model_name
+	var scene := load(path) as PackedScene
+	if scene == null:
+		_mech = null
+		_mech_model = ""
+		return
+	_mech = scene.instantiate()
+	_mech.scale = hero.model.scale if is_robot else Vector3.ONE * hero._model_scale
 	world.add_child(_mech)
 	_copy_material(hero)
 	var ap: AnimationPlayer = _mech.find_children("*", "AnimationPlayer", true, false)[0]
@@ -167,13 +178,27 @@ func _rebuild_mech(hero) -> void:
 
 
 func _copy_material(hero) -> void:
+	if _mech == null:
+		return
+	# Match meshes by name so multi-material rigs (automaton head glass, body, trim) keep every
+	# surface override; single-material mechs fall back to the first override found.
+	var by_name := {}
 	var src: Material = null
 	for mi in hero.model.find_children("*", "MeshInstance3D", true, false):
-		src = (mi as MeshInstance3D).material_override
-		if src:
-			break
+		var m := mi as MeshInstance3D
+		by_name[m.name] = m
+		if src == null and m.material_override:
+			src = m.material_override
 	for mi in _mech.find_children("*", "MeshInstance3D", true, false):
-		(mi as MeshInstance3D).material_override = src
+		var dst := mi as MeshInstance3D
+		var live: MeshInstance3D = by_name.get(dst.name)
+		if live:
+			dst.material_override = live.material_override
+			for k in mini(live.get_surface_override_material_count(), dst.get_surface_override_material_count()):
+				dst.set_surface_override_material(k, live.get_surface_override_material(k))
+			dst.scale = live.scale
+		else:
+			dst.material_override = src
 
 
 func _sparks(at: Vector3) -> void:
