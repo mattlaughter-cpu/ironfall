@@ -68,6 +68,7 @@ godot --path ~/Projects/moba
 - Mechs: Quaternius, *Animated Mech Pack* (quaternius.com)
 - City buildings, roads, cars, drones and turret heads: Kenney, *City Kit Commercial / Industrial / Roads*, *Car Kit* and *Tower Defense Kit* (kenney.nl)
 - Automaton model (DEADEYE): Quaternius, *RobotExpressive* (CC0), via the three.js examples.
+- Surface textures (albedo, normal and AO/roughness/metal maps): Poly Haven (polyhaven.com, CC0): *Square Cobblestone*, *Cobblestone 05*, *Precast Stone Paving*, *Concrete Debris*, *Brown Mud Rocks 01*, *Rubble*, *Broken Brick Wall*, *Red Brick 03*, *Metal Plate 02*, *Rust Coarse 01* and *Weathered Planks*. They are in `assets/textures/`.
 - Sound effects: Kenney, *Sci-Fi Sounds*, *Impact Sounds*, *Interface Sounds* and *RPG Audio* (kenney.nl; licences in `assets/audio/licenses/`). The cannon, rifle, rocket, steam, footstep, harpoon and arc sounds, the stingers, the city ambience and the dusk music theme are synthesised by `tools/make_audio.py`.
 
 ## Recent additions

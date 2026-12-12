@@ -55,6 +55,7 @@ func _build_model() -> void:
 		if not _mats.has(key):
 			var m := ShaderMaterial.new()
 			m.shader = TEAM_SHADER
+			preload("res://scripts/tex.gd").detail(m)
 			m.set_shader_parameter("albedo_tex", tex)
 			m.set_shader_parameter("team_color", D.TEAM_COLORS[team])
 			m.set_shader_parameter("glow", 1.6)

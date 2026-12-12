@@ -4,6 +4,7 @@ extends RefCounted
 
 const Steam = preload("res://scripts/steam.gd")
 const FACADE := preload("res://shaders/facade.gdshader")
+const Tex := preload("res://scripts/tex.gd")
 
 static var _fac := {}
 
@@ -19,6 +20,9 @@ static func facade(kind: int, windows: float = 1.0, soot: float = 0.4, lit: floa
 	m.set_shader_parameter("soot", soot)
 	m.set_shader_parameter("lit_share", lit)
 	m.set_shader_parameter("tint", tint)
+	Tex.apply(m, "brk", "red_brick_03")
+	m.set_shader_parameter("det_alb", Tex.tex("concrete_debris_diff"))
+	m.set_shader_parameter("det_nor", Tex.tex("concrete_debris_nor"))
 	_fac[key] = m
 	return m
 

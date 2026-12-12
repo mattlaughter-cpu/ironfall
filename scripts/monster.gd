@@ -52,6 +52,7 @@ func _build_model(size: float) -> void:
 			if _mat == null:
 				_mat = ShaderMaterial.new()
 				_mat.shader = TEAM_SHADER
+				preload("res://scripts/tex.gd").detail(_mat)
 				_mat.set_shader_parameter("albedo_tex", src.albedo_texture)
 				_mat.set_shader_parameter("team_color", D.TEAM_COLORS[D.TEAM_NEUTRAL])
 				_mat.set_shader_parameter("glow", 1.8)

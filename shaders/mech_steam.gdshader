@@ -6,6 +6,7 @@ shader_type spatial;
 //   orange trim  -> trim (optionally glowing)
 
 #include "res://shaders/noise.gdshaderinc"
+#include "res://shaders/pbr.gdshaderinc"
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap;
 uniform vec3 enamel : source_color = vec3(0.12, 0.25, 0.55);
@@ -19,11 +20,20 @@ uniform float light_metallic = 0.9;
 uniform float patina = 0.55;
 uniform vec3 team_glow : source_color = vec3(0.25, 0.62, 1.0);
 instance uniform float hit_flash = 0.0;
+// Photographic detail (CC0 rust set), triplanar in mesh space. Quaternius meshes are ~0.07 units
+// across under a x100 skeleton, so ~40 tiles per unit is about one tile per metre on screen.
+uniform sampler2D rust_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rust_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D plate_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float detail_scale = 40.0;
+uniform float detail_strength = 0.55;
 
 varying vec3 lpos;
+varying vec3 lnrm;
 
 void vertex() {
 	lpos = VERTEX;
+	lnrm = NORMAL;
 }
 
 vec3 rgb2hsv(vec3 c) {
@@ -68,10 +78,24 @@ void fragment() {
 	col *= 0.9 + 0.12 * grain;
 	col *= mix(1.0, 0.72, smoothstep(0.45, 0.8, cavity) * 0.55);
 	col = mix(col, col * vec3(0.55, 0.5, 0.42), grime * (0.25 + rust));
+
+	// Photographic rust and pitting: blooms in the grime and on the rusty atlas texels, a fine
+	// pitted grain everywhere so painted panels catch light like real plate.
+	vec3 ln = normalize(lnrm);
+	vec3 tw = tri_weights(ln, 4.0);
+	vec3 tp = lpos * detail_scale;
+	vec3 rtex = tri_tex(rust_alb, tp, tw).rgb;
+	float rarm = tri_tex(plate_arm, tp * 0.5, tw).g;
+	float corrode = clamp(grime * 0.7 + rust * 0.8 + smoothstep(0.7, 0.9, cavity) * 0.3, 0.0, 1.0) * detail_strength;
+	col = mix(col, rtex * vec3(0.62, 0.48, 0.38), corrode * 0.7);
+	col *= 0.9 + (dot(rtex, vec3(0.33)) - 0.3) * 0.35 * detail_strength;
+	vec3 nd = tri_nrm(rust_nor, tp, ln, tw);
+	vec3 nl = normalize(mix(ln, nd, detail_strength * (0.35 + corrode)));
+	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(mat3(MODEL_MATRIX) * nl), 0.0)).xyz);
 	ALBEDO = col;
 	float bare = grey * lightness + green * (1.0 - enamel_amount);
 	METALLIC = clamp(bare * light_metallic + grey * (1.0 - lightness) * 0.55 + orange * 0.85 + green * enamel_amount * 0.25 - pat * 0.6, 0.0, 1.0);
-	ROUGHNESS = clamp(mix(0.42, 0.22, bare) + green * enamel_amount * 0.08 + rust * 0.35 + (1.0 - grain) * 0.08 + pat * 0.25 + grime * 0.15, 0.08, 1.0);
+	ROUGHNESS = clamp(mix(0.42, 0.22, bare) + green * enamel_amount * 0.08 + rust * 0.35 + (1.0 - grain) * 0.08 + pat * 0.25 + grime * 0.15 + corrode * 0.3 + (rarm - 0.5) * 0.2, 0.08, 1.0);
 	SPECULAR = mix(0.5, 0.85, bare);
 	RIM = 0.3;
 	RIM_TINT = 0.7;

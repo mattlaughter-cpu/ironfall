@@ -4,6 +4,7 @@ extends RefCounted
 
 const METAL_SHADER := preload("res://shaders/steam_metal.gdshader")
 const SMOKE_SHADER := preload("res://shaders/smoke.gdshader")
+const Tex := preload("res://scripts/tex.gd")
 
 const BRASS := Color(0.78, 0.58, 0.28)
 const COPPER := Color(0.72, 0.38, 0.22)
@@ -27,6 +28,13 @@ static func metal(col: Color, patina: float = 0.3, grime: float = 0.5, rivets: f
 	m.set_shader_parameter("rivets", rivets)
 	m.set_shader_parameter("roughness", rough)
 	m.set_shader_parameter("metallic", 0.85 if col != IRON else 0.6)
+	# Saturated colours that aren't brass/copper hues are enamel paint (team panels, accents).
+	var orange := col.h > 0.03 and col.h < 0.15
+	if col.s > 0.4 and not orange:
+		m.set_shader_parameter("paint", 1.0)
+	Tex.apply(m, "plate", "metal_plate_02")
+	m.set_shader_parameter("rust_alb", Tex.tex("rust_coarse_01_diff"))
+	m.set_shader_parameter("rust_nor", Tex.tex("rust_coarse_01_nor"))
 	_mats[key] = m
 	return m
 
@@ -47,12 +55,19 @@ static func steel_mat() -> ShaderMaterial:
 	return metal(STEEL, 0.0, 0.3, 0.0, 0.3)
 
 
-static func wood() -> StandardMaterial3D:
+static func wood() -> BaseMaterial3D:
 	if _mats.has("wood"):
 		return _mats["wood"]
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.3, 0.2, 0.12)
-	m.roughness = 0.85
+	# Weathered planks (CC0 photo set) mapped triplanar so crates, barrels and carts get real grain.
+	var m := ORMMaterial3D.new()
+	m.albedo_texture = Tex.tex("weathered_planks_diff")
+	m.albedo_color = Color(0.78, 0.66, 0.56)
+	m.normal_enabled = true
+	m.normal_texture = Tex.tex("weathered_planks_nor")
+	m.orm_texture = Tex.tex("weathered_planks_arm")
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(0.9, 0.9, 0.9)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	_mats["wood"] = m
 	return m
 

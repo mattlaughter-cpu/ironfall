@@ -4,6 +4,7 @@ shader_type spatial;
 //   3 = dressed stone trim. Walls get rows of arched windows, a random share of them gaslit.
 
 #include "res://shaders/noise.gdshaderinc"
+#include "res://shaders/pbr.gdshaderinc"
 
 uniform int kind = 0;
 uniform float windows = 1.0;        // 0 = blank wall
@@ -12,6 +13,11 @@ uniform float soot = 0.4;
 uniform float floor_h = 3.4;
 uniform float win_spacing = 2.6;
 uniform vec3 tint : source_color = vec3(1.0);
+uniform sampler2D brk_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D brk_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D brk_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D det_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D det_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 
 global uniform vec2 cutaway_screen;
 global uniform float cutaway_depth;
@@ -41,6 +47,12 @@ void fragment() {
 	vec3 c;
 	float rough = 0.85;
 	float lit = 0.0;
+	vec2 tuv = (wall ? q : wpos.xz) / 2.2;
+	vec3 tn = texture(det_nor, tuv).rgb * 2.0 - 1.0;
+	tn = normalize(vec3(tn.xy * 0.6, tn.z));
+	float det_l = dot(texture(det_alb, tuv).rgb, vec3(0.33));
+	float ao = 1.0;
+	bool flat_n = false;
 	if (kind == 2 || !wall && kind != 3) {
 		// Slate courses.
 		vec2 sq = wpos.xz * vec2(1.6, 3.2) + vec2(0.0, wpos.y * 3.0);
@@ -61,10 +73,12 @@ void fragment() {
 			bq.x += step(1.0, mod(floor(bq.y), 2.0)) * 0.5;
 			vec2 bf = fract(bq);
 			float mortar = 1.0 - smoothstep(0.0, 0.07, min(min(bf.x, 1.0 - bf.x) * 0.5, min(bf.y, 1.0 - bf.y)));
-			c = mix(vec3(0.4, 0.16, 0.09), vec3(0.56, 0.27, 0.15), hash12(floor(bq))) * (0.85 + 0.3 * vnoise(q * 3.0));
-			c = mix(c, vec3(0.5, 0.44, 0.36), mortar * 0.7);
+			c = texture(brk_alb, tuv).rgb;
+			c = mix(c, desaturate(c, 0.5), 0.3) * vec3(0.92, 0.82, 0.78);
+			tn = texture(brk_nor, tuv).rgb * 2.0 - 1.0;
+			ao = texture(brk_arm, tuv).r;
 		} else {
-			c = mix(vec3(0.5, 0.42, 0.3), vec3(0.58, 0.49, 0.36), vnoise(q * 0.7));
+			c = mix(vec3(0.5, 0.42, 0.3), vec3(0.58, 0.49, 0.36), vnoise(q * 0.7)) * (0.75 + det_l * 0.5);
 			// Timber framing: posts, rails and a diagonal brace per bay.
 			vec2 bay = vec2(fract(q.x / (win_spacing * 2.0)), fract(q.y / floor_h));
 			float beam = step(abs(bay.x - 0.5), 0.02) + step(bay.y, 0.05) + step(0.95, bay.y);
@@ -88,6 +102,8 @@ void fragment() {
 				c = mix(pane, vec3(0.12, 0.08, 0.05), clamp(mull, 0.0, 1.0));
 				lit = on * (1.0 - clamp(mull, 0.0, 1.0)) * (0.75 + 0.25 * vnoise(cell * 3.7));
 				rough = 0.2;
+				flat_n = true;
+				ao = 1.0;
 			}
 			c = mix(c, vec3(0.6, 0.54, 0.44), frame * 0.8);
 		}
@@ -98,6 +114,15 @@ void fragment() {
 	// Coal soot creeping down from the top and up from the street.
 	float s = smoothstep(0.4, 0.9, fbm(q * 0.3 + wpos.xz * 0.05)) * soot;
 	c = mix(c, vec3(0.06, 0.05, 0.045), s * 0.7 * (1.0 - lit));
+	if (kind == 3) {
+		c *= 0.75 + det_l * 0.5;
+	}
+	if (!flat_n) {
+		vec3 nw = perturb(normalize(wn), wpos, tuv, tn);
+		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+	}
+	AO = ao;
+	AO_LIGHT_AFFECT = 0.3;
 	ALBEDO = c * tint;
 	ROUGHNESS = rough;
 	EMISSION = vec3(1.0, 0.62, 0.26) * lit * 2.4;

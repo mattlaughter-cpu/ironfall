@@ -14,6 +14,7 @@ const EMBANKMENT_SHADER := preload("res://shaders/embankment.gdshader")
 const FIRE_SHADER := preload("res://shaders/fire.gdshader")
 const SMOKE_SHADER := preload("res://shaders/smoke.gdshader")
 const RUBBLE_SHADER := preload("res://shaders/rubble.gdshader")
+const Tex := preload("res://scripts/tex.gd")
 const Steam = preload("res://scripts/steam.gd")
 const Vic = preload("res://scripts/victorian.gd")
 
@@ -183,6 +184,9 @@ func ruin_material(tex: Texture2D, wear: float, soot: float) -> ShaderMaterial:
 	m.set_shader_parameter("albedo_tex", tex)
 	m.set_shader_parameter("wear", wear)
 	m.set_shader_parameter("soot", soot)
+	Tex.apply(m, "brk", "red_brick_03")
+	m.set_shader_parameter("det_alb", Tex.tex("concrete_debris_diff"))
+	m.set_shader_parameter("det_nor", Tex.tex("concrete_debris_nor"))
 	_ruin_mats[key] = m
 	return m
 
@@ -272,6 +276,9 @@ func _ground() -> void:
 	m.set_shader_parameter("base_dist", D.BASE)
 	m.set_shader_parameter("blue_team", D.TEAM_COLORS[0])
 	m.set_shader_parameter("red_team", D.TEAM_COLORS[1])
+	Tex.apply(m, "con", "concrete_debris")
+	Tex.apply(m, "mud", "brown_mud_rocks_01")
+	Tex.apply(m, "flag", "precast_stone_paving")
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
@@ -313,6 +320,9 @@ func _road_mat(seed_value: float) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = ROAD_SHADER
 	m.set_shader_parameter("seed", seed_value)
+	m.set_shader_parameter("road_width", D.ROAD_WIDTH)
+	Tex.apply(m, "sett", "square_cobblestone")
+	Tex.apply(m, "mud", "brown_mud_rocks_01")
 	return m
 
 
@@ -337,6 +347,8 @@ func _roads() -> void:
 		var am := ShaderMaterial.new()
 		am.shader = ALLEY_SHADER
 		am.set_shader_parameter("seed", rng.randf() * 50.0)
+		Tex.apply(am, "cob", "cobblestone_05")
+		Tex.apply(am, "mud", "brown_mud_rocks_01")
 		_strip(s[0], s[1], 9.0, 0.03, am, 3.0)
 
 
@@ -720,17 +732,65 @@ func _rubble_mound(c: Vector2i) -> void:
 
 
 func _flush_mounds() -> void:
-	var bm := BoxMesh.new()
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = bm
-	mm.instance_count = _mound_xfs.size()
+	# Three chipped-chunk shapes instead of one clean box, so heaps read as broken masonry.
+	const VARIANTS := 3
+	var buckets: Array = []
+	for v in VARIANTS:
+		buckets.append([])
 	for i in _mound_xfs.size():
-		mm.set_instance_transform(i, _mound_xfs[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.material_override = _rubble_mat()
-	static_root.add_child(mmi)
+		buckets[i % VARIANTS].append(_mound_xfs[i])
+	for v in VARIANTS:
+		var list: Array = buckets[v]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = chunk_mesh(v)
+		mm.instance_count = list.size()
+		for i in list.size():
+			mm.set_instance_transform(i, list[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = _rubble_mat()
+		static_root.add_child(mmi)
+
+
+var _chunk_cache := {}
+
+## A unit (1 m) masonry chunk: a subdivided box with chipped corners and edges, jittered faces and
+## flat-shaded facets. Vertices that share a position move together so the shell stays closed.
+func chunk_mesh(variant: int) -> ArrayMesh:
+	if _chunk_cache.has(variant):
+		return _chunk_cache[variant]
+	var bm := BoxMesh.new()
+	bm.subdivide_width = 2
+	bm.subdivide_height = 1
+	bm.subdivide_depth = 2
+	var arr := bm.get_mesh_arrays()
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var r := RandomNumberGenerator.new()
+	var moved := {}
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for i in idx:
+		var v: Vector3 = verts[i]
+		var key := Vector3i(roundi(v.x * 100.0), roundi(v.y * 100.0), roundi(v.z * 100.0))
+		if not moved.has(key):
+			r.seed = hash(key) * 31 + variant * 7919 + 17
+			var ext := Vector3(1.0 if absf(v.x) > 0.49 else 0.0, 1.0 if absf(v.y) > 0.49 else 0.0, 1.0 if absf(v.z) > 0.49 else 0.0)
+			var e := ext.x + ext.y + ext.z
+			var o := v
+			if e >= 3.0:
+				o -= v.sign() * ext * r.randf_range(0.1, 0.24)
+			elif e >= 2.0:
+				o -= v.sign() * ext * r.randf_range(0.02, 0.1)
+			o += Vector3(r.randf_range(-0.07, 0.07), r.randf_range(-0.09, 0.09), r.randf_range(-0.07, 0.07))
+			moved[key] = o
+		st.add_vertex(moved[key])
+	st.generate_normals()
+	var mesh := st.commit()
+	_chunk_cache[variant] = mesh
+	return mesh
 
 
 var _placed: Array = []   # [{p: Vector2, r: float}]
@@ -961,6 +1021,9 @@ func _rubble_mat() -> ShaderMaterial:
 	if _rubble_shader_mat == null:
 		_rubble_shader_mat = ShaderMaterial.new()
 		_rubble_shader_mat.shader = RUBBLE_SHADER
+		Tex.apply(_rubble_shader_mat, "rub", "rubble")
+		Tex.apply(_rubble_shader_mat, "brk", "broken_brick_wall")
+		_rubble_shader_mat.set_shader_parameter("dust_alb", Tex.tex("concrete_debris_diff"))
 	return _rubble_shader_mat
 
 
@@ -985,7 +1048,10 @@ func _rubble() -> void:
 	mat.albedo_color = Color(0.4, 0.38, 0.35)
 	mat.roughness = 1.0
 	mat.vertex_color_use_as_albedo = true
-	for mesh in [rock, slab]:
+	# Loose chunks use the same chipped masonry shapes and textured rubble material as the heaps.
+	rock = null
+	slab = null
+	for mesh in [chunk_mesh(4), chunk_mesh(5)]:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
@@ -1011,7 +1077,7 @@ func _rubble() -> void:
 			mm.set_instance_color(k, cols[k])
 		var mmi := MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = mat
+		mmi.material_override = _rubble_mat()
 		add_child(mmi)
 
 

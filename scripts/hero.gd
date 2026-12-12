@@ -130,6 +130,7 @@ func _build_model() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = MECH_SHADER
 	mat.set_shader_parameter("albedo_tex", tex)
+	Steam.Tex.detail(mat)
 	var tc: Color = D.TEAM_COLORS[team]
 	mat.set_shader_parameter("enamel", Color(0.1, 0.22, 0.5) if team == D.TEAM_BLUE else Color(0.5, 0.1, 0.08))
 	mat.set_shader_parameter("team_glow", tc)

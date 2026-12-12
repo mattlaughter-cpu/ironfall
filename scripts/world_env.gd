@@ -9,8 +9,8 @@ static func build(parent: Node) -> DirectionalLight3D:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.09, 0.07, 0.06)
-	sm.sky_horizon_color = Color(0.62, 0.4, 0.18)
+	sm.sky_top_color = Color(0.06, 0.07, 0.1)
+	sm.sky_horizon_color = Color(0.58, 0.4, 0.24)
 	sm.ground_bottom_color = Color(0.03, 0.03, 0.035)
 	sm.ground_horizon_color = Color(0.34, 0.22, 0.12)
 	sm.sun_angle_max = 20.0
@@ -43,16 +43,36 @@ static func build(parent: Node) -> DirectionalLight3D:
 	env.set_glow_level(3, 0.8)
 	env.set_glow_level(4, 0.5)
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.006
-	env.volumetric_fog_albedo = Color(0.72, 0.58, 0.4)
-	env.volumetric_fog_emission = Color(0.03, 0.02, 0.01)
+	env.volumetric_fog_density = 0.0045
+	env.volumetric_fog_albedo = Color(0.62, 0.58, 0.55)
+	env.volumetric_fog_emission = Color(0.012, 0.012, 0.016)
 	env.volumetric_fog_emission_energy = 1.0
 	env.volumetric_fog_anisotropy = 0.5
 	env.volumetric_fog_length = 120.0
 	env.volumetric_fog_sky_affect = 0.4
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.1
-	env.adjustment_saturation = 0.82
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 0.96
+	# Split-tone grade: cool slate shadows, neutral mids, warm gaslit highlights. A 1D colour
+	# correction texture remaps each channel separately, so these are per-channel curves.
+	var g := Gradient.new()
+	g.set_offset(0, 0.0)
+	g.set_color(0, Color(0.0, 0.008, 0.026))
+	g.set_offset(1, 1.0)
+	g.set_color(1, Color(1.0, 0.985, 0.94))
+	g.add_point(0.18, Color(0.155, 0.178, 0.205))
+	g.add_point(0.45, Color(0.445, 0.452, 0.455))
+	g.add_point(0.75, Color(0.775, 0.755, 0.715))
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	gt.width = 256
+	env.adjustment_color_correction = gt
+	# Wet setts, puddles and the canal pick up lamp reflections.
+	env.ssr_enabled = true
+	env.ssr_max_steps = 56
+	env.ssr_fade_in = 0.15
+	env.ssr_fade_out = 2.0
+	env.ssr_depth_tolerance = 0.4
 	we.environment = env
 	parent.add_child(we)
 
@@ -71,8 +91,8 @@ static func build(parent: Node) -> DirectionalLight3D:
 	# Cool moonlight from the opposite side so shadowed streets stay readable.
 	var moon := DirectionalLight3D.new()
 	moon.name = "Moon"
-	moon.light_color = Color(0.7, 0.66, 0.62)
-	moon.light_energy = 0.6
+	moon.light_color = Color(0.58, 0.68, 0.9)
+	moon.light_energy = 0.75
 	moon.rotation_degrees = Vector3(-60, 150, 0)
 	moon.shadow_enabled = false
 	moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY

@@ -82,6 +82,7 @@ func _skin() -> void:
 func _mat(c: Color, metal: float, rough: float, glow_col: Color) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = ROBOT_SHADER
+	preload("res://scripts/tex.gd").detail(m)
 	m.set_shader_parameter("base_color", c)
 	m.set_shader_parameter("metal", metal)
 	m.set_shader_parameter("rough", rough)

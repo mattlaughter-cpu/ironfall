@@ -26,6 +26,74 @@ func _ready() -> void:
 	camera.near = 0.5
 	add_child(camera)
 	camera.current = true
+	_atmosphere()
+
+
+var _atmos: Node3D
+
+## Drifting ash and a few rising embers around the view, simulated in world space so the city
+## reads as still smouldering. Follows the camera focus; particles stay where they were spawned.
+func _atmosphere() -> void:
+	_atmos = Node3D.new()
+	_atmos.top_level = true
+	add_child(_atmos)
+	_atmos.add_child(_drift(240, 10.0, Vector3(28, 5, 20), 7.0, Vector3(0.35, -0.3, 0.2), 0.085,
+		Color(0.62, 0.6, 0.58, 0.55), 0.0))
+	_atmos.add_child(_drift(46, 6.0, Vector3(26, 3, 18), 2.5, Vector3(0.2, 0.32, 0.1), 0.06,
+		Color(1.0, 0.5, 0.16, 0.9), 3.5))
+
+
+func _drift(amount: int, life: float, extents: Vector3, y: float, wind: Vector3, size: float, col: Color, glow: float) -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = life
+	p.preprocess = life
+	p.local_coords = false
+	p.position = Vector3(0, y, 0)
+	p.visibility_aabb = AABB(Vector3(-40, -12, -30), Vector3(80, 30, 60))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = extents
+	pm.direction = wind.normalized()
+	pm.spread = 40.0
+	pm.initial_velocity_min = 0.1
+	pm.initial_velocity_max = 0.5
+	pm.gravity = wind
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 1.2
+	pm.turbulence_noise_scale = 6.0
+	pm.turbulence_influence_min = 0.05
+	pm.turbulence_influence_max = 0.15
+	pm.scale_min = 0.5
+	pm.scale_max = 1.4
+	pm.angle_min = 0.0
+	pm.angle_max = 360.0
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 0))
+	g.set_color(1, Color(1, 1, 1, 0))
+	g.add_point(0.2, Color(1, 1, 1, 1))
+	g.add_point(0.8, Color(1, 1, 1, 1))
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	pm.color_ramp = gt
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(size, size)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if glow > 0.0 else BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	m.albedo_color = col
+	m.roughness = 1.0
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission = Color(col.r, col.g, col.b)
+		m.emission_energy_multiplier = glow
+	q.material = m
+	p.draw_pass_1 = q
+	return p
 
 
 func look_at_point(p: Vector3) -> void:
@@ -38,6 +106,8 @@ func add_shake(a: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _atmos:
+		_atmos.global_position = focus
 	var vp := get_viewport()
 	if follow != null and is_instance_valid(follow) and follow.alive and (locked or Input.is_physical_key_pressed(KEY_SPACE)):
 		focus = focus.lerp(Vector3(follow.global_position.x, 0, follow.global_position.z), 1.0 - exp(-delta * 12.0))

@@ -4,8 +4,15 @@ render_mode cull_disabled, depth_draw_opaque;
 // top off along a jagged line so shelled buildings read as hollow ruins.
 
 #include "res://shaders/noise.gdshaderinc"
+#include "res://shaders/pbr.gdshaderinc"
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
+// Photographic detail (CC0): brick for Victorian brickwork, broken concrete for everything else.
+uniform sampler2D brk_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D brk_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D brk_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D det_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D det_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float wear : hint_range(0.0, 1.0) = 0.6;       // desaturation + grime
 uniform float soot : hint_range(0.0, 1.0) = 0.5;       // burn marks
 uniform vec3 grime_color : source_color = vec3(0.23, 0.2, 0.17);
@@ -49,6 +56,12 @@ void fragment() {
 	}
 	vec3 src = texture(albedo_tex, UV).rgb;
 	vec3 base;
+	bool up_face = wnorm.y > 0.6;
+	vec2 duv = (up_face ? wpos.xz : (abs(wnorm.x) > abs(wnorm.z) ? wpos.zy : wpos.xy)) / 2.4;
+	vec3 tn = texture(det_nor, duv).rgb * 2.0 - 1.0;
+	tn = normalize(vec3(tn.xy * 0.7, tn.z));
+	float det_l = dot(texture(det_alb, duv).rgb, vec3(0.33));
+	float ao = 1.0;
 	float lit_window = 0.0;
 	float metal = 0.0;
 	if (victorian > 0.5) {
@@ -69,8 +82,9 @@ void fragment() {
 		vec2 bf = fract(bq);
 		float mortar = 1.0 - smoothstep(0.0, 0.07, min(min(bf.x, 1.0 - bf.x) * 0.5, min(bf.y, 1.0 - bf.y)));
 		float bh = hash12(floor(bq) + seed);
-		vec3 brick = mix(vec3(0.42, 0.17, 0.1), vec3(0.55, 0.27, 0.15), bh) * (0.85 + 0.3 * vnoise(wq * 3.0));
-		brick = mix(brick, vec3(0.5, 0.44, 0.36), mortar * 0.75);
+		vec2 buv = wq / 2.1 + seed * 0.37;
+		vec3 brick = texture(brk_alb, buv).rgb;
+		brick = mix(brick, desaturate(brick, 0.5), 0.3) * vec3(0.92, 0.82, 0.78) * (0.8 + 0.35 * bh);
 		vec3 stucco = mix(vec3(0.48, 0.4, 0.29), vec3(0.56, 0.47, 0.34), vnoise(wq * 0.8 + seed));
 		vec3 stone = vec3(0.45, 0.4, 0.34) * (0.85 + 0.3 * vnoise(wq * 2.0));
 		vec3 slate = vec3(0.16, 0.15, 0.16) * (0.85 + 0.25 * step(0.5, fract(wpos.x * 1.5 + step(0.5, fract(wpos.z * 3.0)) * 0.5)));
@@ -80,14 +94,18 @@ void fragment() {
 			// Small-paned sash windows: iron glazing bars every ~0.55 m.
 			vec2 pf = fract(wq * vec2(1.8, 1.4));
 			float bar = 1.0 - step(0.12, min(min(pf.x, 1.0 - pf.x), min(pf.y, 1.0 - pf.y)));
-			base = mix(vec3(0.05, 0.05, 0.06), vec3(0.55, 0.36, 0.16), on);
+			base = mix(vec3(0.05, 0.05, 0.06), vec3(0.42, 0.24, 0.1), on);
 			base = mix(base, vec3(0.1, 0.07, 0.05), bar);
 			lit_window = on * (1.0 - bar) * (0.6 + 0.4 * vnoise(wq * 3.0));
 		} else if (roof && lum < 0.75) {
 			base = slate;
 			metal = 0.1;
 		} else if (warm) {
-			base = mix(brick, stucco, aristocrat * 0.6);
+			base = mix(brick, stucco * (0.75 + det_l * 0.5), aristocrat * 0.6);
+			if (aristocrat < 0.5) {
+				tn = texture(brk_nor, buv).rgb * 2.0 - 1.0;
+				ao = texture(brk_arm, buv).r;
+			}
 		} else if (lum > 0.82) {
 			base = mix(stucco * 0.9, vec3(0.58, 0.5, 0.38), aristocrat);
 		} else if (sat < 0.2) {
@@ -104,6 +122,8 @@ void fragment() {
 		// Kenney whites are near 1.0: pull everything into a dusty concrete range.
 		base = mix(base, base * vec3(0.62, 0.6, 0.57), wear);
 		base = min(base, vec3(0.5));
+		// Concrete grain from the photographic set so walls aren't flat colour.
+		base *= 0.7 + det_l * 0.65;
 	}
 
 	// Grime streaks running down walls.
@@ -125,9 +145,14 @@ void fragment() {
 
 	// Inside faces of the shell are dark plaster.
 	if (!FRONT_FACING) {
-		base = vec3(0.2, 0.19, 0.18) * (0.6 + 0.4 * vnoise(wpos.xz * 2.0 + wpos.y));
+		base = vec3(0.2, 0.19, 0.18) * (0.6 + 0.4 * vnoise(wpos.xz * 2.0 + wpos.y)) * (0.7 + det_l * 0.6);
 		NORMAL = -NORMAL;
+	} else {
+		vec3 nw = perturb(normalize(wnorm), wpos, duv, tn);
+		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	}
+	AO = ao;
+	AO_LIGHT_AFFECT = 0.3;
 	ALBEDO = base;
 	ROUGHNESS = mix(mix(0.82, 0.5, metal), 0.95, burn);
 	METALLIC = metal;
@@ -136,5 +161,5 @@ void fragment() {
 	float ember_band = 1.0 - smoothstep(0.0, 0.18, line - wpos.y);
 	float ember_n = smoothstep(0.72, 0.9, vnoise(wpos.xz * 2.4 + TIME * 0.15 + seed));
 	EMISSION = ember_color * ember_band * ember_n * 1.6 * step(cut_h, 900.0) * soot * float(FRONT_FACING)
-		+ vec3(1.0, 0.62, 0.26) * lit_window * (1.0 - burn) * 0.8 * float(FRONT_FACING);
+		+ vec3(1.0, 0.55, 0.2) * lit_window * (1.0 - burn) * 0.5 * float(FRONT_FACING);
 }
