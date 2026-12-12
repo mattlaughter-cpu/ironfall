@@ -285,8 +285,8 @@ func start_match(hero_id: String) -> void:
 	started = true
 	var roles := D.BOT_ROLES.duplicate()
 	# Each role has a pool of suitable platforms; bots pick from it, avoiding duplicates per team.
-	var pools := {"top": ["vanguard", "ironclad", "hound", "ronin", "lodestone", "bellows"], "jungle": ["razor", "hound", "ronin"], "mid": ["tesla", "zephyr", "deadeye", "bellows"], "bot": ["longbow", "deadeye"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone"]}
-	var player_role: String = {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid"}[hero_id]
+	var pools := {"top": ["vanguard", "ironclad", "dozer", "hound", "ronin", "lodestone", "bellows"], "jungle": ["razor", "hound", "ronin", "dozer"], "mid": ["tesla", "zephyr", "deadeye", "bellows"], "bot": ["longbow", "deadeye"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone"]}
+	var player_role: String = {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "dozer": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid"}[hero_id]
 	for t in [D.TEAM_BLUE, D.TEAM_RED]:
 		var used_player := false
 		var taken: Array = []

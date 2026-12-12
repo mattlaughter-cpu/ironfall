@@ -262,9 +262,29 @@ const HEROES := {
 				"desc": "The boiler goes. A blast centred on Bellows that scorches and slows everything around him."},
 		},
 	},
+	# Melee hybrid on the same caterpillar chassis as Ironclad: the treads drive it, a plough blade
+	# does the fighting. Hybrid hardpoints take plating, fists and a gun.
+	"dozer": {
+		"name": "DOZER", "title": "Dozer Frame", "model": "Stan", "frame": "dozer", "chassis": "tracks",
+		"role": "Melee hybrid · top", "melee": true, "cleave": true,
+		"hp": 720.0, "hp_lvl": 112.0, "ad": 64.0, "ad_lvl": 3.6, "armor": 36.0, "armor_lvl": 4.4,
+		"as": 0.62, "as_lvl": 0.016, "range": 3.4, "speed": 8.2, "regen": 3.4,
+		"energy": 280.0, "energy_lvl": 36.0, "scale": 0.86,
+		"anim_attack": "Punch", "anim_run": "Idle",
+		"abilities": {
+			"Q": {"name": "Plough", "kind": "dash_strike", "cd": [11, 10, 9, 8, 7], "cost": 45, "dmg": [80, 130, 180, 230, 280], "ad_ratio": 1.0, "range": 13.0, "radius": 3.8, "stun": 0.85,
+				"desc": "Drops the blade and drives forward, stunning the first enemy it hits."},
+			"W": {"name": "Shutter", "kind": "shield", "cd": [14, 13, 12, 11, 10], "cost": 50, "shield": [100, 155, 210, 265, 320], "hp_ratio": 0.1, "duration": 4.0,
+				"desc": "Slams the hull shutters. Absorbs a chunk of damage."},
+			"E": {"name": "Grinder", "kind": "whirlwind", "cd": [12, 11, 10, 9, 8], "cost": 55, "dmg": [35, 55, 75, 95, 115], "ad_ratio": 0.45, "range": 7.0, "radius": [3.6, 3.9, 4.2, 4.5, 4.8], "ticks": [3, 3, 4, 4, 5],
+				"desc": "Spins the blade and grinds forward. Each enemy in reach is cut several times."},
+			"R": {"name": "Overrun", "kind": "dash_through", "cd": [100, 85, 70], "cost": 100, "dmg": [160, 260, 360], "ad_ratio": 0.9, "range": 18.0, "width": 4.2,
+				"desc": "Opens the throttle and drives straight through. Everyone in the path is run down, and Dozer does not stop for the first one."},
+		},
+	},
 }
 
-const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "zephyr", "deadeye", "hound", "ronin", "salve", "lodestone", "bellows"]
+const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "dozer", "zephyr", "deadeye", "hound", "ronin", "salve", "lodestone", "bellows"]
 
 ## Platform frames decide which upgrade lines can be mounted. Hybrid frames take two families.
 const FRAMES := {
@@ -273,6 +293,7 @@ const FRAMES := {
 	"artillery": {"name": "Artillery platform", "families": ["ballistic", "servo", "mobility", "core"]},
 	"reactor":   {"name": "Reactor platform",   "families": ["energy", "mobility", "plating", "core"]},
 	"crawler":   {"name": "Crawler platform",   "families": ["plating", "ballistic", "servo", "core"]},
+	"dozer":     {"name": "Dozer platform",     "families": ["plating", "melee", "ballistic", "core"]},
 	"aero":      {"name": "Gyro platform",      "families": ["energy", "ballistic", "mobility", "core"]},
 	"marksman":  {"name": "Marksman automaton", "families": ["ballistic", "energy", "mobility", "core"]},
 	"tracker":   {"name": "Tracker platform",   "families": ["melee", "plating", "servo", "mobility"]},
@@ -347,6 +368,7 @@ const RECOMMENDED := {
 	"longbow": ["ball1", "servo1", "ball2", "mob2", "ball3"],
 	"tesla": ["energy1", "plate1", "energy2", "mob2", "energy3"],
 	"ironclad": ["plate1", "ball1", "plate2b", "ball2b", "core2b"],
+	"dozer": ["plate1", "melee1", "plate2c", "melee2", "core2b"],
 	"zephyr": ["energy1", "mob1", "energy2b", "mob2", "core2"],
 	"deadeye": ["ball1", "mob1", "ball2", "core2", "ball3"],
 	"hound": ["melee1", "servo1", "melee2b", "mob2", "plate2"],

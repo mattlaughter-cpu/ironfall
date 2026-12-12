@@ -30,6 +30,8 @@ const PALETTES := {
 	"reactor": {"light": Color(0.66, 0.68, 0.7), "mid": Color(0.24, 0.25, 0.27), "dark": Color(0.06, 0.06, 0.07), "trim": Color(0.3, 0.3, 0.32), "enamel_amount": 0.3, "trim_glow": 2.2, "metallic": 0.95, "patina": 0.1, "plates": 0.2, "soot": 0.5},
 	# Crawler: soot-streaked gunmetal, riveted brass, heavy team enamel, lots of patina.
 	"crawler": {"light": Color(0.5, 0.48, 0.42), "mid": Color(0.2, 0.19, 0.16), "dark": Color(0.05, 0.045, 0.04), "trim": Color(0.8, 0.6, 0.28), "enamel_amount": 0.9, "trim_glow": 0.0, "metallic": 0.6, "patina": 0.55, "plates": 0.4, "soot": 1.0},
+	# Dozer: near-black iron, hazard-amber blade edge, heavy soot.
+	"dozer": {"light": Color(0.34, 0.33, 0.3), "mid": Color(0.12, 0.11, 0.1), "dark": Color(0.03, 0.028, 0.025), "trim": Color(0.95, 0.62, 0.16), "enamel_amount": 0.75, "trim_glow": 0.4, "metallic": 0.55, "patina": 0.35, "plates": 0.5, "soot": 1.1},
 	# Gyro: ivory lacquer and polished brass, like a gentleman's airship.
 	"aero": {"light": Color(0.88, 0.82, 0.68), "mid": Color(0.5, 0.38, 0.22), "dark": Color(0.12, 0.08, 0.05), "trim": Color(0.9, 0.7, 0.35), "enamel_amount": 0.55, "trim_glow": 0.0, "metallic": 0.75, "patina": 0.15, "plates": 0.3, "soot": 0.2},
 	# Marksman automaton (humanoid rig skins itself; kept for completeness).
@@ -354,6 +356,8 @@ static func build(hero) -> Array:
 			_reactor(hero, parts, k)
 		"crawler":
 			_crawler(hero, parts, k)
+		"dozer":
+			_dozer(hero, parts, k)
 		"aero":
 			_aero(hero, parts, k)
 		"clinic":
@@ -650,6 +654,41 @@ static func _crawler(hero, parts: Array, k: Dictionary) -> void:
 	for side in [-1.0, 1.0]:
 		Steam.sphere(mant, 0.1, Vector3(0.45 * side, 0.15, 0.15), Steam.glow(Color(1.0, 0.82, 0.5), 4.0))
 	_add(parts, mant, "Chest", Vector3(0.15, -0.05, 0.55), Basis(Vector3.RIGHT, 0.15))
+
+
+# DOZER — melee hybrid on the crawler chassis. A wide plough blade with a spinning saw, hazard
+# stripes and side rippers. The treads themselves come from chassis.gd and roll as it drives.
+static func _dozer(hero, parts: Array, k: Dictionary) -> void:
+	var blade := _part(hero)
+	# Angled plough: a broad iron slab, an enamelled face and an amber cutting edge.
+	var slab := Steam.box(blade, Vector3(2.6, 0.9, 0.16), Vector3(0, 0.15, 0.55), k.iron)
+	slab.rotation.x = -0.55
+	_plate(blade, Vector3(2.35, 0.55, 0.08), Vector3(0, 0.28, 0.72), k.iron, k.enamel, k.brass, Vector3(-0.55, 0, 0))
+	var edge := Steam.box(blade, Vector3(2.5, 0.08, 0.1), Vector3(0, -0.22, 0.95), k.hot)
+	edge.rotation.x = -0.55
+	for side in [-1.0, 1.0]:
+		var cheek := Steam.box(blade, Vector3(0.12, 0.7, 0.7), Vector3(1.22 * side, 0.05, 0.35), k.dark)
+		cheek.rotation.x = -0.4
+		cheek.rotation.z = -0.25 * side
+		_rivets(blade, Vector3(0.95 * side, 0.35, 0.35), Vector3(0.95 * side, -0.05, 0.7), 3, 0.035, k.brass)
+	# Saw axle points forward; update_parts spins this node around its local up, which is that axle.
+	var saw := Node3D.new()
+	saw.position = Vector3(0, 0.05, 0.85)
+	saw.rotation.x = PI * 0.5
+	blade.add_child(saw)
+	Steam.gear(saw, Vector3.ZERO, Vector3.ZERO, 0.42, k.brass, 12)
+	Steam.cyl(saw, 0.08, 0.1, Vector3.ZERO, k.iron, 8)
+	_add(parts, blade, "Chest", Vector3(0, -0.15, 1.15), Basis(), {"spin": saw})
+	# Side rippers, one on each arm, so the silhouette reads wider than Ironclad's gun.
+	for side in [-1.0, 1.0]:
+		var rip := _part(hero)
+		Steam.box(rip, Vector3(0.7, 0.16, 0.22), Vector3(0.15 * side, 0, 0.4), k.iron)
+		for j in 3:
+			var tooth := Steam.box(rip, Vector3(0.16, 0.22, 0.1), Vector3(0.15 * side, -0.16, 0.15 + j * 0.22), k.steel)
+			tooth.rotation.x = 0.4
+		Steam.box(rip, Vector3(0.55, 0.08, 0.16), Vector3(0.15 * side, 0.12, 0.4), k.enamel)
+		var arm := "UpperArm.L" if side > 0 else "UpperArm.R"
+		_add(parts, rip, arm, Vector3(0.35 * side, -0.15, 0.35))
 
 
 # ZEPHYR — gyro frame (gondola + rotors from chassis.gd): flapping ornithopter wings, a wind-vane

@@ -490,7 +490,8 @@ func show_hero_select() -> void:
 	var st := _label(v, "5v5 · three old tramways through a shattered steam city · choose your engine", 20, C_DIM)
 	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var h := GridContainer.new()
-	h.columns = 4
+	var cols := 5 if D.HERO_ORDER.size() > 12 else 4
+	h.columns = cols
 	h.add_theme_constant_override("h_separation", 16)
 	h.add_theme_constant_override("v_separation", 16)
 	var hc := CenterContainer.new()
@@ -499,13 +500,13 @@ func show_hero_select() -> void:
 	for id in D.HERO_ORDER:
 		var spec: Dictionary = D.HEROES[id]
 		var card := _panel(h)
-		card.custom_minimum_size = Vector2(400, 248)
+		card.custom_minimum_size = Vector2(308, 210) if cols == 5 else Vector2(400, 248)
 		var cv := VBoxContainer.new()
 		cv.add_theme_constant_override("separation", 4)
 		card.add_child(cv)
 		var nh := HBoxContainer.new()
 		cv.add_child(nh)
-		_label(nh, spec.name, 24, C_GOLD).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_label(nh, spec.name, 20 if cols == 5 else 24, C_GOLD).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var loco: String = {"tracks": "TRACKED", "gyro": "HOVER"}.get(spec.get("chassis", ""), "HUMANOID" if spec.get("rig", "") == "robot" else "WALKER")
 		_label(nh, loco, 13, Color(0.6, 0.95, 0.85) if loco != "WALKER" else C_DIM)
 		_label(cv, spec.title + " · " + D.FRAMES[spec.frame].name, 14, C_DIM)
@@ -513,9 +514,9 @@ func show_hero_select() -> void:
 		var desc := RichTextLabel.new()
 		desc.bbcode_enabled = true
 		desc.fit_content = true
-		desc.custom_minimum_size = Vector2(280, 0)
+		desc.custom_minimum_size = Vector2(250 if cols == 5 else 280, 0)
 		desc.add_theme_font_override("normal_font", font)
-		desc.add_theme_font_size_override("normal_font_size", 14)
+		desc.add_theme_font_size_override("normal_font_size", 13 if cols == 5 else 14)
 		var txt := ""
 		for s in ["Q", "W", "E", "R"]:
 			var a: Dictionary = spec.abilities[s]
