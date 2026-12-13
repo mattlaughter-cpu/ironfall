@@ -38,6 +38,7 @@ var move_goal := Vector3.ZERO
 var has_goal := false
 var path := PackedVector3Array()
 var path_i := 0
+var _unstuck_t := 1.2
 var repath_t := 0.0
 var facing := 0.0
 var stun_t := 0.0
@@ -177,6 +178,11 @@ func _repath() -> void:
 func tick(delta: float) -> void:
 	if not alive:
 		return
+	if kind != Kind.STRUCTURE:
+		_unstuck_t -= delta
+		if _unstuck_t <= 0.0:
+			_unstuck_t = 3.0
+			_escape_building()
 	_tick_status(delta)
 	if is_stunned():
 		windup = -1.0
@@ -275,6 +281,11 @@ func _follow_path(delta: float, stop_at_goal: bool = true) -> void:
 	repath_t -= delta
 	if path_i >= path.size():
 		if stop_at_goal:
+			# A failed path usually means we are inside a building. Step back out and try once more.
+			if _escape_building() and move_goal.distance_to(global_position) > 2.5:
+				_repath()
+				if path.size() > 1:
+					return
 			has_goal = false
 		_play_idle()
 		return
@@ -283,16 +294,76 @@ func _follow_path(delta: float, stop_at_goal: bool = true) -> void:
 	to.y = 0
 	var step := speed_now() * delta
 	if to.length() <= step:
-		global_position = Vector3(wp.x, 0, wp.z)
+		if not _step_on_nav(Vector3(wp.x, 0.0, wp.z)):
+			_escape_building()
+			_repath()
+			return
 		path_i += 1
 		if path_i >= path.size() and stop_at_goal:
 			has_goal = false
 	else:
 		var dir := to.normalized()
-		global_position += dir * step
+		if not _step_on_nav(global_position + dir * step):
+			# The straight line to the next corner cuts through a building. Stop and go around.
+			_escape_building()
+			_repath()
+			return
 		_face(global_position + dir, delta)
 	_separate(delta)
 	_play_move()
+
+
+func _nav_snap(p: Vector3) -> Vector3:
+	var map_rid: RID = game.get_world_3d().navigation_map
+	var s := NavigationServer3D.map_get_closest_point(map_rid, p)
+	return Vector3(s.x, 0.0, s.z)
+
+
+## Take the step only if it stays on the walkable mesh. Returns false when it would enter a building.
+func _step_on_nav(dest: Vector3) -> bool:
+	if game == null:
+		global_position = dest
+		return true
+	var snapped := _nav_snap(dest)
+	if Vector2(snapped.x - dest.x, snapped.z - dest.z).length() > 0.4:
+		return false
+	global_position = snapped
+	return true
+
+
+## If this unit is off the walkable mesh, put it back. Heroes also get pulled out of a closed
+## pocket (on a nav island that cannot reach a lane). Returns true when it was moved.
+func _escape_building() -> bool:
+	if kind == Kind.STRUCTURE or game == null:
+		return false
+	var snapped := _nav_snap(global_position)
+	var off := Vector2(snapped.x - global_position.x, snapped.z - global_position.z).length()
+	if off > 0.45:
+		global_position = snapped
+		return true
+	if kind != Kind.HERO:
+		return false
+	var map_rid: RID = game.get_world_3d().navigation_map
+	var lane := Vector3(-92.0, 0.0, 0.0)
+	var out := NavigationServer3D.map_get_path(map_rid, global_position, lane, true)
+	if out.size() >= 2:
+		return false
+	var from := global_position
+	var radii: Array[float] = [3.0, 6.0, 10.0, 16.0]
+	for radius in radii:
+		for i in 8:
+			var a := TAU * float(i) / 8.0
+			var probe := from + Vector3(cos(a), 0.0, sin(a)) * radius
+			var spot := NavigationServer3D.map_get_closest_point(map_rid, probe)
+			if Vector2(spot.x - probe.x, spot.z - probe.z).length() > 1.2:
+				continue
+			var way := NavigationServer3D.map_get_path(map_rid, spot, lane, true)
+			if way.size() >= 2:
+				global_position = Vector3(spot.x, 0.0, spot.z)
+				if has_goal:
+					_repath()
+				return true
+	return false
 
 
 ## Push away from overlapping allies so blobs spread instead of stacking.

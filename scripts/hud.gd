@@ -48,6 +48,10 @@ var shop_list: GridContainer
 var shop_info: Label
 var scoreboard: PanelContainer
 var score_text: RichTextLabel
+var _score_title: Label
+var _score_clock: Label
+var _score_blue: VBoxContainer
+var _score_red: VBoxContainer
 var select_screen: Control
 var over_screen: Control
 var menu: Control
@@ -367,16 +371,124 @@ func _build_shop() -> void:
 
 func _build_scoreboard() -> void:
 	scoreboard = _panel(root)
-	_anchor(scoreboard, Control.PRESET_CENTER, Vector2(-430, -240))
-	scoreboard.custom_minimum_size = Vector2(860, 420)
+	scoreboard.custom_minimum_size = Vector2(1080, 560)
+	_anchor(scoreboard, Control.PRESET_CENTER, Vector2(-540, -300))
 	scoreboard.visible = false
-	score_text = RichTextLabel.new()
-	score_text.bbcode_enabled = true
-	score_text.fit_content = true
-	score_text.custom_minimum_size = Vector2(840, 400)
-	score_text.add_theme_font_override("normal_font", font)
-	score_text.add_theme_font_size_override("normal_font_size", 17)
-	scoreboard.add_child(score_text)
+	scoreboard.mouse_filter = Control.MOUSE_FILTER_STOP
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	scoreboard.add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	_score_title = _label(head, "SCOREBOARD", 26, C_GOLD)
+	_score_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_score_clock = _label(head, "00:00", 22, C_TEXT)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 12)
+	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(cols)
+	_score_blue = _score_column(cols, 0)
+	_score_red = _score_column(cols, 1)
+
+
+func _score_column(parent: Control, team: int) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	var col: Color = D.TEAM_COLORS[team]
+	panel.add_theme_stylebox_override("panel", _style(Color(col.r, col.g, col.b, 0.12), col.lightened(0.15), 8, 2))
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.custom_minimum_size = Vector2(510, 0)
+	parent.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	panel.add_child(box)
+	var title := _label(box, "BLUE" if team == 0 else "RED", 18, col.lightened(0.35))
+	title.name = "TeamTitle"
+	var heads := HBoxContainer.new()
+	box.add_child(heads)
+	var pad := Control.new()
+	pad.custom_minimum_size = Vector2(10, 0)
+	heads.add_child(pad)
+	for spec in [["HERO", 150], ["LV", 36], ["KDA", 78], ["CS", 40], ["SCRAP", 64]]:
+		var title_text: String = spec[0]
+		var title_w: float = spec[1]
+		var hl := _label(heads, title_text, 12, C_DIM)
+		hl.custom_minimum_size = Vector2(title_w, 0)
+	_label(heads, "BUILD", 12, C_DIM)
+	var rows := VBoxContainer.new()
+	rows.name = "Rows"
+	rows.add_theme_constant_override("separation", 3)
+	box.add_child(rows)
+	return box
+
+
+func show_scoreboard(v: bool) -> void:
+	scoreboard.visible = v
+	if v:
+		_fill_scoreboard()
+
+
+func _fill_scoreboard() -> void:
+	if scoreboard == null or not scoreboard.visible or game == null:
+		return
+	var secs := int(game.time)
+	_score_clock.text = "%02d:%02d" % [secs / 60, secs % 60]
+	var columns: Array = [_score_blue, _score_red]
+	for t in [0, 1]:
+		var box: VBoxContainer = columns[t]
+		var title: Label = box.get_node("TeamTitle")
+		title.text = "%s    %d kills" % ["BLUE" if t == 0 else "RED", game.team_kills[t]]
+		var rows: VBoxContainer = box.get_node("Rows")
+		for c in rows.get_children():
+			c.free()
+		for h in game.heroes:
+			if h.team != t:
+				continue
+			rows.add_child(_score_row(h))
+
+
+func _score_row(h) -> PanelContainer:
+	var mine: bool = h.is_player
+	var edge := C_GOLD if mine else Color(0.45, 0.34, 0.2, 0.55)
+	var bg := Color(0.16, 0.11, 0.06, 0.95) if mine else Color(0.07, 0.05, 0.04, 0.72)
+	var row := PanelContainer.new()
+	row.add_theme_stylebox_override("panel", _style(bg, edge, 4, 2 if mine else 1))
+	if not h.alive:
+		row.modulate = Color(0.55, 0.52, 0.5)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 4)
+	row.add_child(line)
+	var name := _label(line, h.display_name, 15, C_GOLD if mine else C_TEXT)
+	name.custom_minimum_size = Vector2(150, 0)
+	name.clip_text = true
+	var lv := _label(line, str(h.level), 14, C_TEXT)
+	lv.custom_minimum_size = Vector2(36, 0)
+	var kda := _label(line, "%d/%d/%d" % [h.kills, h.deaths, h.assists], 14, C_TEXT)
+	kda.custom_minimum_size = Vector2(78, 0)
+	var cs := _label(line, str(h.cs), 14, C_DIM)
+	cs.custom_minimum_size = Vector2(40, 0)
+	var scrap := _label(line, str(int(h.gold)), 14, C_GOLD)
+	scrap.custom_minimum_size = Vector2(64, 0)
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 3)
+	line.add_child(chips)
+	var fam_col := {
+		"plating": Color(0.75, 0.78, 0.85), "melee": Color(1.0, 0.5, 0.35), "ballistic": Color(1.0, 0.75, 0.3),
+		"energy": Color(0.45, 0.75, 1.0), "servo": Color(0.85, 0.65, 0.4), "mobility": Color(0.6, 0.95, 0.85),
+		"core": Color(0.85, 0.55, 1.0), "mend": Color(0.55, 0.95, 0.7), "consumable": Color(0.55, 0.85, 0.6),
+	}
+	for id in h.items:
+		var it: Dictionary = D.ITEMS[id]
+		var chip := Label.new()
+		var short: String = it.name
+		if short.length() > 10:
+			short = short.substr(0, 9)
+		chip.text = short
+		chip.add_theme_font_size_override("font_size", 11)
+		chip.add_theme_color_override("font_color", Color(0.12, 0.08, 0.05))
+		var fc: Color = fam_col.get(it.family, C_GOLD)
+		chip.add_theme_stylebox_override("normal", _style(fc, fc.darkened(0.3), 3))
+		chips.add_child(chip)
+	return row
 
 
 var upgrade_popup
@@ -598,6 +710,8 @@ func _process(delta: float) -> void:
 	if game == null or game.player == null:
 		return
 	refresh()
+	if scoreboard != null and scoreboard.visible:
+		_fill_scoreboard()
 	minimap.queue_redraw()
 	_update_aim()
 	if tooltip.visible:
@@ -634,6 +748,9 @@ func refresh() -> void:
 	for i in item_boxes.size():
 		var b: Button = item_boxes[i]
 		b.text = D.ITEMS[p.items[i]].name if i < p.items.size() else ""
+		if i < p.items.size() and D.ITEMS[p.items[i]].has("active"):
+			var left := float(p.active_cd.get(p.items[i], 0.0))
+			b.text = "READY" if left <= 0.0 else ("%s %.0f" % [D.ITEMS[p.items[i]].name.substr(0, 6), left])
 	if not p.alive:
 		death_label.text = "RESPAWN IN %d" % int(ceil(p.respawn_t))
 	elif p.recall_t >= 0.0:
@@ -716,23 +833,6 @@ func toggle_menu() -> void:
 	menu.visible = not menu.visible
 
 
-func show_scoreboard(v: bool) -> void:
-	scoreboard.visible = v
-	if not v:
-		return
-	var txt := "[center][color=#e8c35a]SCOREBOARD[/color]   %02d:%02d[/center]\n\n" % [int(game.time) / 60, int(game.time) % 60]
-	for t in [0, 1]:
-		var c: Color = D.TEAM_COLORS[t]
-		txt += "[color=#%s]%s TEAM — %d kills[/color]\n" % [c.to_html(false), "BLUE" if t == 0 else "RED", game.team_kills[t]]
-		for h in game.heroes:
-			if h.team != t:
-				continue
-			var items := ", ".join(h.items.map(func(i): return D.ITEMS[i].name))
-			txt += "  %s%-10s  lv %2d   %d/%d/%d   cs %3d   ⚙%5d   %s\n" % ["▶ " if h.is_player else "   ", h.display_name, h.level, h.kills, h.deaths, h.assists, h.cs, int(h.gold), items]
-		txt += "\n"
-	score_text.text = txt
-
-
 func set_cursor_attack(on: bool) -> void:
 	Input.set_default_cursor_shape(Input.CURSOR_CROSS if on else Input.CURSOR_ARROW)
 
@@ -757,6 +857,8 @@ func _item_clicked(i: int) -> void:
 		return
 	if D.CONSUMABLE_KEYS.has(p.items[i]):
 		p.use_consumable(p.items[i])
+	elif D.ITEMS[p.items[i]].has("active") and not shop.visible:
+		p.use_active(p.items[i])
 	elif shop.visible:
 		p.sell(i)
 		_fill_shop()

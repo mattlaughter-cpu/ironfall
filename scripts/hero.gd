@@ -47,6 +47,7 @@ var assists := 0
 var cs := 0
 var respawn_t := 0.0
 var recall_t := -1.0
+var active_cd := {}
 var is_player := false
 var role := "mid"
 var bot = null                  # bot brain (bot.gd) or null
@@ -507,6 +508,55 @@ func _sync_hardware() -> void:
 			_unmount(fam)
 
 
+## Click an active item: snare (melee) or a brief stun (power). Uses the attack target, or the
+## nearest enemy in range.
+func use_active(id: String) -> bool:
+	if not alive or items.find(id) < 0 or not D.ITEMS.has(id):
+		return false
+	var it: Dictionary = D.ITEMS[id]
+	if not it.has("active"):
+		return false
+	if float(active_cd.get(id, 0.0)) > 0.0:
+		if is_player and game.get("hud"):
+			game.hud.toast("Not ready")
+		return false
+	var rng := float(it.get("active_range", 6.0))
+	var tgt = null
+	if target != null and is_instance_valid(target) and target.alive and target.team != team and dist_to(target) <= rng + 0.5:
+		tgt = target
+	else:
+		var best := rng
+		for o in game.enemies_near(self, global_position, rng):
+			if not o.alive or not o.targetable():
+				continue
+			var d := dist_to(o)
+			if d <= best:
+				best = d
+				tgt = o
+	if tgt == null:
+		if is_player and game.get("hud"):
+			game.hud.toast("No enemy in range")
+		return false
+	var dur := float(it.active_dur)
+	var kind: String = it.active
+	if kind == "snare":
+		tgt.apply_root(dur)
+		if game.get("sfx"):
+			game.sfx.at("latch", tgt.global_position, -4.0, 0.9)
+	elif kind == "stun":
+		tgt.apply_stun(dur)
+		if game.get("fx"):
+			game.fx.blink(tgt.global_position + Vector3(0, tgt.height * 0.6, 0), Color(0.65, 0.85, 1.0))
+		if game.get("sfx"):
+			game.sfx.at("zap", tgt.global_position, -6.0, 1.2)
+	else:
+		return false
+	active_cd[id] = float(it.active_cd)
+	if is_player and game.get("hud"):
+		game.hud.toast("%s" % it.name)
+	return true
+
+
 func sell(index: int) -> void:
 	if index < 0 or index >= items.size() or not game.in_fountain(self):
 		return
@@ -648,6 +698,8 @@ func tick(delta: float) -> void:
 			exhaust_fx.speed_scale = 1.6 if (has_goal or dash != null) else 0.8
 	for s in SLOTS:
 		cds[s] = maxf(0.0, cds[s] - delta)
+	for k in active_cd.keys():
+		active_cd[k] = maxf(0.0, float(active_cd[k]) - delta)
 	if not alive:
 		respawn_t -= delta
 		if respawn_t <= 0.0:

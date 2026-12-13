@@ -139,6 +139,8 @@ func _ready() -> void:
 			_abshot = a.trim_prefix("--abshot=")
 		elif a == "--projtest":
 			_proj_test = true
+		elif a == "--score":
+			_score_shot = true
 		elif a == "--shop":
 			_shot_shop = true
 	if autostart != "":
@@ -173,6 +175,8 @@ var _buy_test := ""
 var _scrap_test := -1.0   # debug: periodic scrap pops over nearby units (screenshots)
 var _abshot := ""      # debug: stage one Deadeye/Hound ability for a screenshot
 var _proj_test := false   # debug: line every projectile style up in front of the camera
+var _score_shot := false
+var _hold_score := false
 
 ## Debug staging for ability screenshots (--abshot=snipe|oil|anchor|barrier|hook).
 func _stage_ability(scene: String) -> void:
@@ -242,7 +246,8 @@ func _take_shot() -> void:
 	if _shot_shop:
 		player.global_position = player.spawn_point
 		hud.toggle_shop()
-	hud.show_scoreboard(false)
+	if not _hold_score:
+		hud.show_scoreboard(false)
 	cam.zoom = _zoom
 	await get_tree().create_timer(0.6).timeout
 	await RenderingServer.frame_post_draw
@@ -453,6 +458,18 @@ func _process(delta: float) -> void:
 		set_meta("abshot", true)
 		_stage_ability(_abshot)
 		_shot_at = time + 0.35 if _abshot == "snipe" else (time + 0.14 if _abshot == "hook" else time + 1.0)
+	if _score_shot and player != null and time >= _shot_at - 0.05:
+		_score_shot = false
+		_hold_score = true
+		player.items = ["plate1", "melee2d"]
+		player.recompute()
+		var n := 0
+		for h in heroes:
+			if h.team != player.team and n < 2:
+				h.items = ["energy2c"]
+				h.recompute()
+				n += 1
+		hud.show_scoreboard(true)
 	if _proj_test and player != null and time >= _shot_at - 0.05:
 		# Debug: one of every projectile style, flying slowly across the camera, caught mid-flight.
 		_proj_test = false

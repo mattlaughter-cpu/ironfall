@@ -9,17 +9,18 @@ const Abilities = preload("res://scripts/abilities.gd")
 
 const SKILL_ORDER := ["R", "Q", "E", "W"]
 const BUILDS := {
-	"vanguard": ["plate1", "melee1", "repair", "plate2", "core1", "melee2", "plate3", "core2", "melee3"],
-	"razor": ["melee1", "servo1", "repair", "melee2", "mob1", "servo2", "core1", "melee3", "core2"],
+	"vanguard": ["plate1", "melee1", "repair", "melee2d", "plate2", "core1", "melee3d", "core2", "plate3"],
+	"razor": ["melee1", "servo1", "repair", "melee2d", "mob1", "servo2", "mob2", "melee3d", "core2"],
 	"longbow": ["ball1", "servo1", "repair", "ball2", "mob1", "servo2", "mob2", "ball3", "core2"],
-	"tesla": ["energy1", "plate1", "repair", "energy2", "mob1", "plate2", "mob2", "energy3", "core2"],
+	"tesla": ["energy1", "plate1", "repair", "energy2c", "mob1", "plate2", "mob2", "energy3c", "core2"],
 	"ironclad": ["plate1", "ball1", "repair", "plate2b", "core1", "ball2b", "core2b", "plate3b", "ball3b"],
-	"dozer": ["plate1", "melee1", "repair", "plate2c", "melee2", "core1", "ball1", "core2b", "melee3"],
-	"zephyr": ["energy1", "mob1", "repair", "energy2b", "ball1", "mob2", "ball2b", "energy3b", "mob3"],
-	"ronin": ["melee1", "servo1", "repair", "melee2", "mob1", "servo2", "mob2", "melee3", "core2"],
-	"salve": ["mend1", "energy1", "repair", "mend2", "mob1", "energy2", "mob2", "mend3", "core2"],
-	"lodestone": ["plate1", "melee1", "repair", "plate2c", "core1", "melee2", "core2b", "plate3c", "melee3"],
-	"bellows": ["energy1", "melee1", "repair", "energy2", "plate1", "plate2", "energy3", "melee2", "core2"],
+	"dozer": ["plate1", "melee1", "repair", "melee2d", "plate2c", "core1", "melee3d", "core2b", "plate3c"],
+	"zephyr": ["energy1", "mob1", "repair", "energy2c", "ball1", "mob2", "ball2b", "energy3c", "mob3"],
+	"ronin": ["melee1", "servo1", "repair", "melee2d", "mob1", "servo2", "mob2", "melee3d", "core2"],
+	"hound": ["melee1", "servo1", "repair", "melee2d", "mob1", "plate1", "mob2", "melee3d", "plate2"],
+	"salve": ["mend1", "energy1", "repair", "energy2c", "mend2", "mob1", "mend3", "core2", "mob2"],
+	"lodestone": ["plate1", "melee1", "repair", "melee2d", "plate2c", "core1", "melee3d", "core2b", "plate3c"],
+	"bellows": ["energy1", "melee1", "repair", "energy2c", "plate1", "plate2", "energy3c", "core2", "plate3"],
 }
 
 var h
@@ -209,6 +210,11 @@ func _tend_wounded() -> bool:
 
 func _fight(e) -> void:
 	_use_abilities(e)
+	for id in h.items:
+		var it: Dictionary = D.ITEMS[id]
+		if it.has("active") and h.dist_to(e) <= float(it.get("active_range", 6.0)):
+			h.use_active(id)
+			break
 	if h.can_target(e):
 		h.order_attack(e)
 
