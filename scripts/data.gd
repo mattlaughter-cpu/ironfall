@@ -156,8 +156,8 @@ const HEROES := {
 		"abilities": {
 			"Q": {"name": "Longshot", "kind": "snipe", "cd": [10, 9.5, 9, 8.5, 8], "cost": 60, "dmg": [110, 170, 230, 290, 350], "ad_ratio": 1.3, "range": 44.0, "width": 1.3, "charge": 0.7, "dist_bonus": 0.5,
 				"desc": "Shoulders the rifle, charges for a moment behind a laser sight, then fires a round that hits the first enemy in line. Up to +50% damage at long range."},
-			"W": {"name": "Oil Slick", "kind": "oil", "cd": [14, 13, 12, 11, 10], "cost": 50, "range": 20.0, "radius": [4.5, 4.8, 5.1, 5.4, 5.7], "duration": 6.0, "stun": [0.7, 0.8, 0.9, 1.0, 1.1], "slow": 0.3,
-				"desc": "Lobs a canister that bursts into a slick of engine oil. The first time each enemy steps in it they slip and fall (brief stun), then stagger slowed."},
+			"W": {"name": "Oil Slick", "kind": "oil", "cd": [14, 13, 12, 11, 10], "cost": 50, "range": 20.0, "radius": [4.5, 4.8, 5.1, 5.4, 5.7], "duration": 6.0, "stun": [0.7, 0.8, 0.9, 1.0, 1.1], "slow": 0.3, "dmg": [0, 60, 110, 170, 240], "ap_ratio": 0.35,
+				"desc": "Lobs a canister that bursts into a round slick of engine oil. The first enemy to step in slips and falls, then staggers slowed. From rank 2 the oil also burns for magic damage, and drones take extra."},
 			"E": {"name": "Phase Anchor", "kind": "anchor_blink", "cd": [18, 16.5, 15, 13.5, 12], "cost": 55, "range": 13.0, "window": 3.0,
 				"desc": "Drops an anchor beacon and teleports to the cursor. Press again within 3 seconds to snap back to the beacon."},
 			"R": {"name": "Voltaic Barrier", "kind": "voltaic", "cd": [90, 80, 70], "cost": 100, "duration": [3.5, 4.0, 4.5], "reduce": [0.4, 0.5, 0.6], "zap": [60, 95, 130], "ad_ratio": 0.3,

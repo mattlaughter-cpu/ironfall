@@ -211,7 +211,8 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			return true
 		"oil":
 			var to := _clamp_point(hero, point, float(a.range))
-			g.hazards.oil(hero, to, float(hero.ability_value(slot, "radius", 5.0)), float(a.duration), float(hero.ability_value(slot, "stun", 0.8)), float(a.slow))
+			var burn := dmg(hero, slot)
+			g.hazards.oil(hero, to, float(hero.ability_value(slot, "radius", 5.0)), float(a.duration), float(hero.ability_value(slot, "stun", 0.8)), float(a.slow), burn)
 			return true
 		"anchor_blink":
 			var to := _clamp_point(hero, point, float(a.range))

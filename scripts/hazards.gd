@@ -177,7 +177,7 @@ func _fire_snipe(e: Dictionary, from: Vector3, hit: Array) -> void:
 # Oil Slick
 # ============================================================================================
 
-func oil(hero, pos: Vector3, radius: float, dur: float, stun: float, slow: float) -> void:
+func oil(hero, pos: Vector3, radius: float, dur: float, stun: float, slow: float, burn: float = 0.0) -> void:
 	# Canister lobbed in an arc, then the slick spreads.
 	var can := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -198,47 +198,71 @@ func oil(hero, pos: Vector3, radius: float, dur: float, stun: float, slow: float
 	, 0.0, 1.0, flight)
 	tw.tween_callback(func():
 		can.queue_free()
-		_spawn_slick(hero, pos, radius, dur, stun, slow))
+		_spawn_slick(hero, pos, radius, dur, stun, slow, burn))
 	_snd("latch", from, -6.0, 0.8)
 
 
-func _spawn_slick(hero, pos: Vector3, radius: float, dur: float, stun: float, slow: float) -> void:
+func _spawn_slick(hero, pos: Vector3, radius: float, dur: float, stun: float, slow: float, burn: float) -> void:
 	var root := Node3D.new()
 	add_child(root)
-	root.global_position = Vector3(pos.x, 0.07, pos.z)
+	root.global_position = Vector3(pos.x, 0.22, pos.z)
 	var oil_mat := StandardMaterial3D.new()
-	oil_mat.albedo_color = Color(0.02, 0.016, 0.012, 0.9)
-	oil_mat.metallic = 0.6
-	oil_mat.roughness = 0.08
+	oil_mat.albedo_color = Color(0.12, 0.09, 0.05, 0.95)
+	oil_mat.metallic = 0.7
+	oil_mat.roughness = 0.18
+	oil_mat.emission_enabled = true
+	oil_mat.emission = Color(0.25, 0.14, 0.04)
+	oil_mat.emission_energy_multiplier = 0.8
 	oil_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	oil_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# A disc, not a square plane. Thin cylinder reads as a circle from the camera.
 	var mi := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(radius * 2.2, radius * 2.2)
-	mi.mesh = pm
+	var disc := CylinderMesh.new()
+	disc.top_radius = radius
+	disc.bottom_radius = radius
+	disc.height = 0.05
+	disc.radial_segments = 40
+	mi.mesh = disc
 	mi.material_override = oil_mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
-	# Ragged blobs and droplets so it reads as a spill, not a disc.
+	var rim_mat := StandardMaterial3D.new()
+	rim_mat.albedo_color = Color(0.85, 0.55, 0.15)
+	rim_mat.emission_enabled = true
+	rim_mat.emission = Color(1.0, 0.62, 0.15)
+	rim_mat.emission_energy_multiplier = 3.0
+	rim_mat.metallic = 0.8
+	rim_mat.roughness = 0.25
+	for i in 32:
+		var stud := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.22
+		sm.height = 0.28
+		stud.mesh = sm
+		stud.material_override = rim_mat
+		stud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var ang := TAU * float(i) / 32.0
+		stud.position = Vector3(cos(ang) * radius, 0.12, sin(ang) * radius)
+		root.add_child(stud)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(pos)
-	for k in 7:
+	for k in 5:
 		var blob := MeshInstance3D.new()
 		var sm := SphereMesh.new()
-		var rr := rng.randf_range(0.5, 1.4)
+		var rr := rng.randf_range(0.25, 0.55)
 		sm.radius = rr
-		sm.height = rr * 0.16
+		sm.height = rr * 0.2
 		blob.mesh = sm
 		blob.material_override = oil_mat
 		blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var a := rng.randf() * TAU
-		var d := rng.randf_range(radius * 0.55, radius * 1.05)
-		blob.position = Vector3(cos(a) * d, 0.0, sin(a) * d)
+		var d := rng.randf_range(0.0, radius * 0.62)
+		blob.position = Vector3(cos(a) * d, 0.02, sin(a) * d)
 		root.add_child(blob)
 	root.scale = Vector3.ONE * 0.15
 	var tw := root.create_tween()
 	tw.tween_property(root, "scale", Vector3.ONE, 0.35).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
-	_slicks.append({"pos": Vector3(pos.x, 0, pos.z), "r": radius, "t": dur, "team": hero.team, "owner": hero, "stun": stun, "slow": slow, "slipped": {}, "node": root})
+	_slicks.append({"pos": Vector3(pos.x, 0, pos.z), "r": radius, "t": dur, "team": hero.team, "owner": hero, "stun": stun, "slow": slow, "dmg": burn, "slipped": {}, "node": root})
 	_snd("slime", pos, 0.0, 0.8)
 	game.fx.telegraph(pos, radius, 0.4, Color(0.3, 0.25, 0.15))
 
@@ -272,6 +296,11 @@ func _tick_slicks(delta: float) -> void:
 			if d > e.r * 0.92:
 				continue
 			e.slipped[o] = true
+			var burn: float = float(e.get("dmg", 0.0))
+			if burn > 0.0 and is_instance_valid(e.owner):
+				# Drones take more, so a ranked slick helps clear a wave without deleting heroes.
+				var amount := burn * (1.75 if o.kind == Unit.Kind.MINION else 1.0)
+				game.deal_damage(e.owner, o, amount, Unit.DmgType.MAGIC, true)
 			if _immune_to_slip(o):
 				continue
 			_slip(o, float(e.stun), float(e.slow))

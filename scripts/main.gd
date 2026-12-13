@@ -216,10 +216,18 @@ func _stage_ability(scene: String) -> void:
 			p.target = e   # show the target marker
 			cam.look_at_point(origin + fwd * 10.0)
 		"oil":
-			p.global_position = origin + fwd * -6.0
-			e.global_position = origin
-			p.cast("W", e.global_position)
-			cam.look_at_point(origin)
+			var spot := Vector3(-40, 0, 92)
+			p.global_position = spot + Vector3(9, 0, -3)
+			e.global_position = spot
+			e.stop()
+			e.apply_stun(8.0)
+			e.move_speed = 0.0
+			p.ranks["W"] = 2
+			p.dash = null
+			p.silence_t = 0.0
+			p.channel_t = 0.0
+			p.cast("W", spot)
+			cam.look_at_point(spot)
 		"anchor":
 			p.global_position = origin
 			e.global_position = Vector3(200, 0, 200)
@@ -457,7 +465,7 @@ func _process(delta: float) -> void:
 	if _abshot != "" and not has_meta("abshot") and time > 0.6:
 		set_meta("abshot", true)
 		_stage_ability(_abshot)
-		_shot_at = time + 0.35 if _abshot == "snipe" else (time + 0.14 if _abshot == "hook" else time + 1.0)
+		_shot_at = time + 0.35 if _abshot == "snipe" else (time + 0.14 if _abshot == "hook" else (time + 1.8 if _abshot == "oil" else time + 1.0))
 	if _score_shot and player != null and time >= _shot_at - 0.05:
 		_score_shot = false
 		_hold_score = true
