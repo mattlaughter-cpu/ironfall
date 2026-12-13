@@ -139,8 +139,12 @@ func _ready() -> void:
 			_abshot = a.trim_prefix("--abshot=")
 		elif a == "--rigshot":
 			_rig_shot = true
+		elif a == "--supertest":
+			_force_super = true
 		elif a == "--rigaim":
 			_rig_aim = true
+		elif a.begins_with("--rigyaw="):
+			_rig_yaw = float(a.trim_prefix("--rigyaw="))
 		elif a == "--projtest":
 			_proj_test = true
 		elif a == "--score":
@@ -180,6 +184,10 @@ var _scrap_test := -1.0   # debug: periodic scrap pops over nearby units (screen
 var _abshot := ""      # debug: stage one Deadeye/Hound ability for a screenshot
 var _rig_shot := false
 var _rig_aim := false
+var _rig_yaw := 1.45
+var _force_super := false   # debug: every lane counts as having its reactor down
+var _super_shots := 0
+var _super_splash_hits := 0
 var _proj_test := false   # debug: line every projectile style up in front of the camera
 var _score_shot := false
 var _hold_score := false
@@ -287,6 +295,7 @@ func _sim_report() -> void:
 		hs.append("%s%s/%s L%d %d/%d/%d nw%d dmg%dk" % ["B" if h.team == 0 else "R", h.hero_id.left(3), h.role.left(3), h.level, h.kills, h.deaths, h.assists, nw, int(h.get_meta("hero_dmg", 0.0) / 1000.0)])
 	print("   units-inside-structure samples: %d" % _inside_hits)
 	print("   pickups taken: %s" % str(pickups.taken))
+	print("   super drone rockets fired: %d" % _super_shots)
 	print("[t=%ds fps=%d] kills %d-%d structs %d-%d minions %d proj %d | %s" % [int(time), Engine.get_frames_per_second(), team_kills[0], team_kills[1], alive_s[0], alive_s[1], minions, projectiles.size(), " | ".join(hs)])
 	for h in heroes:
 		if h.role == "jungle":
@@ -491,7 +500,9 @@ func _process(delta: float) -> void:
 		player.dash = null
 		player.hp = player.max_hp
 		player.global_position = spot
-		player.facing = 0.55
+		player.facing = _rig_yaw
+		if player.model:
+			player.model.rotation.y = _rig_yaw
 		if player.rig and _rig_aim:
 			player.rig.aim = 1.0
 			player.rig.shoulder(8.0)
@@ -499,6 +510,13 @@ func _process(delta: float) -> void:
 		cam.edge_pan = false
 		cam.look_at_point(spot)
 		_shot_at = time + 0.8
+	if _rig_shot and player != null and has_meta("rigshot"):
+		# Hold the staged pose: nothing may turn or move him before the screenshot.
+		player.stop()
+		player.target = null
+		player.facing = _rig_yaw
+		if player.model:
+			player.model.rotation.y = _rig_yaw
 	if _score_shot and player != null and time >= _shot_at - 0.05:
 		_score_shot = false
 		_hold_score = true
@@ -722,6 +740,8 @@ func _waves(delta: float) -> void:
 
 
 func _enemy_inhib_dead(t: int, lane: String) -> bool:
+	if _force_super:
+		return true
 	for s in structures:
 		if s.team != t and s.skind == "inhib" and s.lane == lane:
 			return not s.alive
@@ -813,6 +833,15 @@ func spawn_attack_projectile(src, t) -> void:
 		var fwd := Vector3(sin(src.facing), 0, cos(src.facing))
 		p.make_rocket(fwd + Vector3(0, 0.9, 0), 1.1)
 		p.splash = 2.0
+	elif src.kind == Unit.Kind.MINION and src.get("mtype") == "super":
+		# Super drone: a small steam rocket from its weapon pod that bursts for splash damage.
+		var sfwd := Vector3(sin(src.facing), 0, cos(src.facing))
+		p.global_position = src.global_position + Vector3(0, src.height * 1.15, 0) + sfwd * (src.radius + 0.6)
+		p.speed = src.projectile_speed
+		p.make_rocket(sfwd + Vector3(0, 0.7, 0), 0.9)
+		p.splash = maxf(src.splash_radius, 3.0)
+		p.splash_frac = 0.6
+		_super_shots += 1
 	elif src.kind == Unit.Kind.HERO and src.rig:
 		# Deadeye: a fast rifle tracer from the muzzle.
 		p.global_position = src.rig.muzzle_pos()
@@ -840,6 +869,8 @@ func _attack_sound(src, pos: Vector3) -> void:
 			_: sfx.at("rifle", pos, -6.0)
 	elif src.kind == Unit.Kind.MINION and src.get("mtype") == "siege":
 		sfx.at("cannon", pos, -9.0, 0.9)
+	elif src.kind == Unit.Kind.MINION and src.get("mtype") == "super":
+		sfx.at("rocket", pos, -8.0, 1.3)
 	else:
 		sfx.at("rifle", pos, -14.0, 1.1)
 

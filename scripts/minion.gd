@@ -7,6 +7,7 @@ const MODELS := {"melee": "enemy-ufo-a", "ranged": "enemy-ufo-b-weapon", "siege"
 const SCALES := {"melee": 2.0, "ranged": 2.0, "siege": 2.8, "super": 3.2}
 
 var mtype := "melee"
+var splash_radius := 0.0   # super drone rockets burst for area damage
 var lane := "mid"
 var waypoints: Array = []
 var wp_i := 0
@@ -29,13 +30,15 @@ func setup_minion(t: int, type: String, lane_name: String, pts: Array, g: Node, 
 	attack_speed = s["as"]
 	attack_range = s.range
 	move_speed = s.speed
-	melee = type == "melee" or type == "super"
+	# The super drone is a rocket gunner: it hangs back and lobs small splash rockets.
+	melee = type == "melee"
 	gold_value = s.gold
 	xp_value = s.xp
 	radius = 0.75 if type != "siege" and type != "super" else 1.1
 	height = 2.0
 	sight = 13.0
-	projectile_speed = 38.0
+	projectile_speed = 30.0 if type == "super" else 38.0
+	splash_radius = float(s.get("splash", 0.0))
 	_bob = randf() * TAU
 	setup(g)
 	_build_model()

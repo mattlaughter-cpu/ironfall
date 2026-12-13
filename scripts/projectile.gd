@@ -47,6 +47,7 @@ var rocket := false
 var vel := Vector3.ZERO
 var age := 0.0
 var splash := 0.0           # homing rockets: small AoE on impact (0 = single target)
+var splash_frac := 0.35     # share of the hit that bystanders take
 var rocket_scale := 1.0
 var visual_only := false   # barrage rockets: damage is applied by the impact timer
 var on_hit: Callable       # optional: called with the unit a linear skillshot hits (Seeker Hook)
@@ -693,7 +694,7 @@ func tick(delta: float) -> bool:
 				for o in game.nearby_units(tp, splash + 2.0):
 					if o != target and o.team != team and o.alive and o.targetable() and o.team < 2 and o.kind != 3:
 						if Vector2(o.global_position.x - tp.x, o.global_position.z - tp.z).length() <= splash:
-							game.deal_damage(src if is_instance_valid(src) else null, o, dmg * 0.35, dtype, is_ability)
+							game.deal_damage(src if is_instance_valid(src) else null, o, dmg * splash_frac, dtype, is_ability)
 			_rocket_hit(tp)
 			return false
 		# Missile steering: turn rate grows with age so it always connects.

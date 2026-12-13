@@ -388,7 +388,7 @@ const MINIONS := {
 	"melee":  {"hp": 480.0, "ad": 14.0, "armor": 0.0, "as": 1.25, "range": 2.4, "speed": 6.5, "gold": 21, "xp": 60, "hp_min": 4.0},
 	"ranged": {"hp": 300.0, "ad": 24.0, "armor": 0.0, "as": 0.67, "range": 10.0, "speed": 6.5, "gold": 14, "xp": 30, "hp_min": 2.5},
 	"siege":  {"hp": 900.0, "ad": 42.0, "armor": 20.0, "as": 0.5, "range": 13.0, "speed": 6.0, "gold": 60, "xp": 92, "hp_min": 9.0},
-	"super":  {"hp": 1600.0, "ad": 90.0, "armor": 40.0, "as": 0.85, "range": 3.0, "speed": 6.5, "gold": 60, "xp": 97, "hp_min": 12.0},
+	"super":  {"hp": 1600.0, "ad": 62.0, "armor": 40.0, "as": 0.8, "range": 11.0, "speed": 6.5, "gold": 60, "xp": 97, "hp_min": 12.0, "splash": 3.4},
 }
 
 ## Structures. Damage ramps on consecutive hero hits like League towers.

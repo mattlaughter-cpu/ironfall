@@ -130,23 +130,49 @@ func _build_kit() -> void:
 		c.rotation.x = PI * 0.5
 		c.position = Vector3(0, 0, z)
 		return c
-	along.call(r, 0.05, 1.9, 1.15, iron)                 # long barrel
+	# Sniper rifle, built along +Z with the receiver at the origin. Right hand holds the pistol
+	# grip, left hand cups under the fore-end (see GRIP_LOCAL / FORE_LOCAL).
+	along.call(r, 0.045, 1.9, 1.15, iron)                # long heavy barrel
 	along.call(r, 0.085, 0.16, 2.08, brass)              # muzzle brake
-	along.call(r, 0.075, 0.12, 0.55, brass)              # barrel bands
-	along.call(r, 0.075, 0.12, 1.35, brass)
-	Steam.box(r, Vector3(0.16, 0.2, 0.75), Vector3(0, -0.02, 0.0), iron)       # receiver
-	Steam.box(r, Vector3(0.13, 0.26, 0.7), Vector3(0, -0.1, -0.62), wood)      # stock
-	Steam.box(r, Vector3(0.12, 0.3, 0.12), Vector3(0, -0.22, -0.12), wood)     # grip
-	Steam.box(r, Vector3(0.12, 0.1, 0.55), Vector3(0, -0.06, 0.62), wood)      # fore-end
+	for sz in [-0.04, 0.04]:
+		Steam.box(r, Vector3(0.14, 0.012, 0.03), Vector3(0, 0.0, 2.08 + sz * 1.5), iron)   # brake slots
+	along.call(r, 0.07, 0.1, 0.45, brass)                # barrel bands
+	along.call(r, 0.07, 0.1, 1.5, brass)
+	Steam.box(r, Vector3(0.17, 0.21, 0.8), Vector3(0, -0.02, 0.0), iron)       # receiver
+	Steam.box(r, Vector3(0.19, 0.04, 0.5), Vector3(0, 0.1, 0.0), brass)        # brass receiver cap / rail
+	# Stock: butt, cheek riser, and a brass butt plate.
+	Steam.box(r, Vector3(0.13, 0.24, 0.6), Vector3(0, -0.06, -0.72), wood)
+	Steam.box(r, Vector3(0.1, 0.08, 0.4), Vector3(0, 0.1, -0.68), wood)
+	Steam.box(r, Vector3(0.15, 0.3, 0.04), Vector3(0, -0.06, -1.04), brass)
+	# Pistol grip, trigger guard and a box magazine.
+	var grip_mi := Steam.box(r, Vector3(0.12, 0.3, 0.12), Vector3(0, -0.24, -0.18), wood)
+	grip_mi.rotation.x = -0.28
+	Steam.box(r, Vector3(0.03, 0.03, 0.3), Vector3(0, -0.3, 0.02), brass)
+	Steam.box(r, Vector3(0.1, 0.22, 0.16), Vector3(0, -0.22, 0.24), iron)
+	# Bolt handle on the right side with a brass knob.
+	var bolt := Steam.cyl(r, 0.022, 0.24, Vector3(-0.17, 0.03, -0.1), iron, 8)
+	bolt.rotation.z = PI * 0.5
+	Steam.sphere(r, 0.05, Vector3(-0.29, 0.03, -0.1), brass)
+	# Fore-end and a folded bipod under it.
+	Steam.box(r, Vector3(0.12, 0.1, 0.62), Vector3(0, -0.06, 0.66), wood)
+	for bx in [-0.05, 0.05]:
+		var leg := along.call(r, 0.016, 0.55, 1.1, brass, 6) as MeshInstance3D
+		leg.position = Vector3(bx, -0.15, 1.1)
+	Steam.sphere(r, 0.04, Vector3(0, -0.13, 0.85), brass)
+	# Scope: tube, bell and eyepiece, turrets, two mounts. The front lens glows.
 	var scope := Node3D.new()
-	scope.position = Vector3(0, 0.2, 0.05)
+	scope.position = Vector3(0, 0.24, 0.05)
 	r.add_child(scope)
-	along.call(scope, 0.06, 0.8, 0.0, brass)
-	along.call(scope, 0.08, 0.1, 0.42, brass)
-	var lens_m := along.call(scope, 0.065, 0.02, 0.48, lens) as MeshInstance3D
+	along.call(scope, 0.055, 0.85, 0.0, brass)
+	along.call(scope, 0.085, 0.16, 0.46, brass)                 # objective bell
+	along.call(scope, 0.07, 0.12, -0.4, brass)                  # eyepiece
+	var lens_m := along.call(scope, 0.07, 0.02, 0.55, lens) as MeshInstance3D
 	lens_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	Steam.box(r, Vector3(0.05, 0.12, 0.05), Vector3(0, 0.12, -0.1), brass)
-	Steam.box(r, Vector3(0.05, 0.12, 0.05), Vector3(0, 0.12, 0.2), brass)
+	Steam.cyl(scope, 0.03, 0.1, Vector3(0, 0.08, 0.04), iron, 8)          # elevation turret
+	var wind := Steam.cyl(scope, 0.03, 0.1, Vector3(-0.08, 0.0, 0.04), iron, 8)   # windage turret
+	wind.rotation.z = PI * 0.5
+	Steam.box(r, Vector3(0.05, 0.14, 0.07), Vector3(0, 0.15, -0.2), brass)
+	Steam.box(r, Vector3(0.05, 0.14, 0.07), Vector3(0, 0.15, 0.28), brass)
 	var coil := along.call(r, 0.07, 0.28, 0.9, copper) as MeshInstance3D       # capacitor coil on the barrel
 	coil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var cell := Steam.sphere(r, 0.06, Vector3(0, 0.1, 0.9), glow)
@@ -186,6 +212,10 @@ var _hip: Node3D
 var _head_mesh: MeshInstance3D
 var _pack: Node3D
 var _pack_placed := false
+## Where the hands go, in the rifle's own space (+Z = barrel): right hand on the pistol grip,
+## left hand cupped under the fore-end.
+const GRIP_LOCAL := Vector3(0.0, -0.26, -0.18)
+const FORE_LOCAL := Vector3(0.0, -0.13, 0.66)
 
 
 ## Attach offsets need the bone's orientation, which we only know once the skeleton has posed;
@@ -252,13 +282,14 @@ var fore_world := Vector3.INF
 func _place_rifle() -> void:
 	if not rifle.visible or skeleton == null or model == null:
 		return
-	var s := 1.15
+	var s := 1.0
 	var mb: Basis = model.global_transform.basis.orthonormalized()
 	var up := mb.y
 	var right := -mb.x
 	var pitch := lerpf(0.18, 0.0, aim)
-	# Gameplay facing, not the glTF node's local Z (that axis points out the shoulder).
-	var face := Vector3(sin(hero.facing), 0.0, cos(hero.facing))
+	# The robot's visual forward is its model's +Z yaw, which is what the walk code turns.
+	var yaw: float = model.global_rotation.y
+	var face := Vector3(sin(yaw), 0.0, cos(yaw))
 	var barrel := (face * cos(pitch) - Vector3.UP * sin(pitch)).normalized()
 	var arm := skeleton.find_bone("UpperArm.R")
 	var shoulder := model.global_position + up * 2.7
@@ -270,14 +301,18 @@ func _place_rifle() -> void:
 	var low: Vector3 = shoulder + face * reach * 0.55 + right * reach * 0.12 - up * reach * 0.22
 	var high: Vector3 = shoulder + face * reach * 0.42 + right * 0.04 - up * 0.02
 	var grip: Vector3 = low.lerp(high, aim) - face * (_kick * 0.1)
-	rifle.scale = Vector3.ONE * s
-	rifle.global_position = grip
-	if barrel.length() > 0.1:
-		rifle.look_at(grip + barrel, Vector3.UP)
-	var grip_local := Vector3(0.0, -0.12, 0.15)
-	rifle.global_position = grip - rifle.global_basis * (grip_local * s)
+	rifle.scale = Vector3.ONE
+	# Build the basis by hand: look_at() points -Z at the target, and the rifle's barrel is +Z.
+	var zb := barrel.normalized()
+	var xb := Vector3.UP.cross(zb)
+	if xb.length() < 0.001:
+		xb = Vector3.RIGHT
+	xb = xb.normalized()
+	var yb := zb.cross(xb).normalized()
+	var gb := Basis(xb, yb, zb).scaled(Vector3.ONE * s)
+	rifle.global_transform = Transform3D(gb, grip - gb * GRIP_LOCAL)
 	grip_world = grip
-	fore_world = rifle.global_transform * Vector3(0.0, 0.0, -0.7)
+	fore_world = rifle.global_transform * FORE_LOCAL
 
 
 func _span(a_name: String, b_name: String) -> float:
