@@ -37,6 +37,7 @@ func _init(h, m: Node3D) -> void:
 	if skeleton:
 		pose = ArmPose.new()
 		pose.rig = self
+		skeleton.add_child(pose)
 	_build_kit()
 
 
@@ -193,14 +194,15 @@ func _place_attachments() -> void:
 	if _pack_placed or skeleton == null:
 		return
 	_pack_placed = true
-	# The toy robot's head is huge: shrink it to 78% about the bottom of the head (the neck).
+	# The toy robot's head is a lantern the size of its torso. Shrink it about the
+	# neck joint so it stays seated instead of floating off.
 	if _head_mesh:
 		var wb: AABB = _head_mesh.global_transform * _head_mesh.get_aabb()
 		var bottom := Vector3(wb.get_center().x, wb.position.y, wb.get_center().z)
 		var parent := _head_mesh.get_parent() as Node3D
 		var pl: Vector3 = parent.global_transform.affine_inverse() * bottom
-		_head_mesh.position = pl + (_head_mesh.position - pl) * 0.78
-		_head_mesh.scale *= 0.78
+		_head_mesh.position = pl + (_head_mesh.position - pl) * 0.34
+		_head_mesh.scale *= 0.34
 	var mb: Basis = model.global_transform.basis.orthonormalized()
 	var s: float = float(hero.spec.scale) / 0.8
 	for pair in [[_pack, Vector3(0, 0.1, -0.45)], [_hip, Vector3(-0.68, -0.45, 0.05)]]:
@@ -227,8 +229,6 @@ func muzzle_pos() -> Vector3:
 
 func update(delta: float) -> void:
 	_t += delta
-	if pose and skeleton:
-		pose._apply(skeleton)
 	if not _pack_placed and _t > 0.05:
 		_place_attachments()
 	aim_hold = maxf(0.0, aim_hold - delta)
@@ -241,25 +241,68 @@ func update(delta: float) -> void:
 	if head_light:
 		head_light.visible = hero.alive
 		head_light.light_energy = 2.4 + 0.5 * sin(_t * 9.0) * (1.0 if hero.buffs.has("voltaic") else 0.15)
-	if not rifle.visible or skeleton == null:
+
+
+var grip_world := Vector3.INF
+var fore_world := Vector3.INF
+
+
+## Puts the rifle at the shoulder, grip in the right hand and fore-end where the left hand
+## reaches. The barrel points along the facing, slightly down at the low ready.
+func _place_rifle() -> void:
+	if not rifle.visible or skeleton == null or model == null:
 		return
-	# Rifle sits in the right hand, pointing along the hero's facing, pitched down at low ready.
-	var hp: Vector3 = hand_r
-	if hp == Vector3.INF:
-		var hand := skeleton.find_bone("Palm2.R")
-		hp = (skeleton.global_transform * skeleton.get_bone_global_pose(hand)).origin
-	var s: float = float(hero.spec.scale) / 0.8 * 1.7   # oversized for readability at MOBA zoom
-	var yaw := Basis(Vector3.UP, model.global_rotation.y)
-	var pitch := lerpf(0.55, 0.02, aim)          # radians down at low ready
-	var roll := lerpf(-0.35, 0.0, aim)
-	var b := yaw * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.FORWARD, roll)
-	rifle.global_transform = Transform3D(b.scaled(Vector3.ONE * s), hp + b * Vector3(0, 0.05, -0.55 - 0.18 * _kick) * s)
+	var s := 1.15
+	var mb: Basis = model.global_transform.basis.orthonormalized()
+	var up := mb.y
+	var right := -mb.x
+	var pitch := lerpf(0.18, 0.0, aim)
+	# Gameplay facing, not the glTF node's local Z (that axis points out the shoulder).
+	var face := Vector3(sin(hero.facing), 0.0, cos(hero.facing))
+	var barrel := (face * cos(pitch) - Vector3.UP * sin(pitch)).normalized()
+	var arm := skeleton.find_bone("UpperArm.R")
+	var shoulder := model.global_position + up * 2.7
+	var reach := _span("UpperArm.R", "LowerArm.R") + _span("LowerArm.R", "Palm2.R")
+	if reach < 0.3:
+		reach = 1.2
+	if arm >= 0:
+		shoulder = (skeleton.global_transform * skeleton.get_bone_global_pose(arm)).origin
+	var low: Vector3 = shoulder + face * reach * 0.55 + right * reach * 0.12 - up * reach * 0.22
+	var high: Vector3 = shoulder + face * reach * 0.42 + right * 0.04 - up * 0.02
+	var grip: Vector3 = low.lerp(high, aim) - face * (_kick * 0.1)
+	rifle.scale = Vector3.ONE * s
+	rifle.global_position = grip
+	if barrel.length() > 0.1:
+		rifle.look_at(grip + barrel, Vector3.UP)
+	var grip_local := Vector3(0.0, -0.12, 0.15)
+	rifle.global_position = grip - rifle.global_basis * (grip_local * s)
+	grip_world = grip
+	fore_world = rifle.global_transform * Vector3(0.0, 0.0, -0.7)
+
+
+func _span(a_name: String, b_name: String) -> float:
+	if skeleton == null:
+		return 0.0
+	var a := skeleton.find_bone(a_name)
+	var b := skeleton.find_bone(b_name)
+	if a < 0 or b < 0:
+		return 0.0
+	var pa: Vector3 = (skeleton.global_transform * skeleton.get_bone_global_pose(a)).origin
+	var pb: Vector3 = (skeleton.global_transform * skeleton.get_bone_global_pose(b)).origin
+	return pa.distance_to(pb)
 
 
 ## Raises the arms onto the rifle after the animation has posed the skeleton. Each arm is solved
 ## as a two-bone chain from local poses (cached global poses go stale once a parent moves).
 class ArmPose extends SkeletonModifier3D:
 	var rig
+
+	func _process_modification() -> void:
+		var sk := get_skeleton()
+		if sk == null or rig == null or not is_instance_valid(rig.hero) or not rig.hero.alive:
+			return
+		rig._place_rifle()
+		_apply(sk)
 
 	func _aim_bone(sk: Skeleton3D, bi: int, parent_global: Transform3D, want_sk: Vector3) -> Transform3D:
 		var local := sk.get_bone_pose(bi)
@@ -275,34 +318,52 @@ class ArmPose extends SkeletonModifier3D:
 	func _apply(sk: Skeleton3D) -> void:
 		if sk == null or rig == null or not is_instance_valid(rig.model):
 			return
+		if rig.grip_world == Vector3.INF:
+			return
 		var mb: Basis = rig.model.global_transform.basis.orthonormalized()
-		var fwd := mb.z
-		var up := mb.y
-		var right := -mb.x     # the robot's own right-hand side when facing +Z
-		var aim: float = rig.aim
-		var pitch := lerpf(0.55, 0.02, aim)
-		var aim_dir := (fwd * cos(pitch) - up * sin(pitch)).normalized()
 		var inv: Basis = sk.global_transform.basis.orthonormalized().inverse()
-		# [upper bone, lower bone, upper target, lower target] in world space.
-		var chains := [
-			["UpperArm.R", "LowerArm.R", (aim_dir * 0.35 - up * 0.85), (aim_dir * 0.95 - right * 0.2 + up * 0.15)],
-			["UpperArm.L", "LowerArm.L", (aim_dir * 0.8 - up * 0.35 + right * 0.55), (aim_dir * 0.9 + right * 0.3 + up * 0.1)],
-		]
-		for c in chains:
-			var ub := sk.find_bone(c[0])
-			var lb := sk.find_bone(c[1])
-			if ub < 0 or lb < 0:
-				continue
-			var parent := sk.get_bone_parent(ub)
-			var pg: Transform3D = sk.get_bone_global_pose(parent) if parent >= 0 else Transform3D()
-			var ug := _aim_bone(sk, ub, pg, (inv * (c[2] as Vector3)).normalized())
-			var lg := _aim_bone(sk, lb, ug, (inv * (c[3] as Vector3)).normalized())
-			# Remember where the solved hand ended up: outside reads of the skeleton return the
-			# un-modified pose, so the rifle is placed from this.
-			var palm := sk.find_bone("Palm2.R" if c[0].ends_with(".R") else "Palm2.L")
-			if palm >= 0:
-				var hw: Vector3 = sk.global_transform * (lg * sk.get_bone_pose(palm)).origin
-				if c[0].ends_with(".R"):
-					rig.hand_r = hw
-				else:
-					rig.hand_l = hw
+		_reach(sk, "UpperArm.R", "LowerArm.R", "Palm2.R", rig.grip_world, -mb.x, inv, true)
+		_reach(sk, "UpperArm.L", "LowerArm.L", "Palm2.L", rig.fore_world, mb.x, inv, false)
+
+
+	func _reach(sk: Skeleton3D, upper: String, lower: String, palm_name: String, target: Vector3, elbow_out: Vector3, inv: Basis, is_right: bool) -> void:
+		var ub := sk.find_bone(upper)
+		var lb := sk.find_bone(lower)
+		if ub < 0 or lb < 0 or target == Vector3.INF:
+			return
+		var parent := sk.get_bone_parent(ub)
+		var pg: Transform3D = sk.get_bone_global_pose(parent) if parent >= 0 else Transform3D()
+		var shoulder: Vector3 = sk.global_transform * (pg * sk.get_bone_pose(ub)).origin
+		var to := target - shoulder
+		if to.length() < 0.05:
+			return
+		var elbow_w: Vector3 = sk.global_transform * sk.get_bone_global_pose(lb).origin
+		var palm_i := sk.find_bone(palm_name)
+		var palm_w: Vector3 = elbow_w
+		if palm_i >= 0:
+			palm_w = sk.global_transform * sk.get_bone_global_pose(palm_i).origin
+		var l1 := maxf(shoulder.distance_to(elbow_w), 0.05)
+		var l2 := maxf(elbow_w.distance_to(palm_w), 0.05)
+		var dist := clampf(to.length(), absf(l1 - l2) + 0.02, l1 + l2 - 0.02)
+		var cos_a := clampf((l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist), -1.0, 1.0)
+		var sin_a := sqrt(maxf(0.0, 1.0 - cos_a * cos_a))
+		var to_n := to.normalized()
+		var bend := elbow_out - to_n * elbow_out.dot(to_n)
+		if bend.length() < 0.001:
+			bend = rig.model.global_transform.basis.y.cross(to_n)
+		bend = bend.normalized()
+		var upper_dir := (to_n * cos_a + bend * sin_a).normalized()
+		var ug := _aim_bone(sk, ub, pg, (inv * upper_dir).normalized())
+		var elbow: Vector3 = sk.global_transform * ug.origin
+		# The elbow joint is one bone-length along the upper arm, not at the upper bone origin.
+		elbow = shoulder + upper_dir * l1
+		var lower_dir := target - elbow
+		if lower_dir.length() < 0.05:
+			lower_dir = to
+		var lg := _aim_bone(sk, lb, ug, (inv * lower_dir.normalized()).normalized())
+		if palm_i >= 0:
+			var hw: Vector3 = sk.global_transform * (lg * sk.get_bone_pose(palm_i)).origin
+			if is_right:
+				rig.hand_r = hw
+			else:
+				rig.hand_l = hw

@@ -137,6 +137,10 @@ func _ready() -> void:
 			_zoom = float(a.trim_prefix("--zoom="))
 		elif a.begins_with("--abshot="):
 			_abshot = a.trim_prefix("--abshot=")
+		elif a == "--rigshot":
+			_rig_shot = true
+		elif a == "--rigaim":
+			_rig_aim = true
 		elif a == "--projtest":
 			_proj_test = true
 		elif a == "--score":
@@ -174,6 +178,8 @@ var _struct_hp := -1.0
 var _buy_test := ""
 var _scrap_test := -1.0   # debug: periodic scrap pops over nearby units (screenshots)
 var _abshot := ""      # debug: stage one Deadeye/Hound ability for a screenshot
+var _rig_shot := false
+var _rig_aim := false
 var _proj_test := false   # debug: line every projectile style up in front of the camera
 var _score_shot := false
 var _hold_score := false
@@ -466,6 +472,33 @@ func _process(delta: float) -> void:
 		set_meta("abshot", true)
 		_stage_ability(_abshot)
 		_shot_at = time + 0.35 if _abshot == "snipe" else (time + 0.14 if _abshot == "hook" else (time + 1.8 if _abshot == "oil" else time + 1.0))
+	if _rig_shot and player != null and not has_meta("rigshot") and time > 0.4:
+		set_meta("rigshot", true)
+		var spot := Vector3(0, 0, 18)
+		for h in heroes:
+			if h == player:
+				continue
+			h.bot = null
+			h.stop()
+			h.global_position = Vector3(220, 0, 220)
+		for u in units:
+			if u.kind == Unit.Kind.MINION:
+				u.alive = false
+				u.visible = false
+		player.bot = null
+		player.stop()
+		player.channel_t = 0.0
+		player.dash = null
+		player.hp = player.max_hp
+		player.global_position = spot
+		player.facing = 0.55
+		if player.rig and _rig_aim:
+			player.rig.aim = 1.0
+			player.rig.shoulder(8.0)
+		cam.locked = false
+		cam.edge_pan = false
+		cam.look_at_point(spot)
+		_shot_at = time + 0.8
 	if _score_shot and player != null and time >= _shot_at - 0.05:
 		_score_shot = false
 		_hold_score = true

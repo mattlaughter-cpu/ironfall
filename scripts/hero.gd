@@ -97,6 +97,7 @@ func _build_robot() -> void:
 	exhaust = Node3D.new()
 	add_child(exhaust)
 	anim = model.find_children("*", "AnimationPlayer", true, false)[0]
+	anim.process_priority = 0
 	for n in ["Idle", "Running", "Walking"]:
 		if anim.has_animation(n):
 			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
