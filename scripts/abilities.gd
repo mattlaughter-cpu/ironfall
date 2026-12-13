@@ -207,7 +207,7 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 		# --- Deadeye ---------------------------------------------------------------------------
 		"snipe":
 			var dir := _dir(hero, point)
-			g.hazards.snipe(hero, dir, float(a.range), float(a.width), dmg(hero, slot), float(a.charge), float(a.dist_bonus))
+			g.hazards.snipe(hero, dir, float(a.range), float(a.width), dmg(hero, slot), float(a.charge), float(hero.ability_value(slot, "dist_bonus", 0.0)))
 			return true
 		"oil":
 			var to := _clamp_point(hero, point, float(a.range))
