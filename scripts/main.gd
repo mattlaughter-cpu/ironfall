@@ -497,6 +497,15 @@ func _process(delta: float) -> void:
 		player.bot = null
 		player.stop()
 		player.channel_t = 0.0
+		if _force_super:
+			# Display lineup: a super drone beside a melee and a ranged drone, frozen in place.
+			var lineup := [["super", 7.0], ["melee", 14.0], ["ranged", 17.5], ["siege", 21.0]]
+			for ent in lineup:
+				_spawn_minion(0, ent[0], "mid")
+				var mm = units[units.size() - 1]
+				mm.global_position = spot + Vector3(ent[1], 0, 1)
+				mm.move_speed = 0.0
+				mm.attack_range = 0.0
 		player.dash = null
 		player.hp = player.max_hp
 		player.global_position = spot

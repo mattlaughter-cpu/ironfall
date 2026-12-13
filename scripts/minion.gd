@@ -4,7 +4,7 @@ extends "res://scripts/unit.gd"
 
 const TEAM_SHADER := preload("res://shaders/team.gdshader")
 const MODELS := {"melee": "enemy-ufo-a", "ranged": "enemy-ufo-b-weapon", "siege": "enemy-ufo-c-weapon", "super": "enemy-ufo-d-weapon"}
-const SCALES := {"melee": 2.0, "ranged": 2.0, "siege": 2.8, "super": 3.2}
+const SCALES := {"melee": 2.0, "ranged": 2.0, "siege": 2.8, "super": 3.6}
 
 var mtype := "melee"
 var splash_radius := 0.0   # super drone rockets burst for area damage
@@ -13,6 +13,8 @@ var waypoints: Array = []
 var wp_i := 0
 var aggro_t := 0.0
 var _bob := 0.0
+var _crown: Node3D     # super drone: brass halo, rocket pods and a red core, bobs with the hull
+var _halo: Node3D
 static var _mats := {}
 
 
@@ -64,7 +66,41 @@ func _build_model() -> void:
 			m.set_shader_parameter("glow", 1.6)
 			_mats[key] = m
 		(mi as MeshInstance3D).material_override = _mats[key]
+	if mtype == "super":
+		_build_super_gear()
 	collect_flash_meshes()
+
+
+func _build_super_gear() -> void:
+	var Steam := preload("res://scripts/steam.gd")
+	_crown = Node3D.new()
+	add_child(_crown)
+	var gold := Steam.brass(0.5)
+	var iron := Steam.iron(0.5)
+	var red := Steam.glow(Color(1.0, 0.2, 0.08), 1.4)
+	var tc: Color = D.TEAM_COLORS[team]
+	var teamglow := Steam.glow(tc, 1.2)
+	# Spinning halo ring over the hull with team-coloured studs, so it reads from across the lane.
+	_halo = Node3D.new()
+	_halo.position = Vector3(0, 3.8, 0)
+	_crown.add_child(_halo)
+	for i in 14:
+		var a := TAU * float(i) / 14.0
+		var stud := Steam.box(_halo, Vector3(0.6, 0.16, 0.2), Vector3(cos(a), 0, sin(a)) * 2.3, gold if i % 2 == 0 else teamglow)
+		stud.rotation.y = -a
+	# Twin rocket pods on the flanks, rockets showing in the tubes.
+	for sx in [-1.0, 1.0]:
+		var pod := Node3D.new()
+		pod.position = Vector3(sx * 2.0, 2.0, 0.3)
+		_crown.add_child(pod)
+		Steam.box(pod, Vector3(0.8, 0.8, 1.8), Vector3.ZERO, iron)
+		for ox in [-0.25, 0.25]:
+			for oy in [-0.25, 0.25]:
+				var tube := Steam.cyl(pod, 0.14, 0.4, Vector3(ox * 0.7, oy * 0.7, 1.0), red, 8)
+				tube.rotation.x = PI * 0.5
+		Steam.box(pod, Vector3(0.9, 0.14, 1.9), Vector3(0, 0.46, 0), gold)
+	# Red core lamp on top.
+	Steam.sphere(_crown, 0.4, Vector3(0, 3.3, 0), red)
 
 
 func tick(delta: float) -> void:
@@ -72,6 +108,9 @@ func tick(delta: float) -> void:
 	if model and alive:
 		_bob += delta * 3.0
 		model.position.y = 0.9 + sin(_bob) * 0.15
+		if _crown:
+			_crown.position.y = sin(_bob) * 0.15
+			_halo.rotation.y += delta * 1.6
 
 
 func _think(delta: float) -> void:
