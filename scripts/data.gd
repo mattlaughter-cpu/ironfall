@@ -149,12 +149,12 @@ const HEROES := {
 	"deadeye": {
 		"name": "DEADEYE", "title": "Automaton Marksman", "model": "RobotExpressive", "rig": "robot", "frame": "marksman",
 		"role": "Ranged sniper · bot / mid", "melee": false,
-		"hp": 520.0, "hp_lvl": 84.0, "ad": 63.0, "ad_lvl": 3.7, "armor": 19.0, "armor_lvl": 3.0,
+		"hp": 520.0, "hp_lvl": 84.0, "ad": 63.0, "ad_lvl": 4.4, "armor": 19.0, "armor_lvl": 3.0,
 		"as": 0.58, "as_lvl": 0.022, "range": 15.0, "speed": 9.6, "regen": 2.2,
 		"energy": 300.0, "energy_lvl": 42.0, "scale": 0.8,
 		"anim_attack": "Idle", "anim_run": "Running",
 		"abilities": {
-			"Q": {"name": "Longshot", "kind": "snipe", "cd": [10, 9.5, 9, 8.5, 8], "cost": 60, "dmg": [110, 170, 230, 290, 350], "ad_ratio": 1.3, "range": 44.0, "width": 1.3, "charge": 0.7, "dist_bonus": [0.1, 0.2, 0.3, 0.4, 0.5],
+			"Q": {"name": "Longshot", "kind": "snipe", "cd": [10, 9.5, 9, 8.5, 8], "cost": 60, "dmg": [110, 170, 230, 290, 350], "ad_ratio": 1.6, "range": 44.0, "width": 1.3, "charge": 0.7, "dist_bonus": [0.1, 0.2, 0.3, 0.4, 0.5],
 				"desc": "Shoulders the rifle, charges for a moment behind a laser sight, then fires a round that hits the first enemy in line. Bonus damage at long range grows with rank, +10% at rank 1 up to +50% at rank 5."},
 			"W": {"name": "Oil Slick", "kind": "oil", "cd": [14, 13, 12, 11, 10], "cost": 50, "range": 20.0, "radius": [4.5, 4.8, 5.1, 5.4, 5.7], "duration": 6.0, "stun": [0.7, 0.8, 0.9, 1.0, 1.1], "slow": 0.3, "dmg": [0, 60, 110, 170, 240], "ap_ratio": 0.35,
 				"desc": "Lobs a canister that bursts into a round slick of engine oil. The first enemy to step in slips and falls, then staggers slowed. From rank 2 the oil also burns for magic damage, and drones take extra."},
