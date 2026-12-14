@@ -5,7 +5,8 @@ A 5v5 steampunk mech MOBA built in Godot 4.8. Three lanes run along old tramways
 **Play it:**
 - **Windows:** download [Ironfall-Windows.zip](https://github.com/mattlaughter-cpu/ironfall/releases/latest/download/Ironfall-Windows.zip), unzip it, and run `Ironfall.exe`. If SmartScreen appears, click More info, then Run anyway.
 - **Linux (x86_64):** download [Ironfall-Linux.tar.gz](https://github.com/mattlaughter-cpu/ironfall/releases/latest/download/Ironfall-Linux.tar.gz), then `tar xzf Ironfall-Linux.tar.gz && cd Ironfall && ./Ironfall.x86_64`. It is one self-contained file and needs a Vulkan GPU driver and glibc 2.34 or newer (Ubuntu 22.04, Debian 12, Fedora 35 or later).
-- Both come from the [latest release](https://github.com/mattlaughter-cpu/ironfall/releases/latest). Linux and Windows players can play online together as long as the versions match.
+- **macOS (Apple Silicon and Intel):** download [Ironfall-macOS.zip](https://github.com/mattlaughter-cpu/ironfall/releases/latest/download/Ironfall-macOS.zip), unzip it, then **right-click `Ironfall.app` and choose Open** the first time (the app is not notarized). If macOS calls it damaged, run `xattr -cr Ironfall.app` in Terminal. This build has not been tested on a Mac by the author.
+- All come from the [latest release](https://github.com/mattlaughter-cpu/ironfall/releases/latest). Mac, Linux and Windows players can play online together as long as the versions match.
 
 **Style:** mechs wear brass, gunmetal and team-coloured enamel. Towers are copper steam-cannon boilers, reactors are pressure tanks, and each nexus is a grand engine with flywheels and smokestacks. The streets add gas lamps, copper steam mains, steam vents, tram rails, cobbles showing through the asphalt, and airships circling the skyline.
 
