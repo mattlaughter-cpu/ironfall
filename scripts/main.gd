@@ -260,6 +260,12 @@ func _stage_ability(scene: String) -> void:
 			p.cast("Q", e.global_position)
 			p.target = e   # show the target marker
 			cam.look_at_point(origin + fwd * 10.0)
+		"flame":
+			p.global_position = origin
+			e.global_position = origin + fwd * 8.0
+			p.facing = atan2(fwd.x, fwd.z)
+			p.cast("Q", e.global_position)
+			cam.look_at_point(origin + fwd * 7.0)
 		"oil":
 			var spot := Vector3(-40, 0, 92)
 			p.global_position = spot + Vector3(9, 0, -3)
@@ -582,7 +588,7 @@ func _process(delta: float) -> void:
 	if _abshot != "" and not has_meta("abshot") and time > 0.6:
 		set_meta("abshot", true)
 		_stage_ability(_abshot)
-		_shot_at = time + 0.35 if _abshot == "snipe" else (time + 0.14 if _abshot == "hook" else (time + 1.8 if _abshot == "oil" else time + 1.0))
+		_shot_at = time + 0.35 if _abshot == "snipe" else (time + 0.14 if _abshot == "hook" else (time + 1.8 if _abshot == "oil" else (time + 0.5 if _abshot == "flame" else time + 1.0)))
 	if _rig_shot and player != null and not has_meta("rigshot") and time > 0.4:
 		set_meta("rigshot", true)
 		var spot := Vector3(0, 0, 18)

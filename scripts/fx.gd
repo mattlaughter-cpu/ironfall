@@ -84,6 +84,68 @@ func _snd(group: String, pos: Vector3, vol: float = 0.0, pitch: float = 1.0) -> 
 		game.sfx.at(group, pos, vol, pitch)
 
 
+## A continuous jet of fire from a hero's nozzle along `dir`; lasts `dur` seconds.
+func flame_jet(hero, dir: Vector3, reach: float, dur: float) -> void:
+	var origin: Vector3 = hero.global_position + Vector3(0, 1.9, 0) + dir * 1.5
+	var life := 0.55
+	var speed := reach / life
+	for layer in 3:
+		var p := GPUParticles3D.new()
+		p.amount = 120 if layer < 2 else 50
+		p.lifetime = life
+		p.explosiveness = 0.0
+		p.local_coords = false
+		p.draw_pass_1 = _fire_mesh if layer < 2 else (_spark_mesh)
+		var m := ParticleProcessMaterial.new()
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		m.emission_sphere_radius = 0.25
+		m.direction = dir
+		m.spread = 11.0 + layer * 5.0
+		m.initial_velocity_min = speed * 0.7
+		m.initial_velocity_max = speed * 1.1
+		m.gravity = Vector3(0, 2.5, 0)
+		m.damping_min = 0.0
+		m.damping_max = 2.0
+		m.scale_min = 0.8 if layer < 2 else 0.9
+		m.scale_max = 1.5 if layer < 2 else 1.6
+		var gr := Gradient.new()
+		gr.set_color(0, Color(1, 0.6, 0.15, 1) if layer == 1 else Color(0.95, 0.3, 0.05, 1))
+		gr.set_color(1, Color(0.7, 0.12, 0.02, 0))
+		var gt := GradientTexture1D.new()
+		gt.gradient = gr
+		m.color_ramp = gt
+		var sc := Curve.new()
+		sc.add_point(Vector2(0, 0.35))
+		sc.add_point(Vector2(1, 1.3))
+		var sct := CurveTexture.new()
+		sct.curve = sc
+		m.scale_curve = sct
+		p.process_material = m
+		p.visibility_aabb = AABB(Vector3(-20, -5, -20), Vector3(40, 30, 40))
+		p.position = origin
+		add_child(p)
+		p.emitting = true
+		var tw := create_tween()
+		tw.set_loops(int(dur / 0.05))
+		tw.tween_callback(func():
+			if is_instance_valid(p) and is_instance_valid(hero):
+				p.global_position = hero.global_position + Vector3(0, 1.9, 0) + dir * 1.5).set_delay(0.05)
+		get_tree().create_timer(dur).timeout.connect(func():
+			if is_instance_valid(p):
+				p.emitting = false)
+		_life(p, dur + life + 0.3)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.55, 0.2)
+	light.light_energy = 5.0
+	light.omni_range = reach * 0.8
+	light.position = origin + dir * reach * 0.4
+	add_child(light)
+	var lt := create_tween()
+	lt.tween_property(light, "light_energy", 0.0, dur + 0.2)
+	_life(light, dur + 0.4)
+	_snd("explode", origin, -8.0, 0.55)
+
+
 func explosion(pos: Vector3, size: float, col: Color) -> void:
 	if size >= 3.5:
 		_snd("explode_big", pos, 2.0, 0.9)

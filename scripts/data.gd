@@ -252,8 +252,8 @@ const HEROES := {
 		"energy": 300.0, "energy_lvl": 40.0, "scale": 0.9,
 		"anim_attack": "Shoot", "anim_run": "Run",
 		"abilities": {
-			"Q": {"name": "Firebox", "kind": "cone", "cd": [8, 7.5, 7, 6.5, 6], "cost": 45, "dmg": [70, 110, 150, 190, 230], "ad_ratio": 0.7, "range": 8.5, "angle": 78.0, "slow": 0.3, "slow_time": 1.2,
-				"desc": "Vents the furnace in a cone. Burns and slows everyone caught in the blast."},
+			"Q": {"name": "Flamethrower", "kind": "cone", "cd": [8, 7.5, 7, 6.5, 6], "cost": 45, "dmg": [110, 170, 230, 290, 350], "ad_ratio": 1.0, "range": 11.0, "angle": 40.0, "duration": 1.2, "ticks": 8, "slow": 0.3, "slow_time": 0.6,
+				"desc": "Sprays a jet of fire for 1.2 seconds. Everything in the narrow cone is burned over time and slowed. Longer reach than a blast, but you have to keep them in front of you."},
 			"W": {"name": "Slag Plate", "kind": "shield", "cd": [14, 13, 12, 11, 10], "cost": 50, "shield": [90, 140, 190, 240, 290], "hp_ratio": 0.08, "duration": 3.5,
 				"desc": "A skin of cooling slag. Absorbs damage."},
 			"E": {"name": "Backdraft", "kind": "blink", "cd": [15, 13.5, 12, 10.5, 9], "cost": 40, "range": 10.0,

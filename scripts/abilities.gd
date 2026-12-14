@@ -315,24 +315,35 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			hero._play("Punch", 0.05, 1.2)
 			return true
 		"cone":
+			# Flamethrower: a jet that keeps burning for `duration` seconds, hurting everything in a
+			# narrow cone each tick. The direction is fixed at the cast; the nozzle follows Bellows.
 			var dir := _dir(hero, point)
 			var reach := float(a.range)
-			var half: float = deg_to_rad(float(a.get("angle", 80.0))) * 0.5
-			var dmg_c := dmg(hero, slot)
-			for o in g.enemies_near(hero, hero.global_position, reach):
-				if o.kind == Unit.Kind.STRUCTURE:
-					continue
-				var rel: Vector3 = o.global_position - hero.global_position
-				rel.y = 0
-				if rel.length() > reach + o.radius or rel.length() < 0.1:
-					continue
-				if dir.angle_to(rel.normalized()) <= half:
-					g.deal_damage(hero, o, dmg_c, Unit.DmgType.MAGIC, true)
-					o.apply_slow(float(a.get("slow", 0.0)), float(a.get("slow_time", 0.0)))
-					g.fx.explosion(o.global_position + Vector3(0, 1.0, 0), 0.8, Color(1.0, 0.45, 0.15))
-			g.fx.shockwave(hero.global_position + dir * 2.0, 3.0, Color(1.0, 0.4, 0.1))
+			var half: float = deg_to_rad(float(a.get("angle", 40.0))) * 0.5
+			var dur := float(a.get("duration", 1.2))
+			var ticks := maxi(1, int(a.get("ticks", 8)))
+			var per_tick := dmg(hero, slot) / float(ticks)
+			var slow := float(a.get("slow", 0.0))
+			var slow_t := float(a.get("slow_time", 0.0))
+			g.fx.flame_jet(hero, dir, reach, dur)
 			if g.get("sfx"):
 				g.sfx.at("steam", hero.global_position, -1.0, 0.6)
+			for i in ticks:
+				g.get_tree().create_timer(dur * float(i) / float(ticks) + 0.05).timeout.connect(func():
+					if not is_instance_valid(hero) or not hero.alive:
+						return
+					for o in g.enemies_near(hero, hero.global_position, reach + 2.0):
+						if not is_instance_valid(o) or not o.alive or o.kind == Unit.Kind.STRUCTURE:
+							continue
+						var rel: Vector3 = o.global_position - hero.global_position
+						rel.y = 0
+						if rel.length() > reach + o.radius or rel.length() < 0.1:
+							continue
+						if dir.angle_to(rel.normalized()) <= half:
+							g.deal_damage(hero, o, per_tick, Unit.DmgType.MAGIC, true)
+							o.apply_slow(slow, slow_t)
+							if i % 3 == 0:
+								g.fx.explosion(o.global_position + Vector3(0, 1.0, 0), 0.5, Color(1.0, 0.45, 0.15)))
 			hero._anim_state = ""
 			hero._play(hero._attack, 0.05, 1.3)
 			return true
