@@ -84,6 +84,200 @@ func _snd(group: String, pos: Vector3, vol: float = 0.0, pitch: float = 1.0) -> 
 		game.sfx.at(group, pos, vol, pitch)
 
 
+## --- Icebox ------------------------------------------------------------------------------------
+
+func _ice_mat(alpha: float = 0.55, glow: float = 0.9) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.62, 0.86, 1.0, alpha)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.05
+	m.metallic = 0.2
+	m.emission_enabled = true
+	m.emission = Color(0.3, 0.7, 1.0)
+	m.emission_energy_multiplier = glow
+	return m
+
+
+## A freezing beam from the hero's emitter along `dir` for `dur` seconds, with drifting ice dust.
+func ice_ray(hero, dir: Vector3, reach: float, dur: float) -> void:
+	var origin: Vector3 = hero.global_position + Vector3(0, 1.9, 0) + dir * 1.5
+	var beam := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = Vector3(0.5, 0.5, 1.0)
+	beam.mesh = b
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(0.75, 0.95, 1.0, 0.85)
+	m.emission_enabled = true
+	m.emission = Color(0.3, 0.8, 1.0)
+	m.emission_energy_multiplier = 6.0
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam.material_override = m
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(beam)
+	beam.global_position = origin + dir * reach * 0.5
+	beam.look_at(origin + dir * reach, Vector3.UP)
+	beam.scale = Vector3(1, 1, reach)
+	var tw := create_tween()
+	tw.tween_method(func(t: float):
+		if not is_instance_valid(beam):
+			return
+		var w := 1.0 + 0.25 * sin(t * 90.0)
+		beam.scale = Vector3(w * (1.0 - t * 0.5), w * (1.0 - t * 0.5), reach)
+		if is_instance_valid(hero):
+			var o2: Vector3 = hero.global_position + Vector3(0, 1.9, 0) + dir * 1.5
+			beam.global_position = o2 + dir * reach * 0.5, 0.0, 1.0, dur)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.25)
+	tw.tween_callback(beam.queue_free)
+	var p := GPUParticles3D.new()
+	p.amount = 80
+	p.lifetime = 0.7
+	p.local_coords = false
+	p.draw_pass_1 = _spark_mesh
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(0.4, 0.4, reach * 0.5)
+	pm.direction = Vector3(0, 0.4, 0)
+	pm.spread = 80.0
+	pm.initial_velocity_min = 0.5
+	pm.initial_velocity_max = 2.5
+	pm.gravity = Vector3(0, -2.0, 0)
+	pm.scale_min = 0.8
+	pm.scale_max = 1.8
+	var gr := Gradient.new()
+	gr.set_color(0, Color(0.85, 0.97, 1.0, 1))
+	gr.set_color(1, Color(0.3, 0.7, 1.0, 0))
+	var gt := GradientTexture1D.new()
+	gt.gradient = gr
+	pm.color_ramp = gt
+	p.process_material = pm
+	p.visibility_aabb = AABB(Vector3(-30, -5, -30), Vector3(60, 30, 60))
+	add_child(p)
+	p.global_position = origin + dir * reach * 0.5
+	p.look_at(origin + dir * reach, Vector3.UP)
+	p.emitting = true
+	get_tree().create_timer(dur).timeout.connect(func():
+		if is_instance_valid(p):
+			p.emitting = false)
+	_life(p, dur + 1.0)
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.45, 0.8, 1.0)
+	light.light_energy = 4.0
+	light.omni_range = reach * 0.7
+	add_child(light)
+	light.global_position = origin + dir * reach * 0.4
+	var lt := create_tween()
+	lt.tween_property(light, "light_energy", 0.0, dur + 0.2)
+	_life(light, dur + 0.4)
+
+
+func frost_hit(pos: Vector3) -> void:
+	_burst(pos, _spark_mesh, 10, 0.5, Vector2(2, 6), 180, Color(0.85, 0.97, 1.0, 1), Color(0.3, 0.7, 1.0, 0), Vector2(0.6, 1.2), Vector3(0, -6, 0), 0.4)
+
+
+## The drifting iceberg: a cluster of translucent crystal prisms with a glowing core.
+func make_iceberg(pos: Vector3) -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	root.global_position = Vector3(pos.x, 0, pos.z)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var m := _ice_mat(0.7, 0.8)
+	for i in 9:
+		var mi := MeshInstance3D.new()
+		var pr := PrismMesh.new()
+		var w := rng.randf_range(1.2, 2.3)
+		pr.size = Vector3(w, rng.randf_range(2.4, 4.8) if i > 0 else 5.6, w * 0.8)
+		mi.mesh = pr
+		mi.material_override = m
+		var a := TAU * i / 9.0
+		var rr := 0.0 if i == 0 else rng.randf_range(1.0, 2.0)
+		mi.position = Vector3(cos(a) * rr, pr.size.y * 0.5 - 0.3, sin(a) * rr)
+		mi.rotation = Vector3(rng.randf_range(-0.35, 0.35), rng.randf() * TAU, rng.randf_range(-0.35, 0.35))
+		root.add_child(mi)
+	var core := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.2
+	sm.height = 2.4
+	core.mesh = sm
+	core.position = Vector3(0, 2.0, 0)
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color(0.7, 0.95, 1.0)
+	cm.emission_enabled = true
+	cm.emission = Color(0.3, 0.8, 1.0)
+	cm.emission_energy_multiplier = 3.0
+	core.material_override = cm
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(core)
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.5, 0.85, 1.0)
+	l.light_energy = 3.0
+	l.omni_range = 12.0
+	l.position = Vector3(0, 2.5, 0)
+	root.add_child(l)
+	var cold := GPUParticles3D.new()
+	cold.amount = 40
+	cold.lifetime = 1.4
+	cold.local_coords = false
+	cold.draw_pass_1 = _smoke_mesh
+	var cp := ParticleProcessMaterial.new()
+	cp.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	cp.emission_sphere_radius = 2.0
+	cp.direction = Vector3(0, 0.3, 0)
+	cp.spread = 90.0
+	cp.initial_velocity_min = 0.3
+	cp.initial_velocity_max = 1.5
+	cp.gravity = Vector3(0, -0.5, 0)
+	cp.scale_min = 0.5
+	cp.scale_max = 1.0
+	var gr := Gradient.new()
+	gr.set_color(0, Color(0.75, 0.92, 1.0, 0.45))
+	gr.set_color(1, Color(0.75, 0.92, 1.0, 0.0))
+	var gt := GradientTexture1D.new()
+	gt.gradient = gr
+	cp.color_ramp = gt
+	cold.process_material = cp
+	cold.visibility_aabb = AABB(Vector3(-20, -5, -20), Vector3(40, 30, 40))
+	cold.position = Vector3(0, 1.5, 0)
+	root.add_child(cold)
+	return root
+
+
+func iceberg_burst(pos: Vector3, radius: float) -> void:
+	var col := Color(0.55, 0.85, 1.0)
+	_snd("explode_big", pos, 1.0, 1.3)
+	_burst(pos + Vector3(0, 1.5, 0), _spark_mesh, 90, 1.1, Vector2(8, 22), 85, Color(0.9, 0.98, 1.0, 1), Color(0.35, 0.7, 1.0, 0), Vector2(1.0, 2.2), Vector3(0, -16, 0), 1.5)
+	_burst(pos + Vector3(0, 0.5, 0), _smoke_mesh, 14, 2.4, Vector2(2, 6), 70, Color(0.8, 0.93, 1.0, 0.6), Color(0.7, 0.85, 1.0, 0), Vector2(1.2, 2.4), Vector3(0, 0.5, 0), 2.0)
+	_flash_light(pos + Vector3(0, 2, 0), col, 10.0, radius * 1.3, 0.6)
+	shockwave(pos, radius, col)
+	telegraph(pos, radius, 0.9, col)
+
+
+## A shell of ice around a frozen unit for `dur` seconds.
+func ice_block(unit, dur: float) -> void:
+	if not is_instance_valid(unit):
+		return
+	var mi := MeshInstance3D.new()
+	var bx := BoxMesh.new()
+	var w := maxf(unit.radius * 2.0, 1.6)
+	var h := maxf(unit.height, 2.6)
+	bx.size = Vector3(w, h, w)
+	mi.mesh = bx
+	mi.material_override = _ice_mat(0.5, 0.7)
+	mi.position = Vector3(0, h * 0.5, 0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	unit.add_child(mi)
+	mi.scale = Vector3(0.4, 0.4, 0.4)
+	var tw := create_tween()
+	tw.tween_property(mi, "scale", Vector3.ONE, 0.15)
+	tw.tween_interval(maxf(0.1, dur - 0.5))
+	tw.tween_property(mi, "scale", Vector3(1.15, 1.15, 1.15), 0.25)
+	tw.tween_callback(func():
+		if is_instance_valid(mi):
+			frost_hit(mi.global_position)
+			mi.queue_free())
+
+
 ## A continuous jet of fire from a hero's nozzle along `dir`; lasts `dur` seconds.
 func flame_jet(hero, dir: Vector3, reach: float, dur: float) -> void:
 	var origin: Vector3 = hero.global_position + Vector3(0, 1.9, 0) + dir * 1.5

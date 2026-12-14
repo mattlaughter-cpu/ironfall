@@ -12,6 +12,7 @@ const BUILDS := {
 	"vanguard": ["plate1", "melee1", "repair", "melee2d", "plate2", "core1", "melee3d", "core2", "plate3"],
 	"razor": ["melee1", "servo1", "repair", "melee2d", "mob1", "servo2", "mob2", "melee3d", "core2"],
 	"longbow": ["ball1", "servo1", "repair", "ball2", "mob1", "servo2", "mob2", "ball3", "core2"],
+	"icebox": ["energy1", "plate1", "repair", "energy2c", "mob1", "plate2", "mob2", "energy3c", "core2"],
 	"tesla": ["energy1", "plate1", "repair", "energy2c", "mob1", "plate2", "mob2", "energy3c", "core2"],
 	"ironclad": ["plate1", "ball1", "repair", "plate2b", "core1", "ball2b", "core2b", "plate3b", "ball3b"],
 	"dozer": ["plate1", "melee1", "repair", "melee2d", "plate2c", "core1", "melee3d", "core2b", "plate3c"],

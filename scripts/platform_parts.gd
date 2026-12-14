@@ -43,6 +43,8 @@ const PALETTES := {
 	# Bulwark: near-black iron, thick, barely any shine.
 	"bulwark": {"light": Color(0.32, 0.33, 0.34), "mid": Color(0.12, 0.12, 0.13), "dark": Color(0.03, 0.03, 0.032), "trim": Color(0.72, 0.58, 0.28), "enamel_amount": 0.85, "trim_glow": 0.0, "metallic": 0.55, "patina": 0.25, "plates": 0.45, "soot": 0.8},
 	# Foundry: heat-stained iron and a live ember trim.
+	# Cryo: frosted white-blue enamel, slate iron, glacial cyan trim.
+	"cryo": {"light": Color(0.8, 0.88, 0.95), "mid": Color(0.28, 0.36, 0.46), "dark": Color(0.05, 0.07, 0.1), "trim": Color(0.35, 0.85, 1.0), "enamel_amount": 0.35, "trim_glow": 2.0, "metallic": 0.8, "patina": 0.05, "plates": 0.25, "soot": 0.1},
 	"foundry": {"light": Color(0.55, 0.32, 0.18), "mid": Color(0.22, 0.12, 0.08), "dark": Color(0.05, 0.03, 0.02), "trim": Color(1.0, 0.45, 0.12), "enamel_amount": 0.4, "trim_glow": 1.6, "metallic": 0.7, "patina": 0.35, "plates": 0.25, "soot": 1.0},
 }
 
@@ -366,6 +368,8 @@ static func build(hero) -> Array:
 			_bulwark(hero, parts, k)
 		"foundry":
 			_foundry(hero, parts, k)
+		"cryo":
+			_cryo(hero, parts, k)
 		"tracker":
 			_tracker(hero, parts, k)
 	for p in parts:
@@ -862,6 +866,58 @@ static func _bulwark(hero, parts: Array, k: Dictionary) -> void:
 			var a := PI * (j / 5.0)
 			_rivet(pd, Vector3(cos(a) * 0.48, 0.15, sin(a) * 0.5 - 0.25), 0.05, k.brass)
 		_add(parts, pd, arm, Vector3(0.1 * side, 0.35, 0.0), Basis(Vector3(0, 0, 1), -0.3 * side))
+
+
+# ICEBOX — cryo frame: a frost-rimed coolant tank on the back with glowing cyan fluid and a
+# turning coil, and an ice-ray emitter on the right arm: ribbed barrel, glowing crystal prism.
+static func _cryo(hero, parts: Array, k: Dictionary) -> void:
+	var ice := Steam.glow(Color(0.45, 0.85, 1.0), 4.0)
+	var frost := _std("frost", Color(0.85, 0.94, 1.0), 0.0, 0.25, Color(0.25, 0.5, 0.7), 0.4)
+	var tank := _part(hero)
+	Steam.cyl(tank, 0.55, 1.5, Vector3(0, 0.3, 0), _std("cryoglass", Color(0.55, 0.85, 1.0), 0.0, 0.05, Color(0.2, 0.65, 1.0), 1.6, 0.55), 18)
+	for y in [-0.35, 0.3, 0.95]:
+		Steam.band(tank, 0.57, Vector3(0, y, 0), k.steel, 0.09)
+	Steam.cyl(tank, 0.6, 0.18, Vector3(0, -0.5, 0), k.iron, 18)
+	Steam.cyl(tank, 0.6, 0.18, Vector3(0, 1.1, 0), k.iron, 18, 0.35)
+	var coil := Node3D.new()
+	coil.name = "PartSpin"
+	coil.position = Vector3(0, 0.35, 0)
+	tank.add_child(coil)
+	Steam.cyl(coil, 0.07, 1.3, Vector3.ZERO, ice, 8)
+	for j in 6:
+		var a := TAU * j / 6.0
+		Steam.sphere(coil, 0.09, Vector3(cos(a) * 0.3, -0.55 + j * 0.22, sin(a) * 0.3), ice)
+	for j in 7:   # frost crystals clinging to the cap
+		var a2 := TAU * j / 7.0
+		var cr := _wedge(tank, Vector3(0.14, 0.34 + 0.08 * (j % 3), 0.1), Vector3(cos(a2) * 0.4, 1.2, sin(a2) * 0.4), Vector3(0, -a2, 0.3 * cos(j)), frost)
+		cr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_gauge(tank, Vector3(0.0, 0.2, -0.56), Vector3(0, PI, 0), 0.15, k.brass, Color(0.6, 0.9, 1.0))
+	_add(parts, tank, "Chest", Vector3(0, 0.2, -0.95), Basis(), {"spin": coil})
+	# Ice-ray emitter on the right arm.
+	var ray := _part(hero)
+	_cyl_z(ray, 0.3, 0.8, Vector3(0, 0, -0.35), k.iron, 14)
+	_cyl_z(ray, 0.32, 0.07, Vector3(0, 0, -0.1), k.steel, 14)
+	_cyl_z(ray, 0.32, 0.07, Vector3(0, 0, -0.65), k.steel, 14)
+	_cyl_z(ray, 0.17, 1.5, Vector3(0, 0, 0.7), k.dark, 12)
+	for z in [0.35, 0.65, 0.95]:
+		_cyl_z(ray, 0.22, 0.06, Vector3(0, 0, z), frost, 12)   # frosted cooling ribs
+	_cyl_z(ray, 0.3, 0.3, Vector3(0, 0, 1.5), k.steel, 14, 0.2)
+	var prism := Steam.sphere(ray, 0.16, Vector3(0, 0, 1.78), ice)
+	prism.scale = Vector3(0.7, 0.7, 1.7)
+	prism.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for j in 4:
+		var a3 := TAU * j / 4.0 + 0.4
+		var sh := _wedge(ray, Vector3(0.1, 0.1, 0.42), Vector3(cos(a3) * 0.2, sin(a3) * 0.2, 1.7), Vector3(0, 0, a3), frost)
+		sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rod(ray, Vector3(0, -0.22, -0.55), Vector3(0, -0.4, 0.3), 0.06, k.rubber)
+	_rod(ray, Vector3(0, -0.4, 0.3), Vector3(0, -0.12, 1.1), 0.06, k.rubber)
+	_add(parts, ray, "Chest", Vector3(-0.95, 0.05, 0.3), Basis(Vector3.RIGHT, -0.12), {"anim": [_anim(prism, "flicker", {"amp": 0.25, "speed": 9.0})]})
+	# Frosted shoulder vents.
+	for side in [-1.0, 1.0]:
+		var vn := _part(hero)
+		Steam.cyl(vn, 0.2, 0.5, Vector3.ZERO, k.iron, 10)
+		Steam.cyl(vn, 0.24, 0.07, Vector3(0, 0.25, 0), frost, 10)
+		_add(parts, vn, "UpperArm.L" if side > 0 else "UpperArm.R", Vector3(0.12 * side, 0.4, 0.0))
 
 
 # BELLOWS — foundry frame: a riveted furnace boiler on the back with a glowing firebox, a pumping

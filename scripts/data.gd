@@ -262,6 +262,26 @@ const HEROES := {
 				"desc": "The boiler goes. A blast centred on Bellows that scorches and slows everything around him."},
 		},
 	},
+	# Cryo caster: a freezing ray that slows, a cold snap, rime plating, and a drifting iceberg that
+	# flash-freezes everyone it lands on.
+	"icebox": {
+		"name": "ICEBOX", "title": "Cryo Frame", "model": "George", "frame": "cryo",
+		"role": "Ranged controller · mid / support", "melee": false,
+		"hp": 580.0, "hp_lvl": 92.0, "ad": 50.0, "ad_lvl": 3.0, "armor": 24.0, "armor_lvl": 3.4,
+		"as": 0.62, "as_lvl": 0.015, "range": 12.0, "speed": 9.0, "regen": 2.6,
+		"energy": 400.0, "energy_lvl": 55.0, "scale": 0.82,
+		"anim_attack": "Shoot", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Frost Ray", "kind": "icebeam", "cd": [8, 7.5, 7, 6.5, 6], "cost": 55, "dmg": [70, 110, 150, 190, 230], "ad_ratio": 0.6, "ap_ratio": 0.35, "range": 18.0, "width": 2.2, "duration": 1.0, "ticks": 6, "slow": [0.35, 0.4, 0.45, 0.5, 0.55], "slow_time": 1.6,
+				"desc": "Fires a freezing ray down a line for a second. Everything caught in it takes damage and is heavily slowed."},
+			"W": {"name": "Rime Plate", "kind": "shield", "cd": [14, 13, 12, 11, 10], "cost": 50, "shield": [90, 140, 190, 240, 290], "hp_ratio": 0.08, "duration": 3.5,
+				"desc": "A skin of frost-hardened plating. Absorbs damage."},
+			"E": {"name": "Cold Snap", "kind": "nova", "cd": [14, 13, 12, 11, 10], "cost": 50, "dmg": [50, 85, 120, 155, 190], "ad_ratio": 0.4, "radius": 7.0, "slow": 0.6, "slow_time": 1.5,
+				"desc": "Vents the cooling system in a ring. Damages and badly slows everything around Icebox."},
+			"R": {"name": "Glacier Drift", "kind": "iceberg", "cd": [110, 95, 80], "cost": 120, "dmg": [150, 230, 310], "ad_ratio": 0.7, "ap_ratio": 0.4, "range": 32.0, "radius": 9.5, "speed": 9.0, "freeze": [2.0, 2.4, 2.8],
+				"desc": "Launches a huge slow-moving chunk of ice. When it reaches the target point, or touches an enemy hero, it shatters and flash-freezes everyone in a large circle for a couple of seconds, with moderate damage."},
+		},
+	},
 	# Melee hybrid on the same caterpillar chassis as Ironclad: the treads drive it, a plough blade
 	# does the fighting. Hybrid hardpoints take plating, fists and a gun.
 	"dozer": {
@@ -284,7 +304,7 @@ const HEROES := {
 	},
 }
 
-const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "dozer", "zephyr", "deadeye", "hound", "ronin", "salve", "lodestone", "bellows"]
+const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "dozer", "zephyr", "deadeye", "hound", "ronin", "salve", "lodestone", "bellows", "icebox"]
 
 ## Platform frames decide which upgrade lines can be mounted. Hybrid frames take two families.
 const FRAMES := {
@@ -299,6 +319,7 @@ const FRAMES := {
 	"tracker":   {"name": "Tracker platform",   "families": ["melee", "plating", "servo", "mobility"]},
 	"clinic":    {"name": "Clinic platform",    "families": ["mend", "energy", "core", "mobility"]},
 	"bulwark":   {"name": "Bulwark platform",   "families": ["plating", "melee", "servo", "core"]},
+	"cryo":      {"name": "Cryo platform",      "families": ["energy", "plating", "mobility", "core"]},
 	"foundry":   {"name": "Foundry platform",   "families": ["melee", "energy", "plating", "core"]},
 }
 
@@ -373,6 +394,7 @@ const RECOMMENDED := {
 	"razor": ["melee1", "servo1", "melee2d", "mob2", "melee3d"],
 	"longbow": ["ball1", "servo1", "ball2", "mob2", "ball3"],
 	"tesla": ["energy1", "energy2c", "mob2", "core2", "energy3c"],
+	"icebox": ["energy1", "plate1", "energy2c", "mob2", "core2", "energy3c"],
 	"ironclad": ["plate1", "ball1", "plate2b", "ball2b", "core2b"],
 	"dozer": ["plate1", "melee1", "plate2c", "melee2d", "core2b", "melee3d"],
 	"zephyr": ["energy1", "mob1", "energy2c", "mob2", "energy3c"],

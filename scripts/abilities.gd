@@ -14,7 +14,7 @@ const AIM := {
 	"snipe": "direction", "hook": "direction", "oil": "point", "anchor_blink": "point", "jammer": "point",
 	"voltaic": "self", "clamps": "self", "breach": "unit",
 	"whirlwind": "direction",
-	"mend": "ally", "mend_field": "point", "panacea": "point", "gravity": "self", "cone": "direction",
+	"mend": "ally", "mend_field": "point", "panacea": "point", "gravity": "self", "cone": "direction", "icebeam": "direction", "iceberg": "point",
 }
 
 
@@ -313,6 +313,90 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 							o.apply_root(hold))
 			hero._anim_state = ""
 			hero._play("Punch", 0.05, 1.2)
+			return true
+		"icebeam":
+			# Frost Ray: a straight beam that burns for `duration`, hurting and slowing everything on the line.
+			var dir := _dir(hero, point)
+			var reach := float(a.range)
+			var half_w := float(a.get("width", 2.0)) * 0.5
+			var dur := float(a.get("duration", 1.0))
+			var ticks := maxi(1, int(a.get("ticks", 6)))
+			var per_tick := dmg(hero, slot) / float(ticks)
+			var slow := float(hero.ability_value(slot, "slow", 0.4))
+			var slow_t := float(a.get("slow_time", 1.5))
+			g.fx.ice_ray(hero, dir, reach, dur)
+			for i in ticks:
+				g.get_tree().create_timer(dur * float(i) / float(ticks) + 0.05).timeout.connect(func():
+					if not is_instance_valid(hero) or not hero.alive:
+						return
+					for o in g.enemies_near(hero, hero.global_position, reach + 2.0):
+						if not is_instance_valid(o) or not o.alive or o.kind == Unit.Kind.STRUCTURE:
+							continue
+						var rel: Vector3 = o.global_position - hero.global_position
+						rel.y = 0
+						var along := rel.dot(dir)
+						if along < 0.0 or along > reach + o.radius:
+							continue
+						if absf(rel.cross(dir).y) > half_w + o.radius:
+							continue
+						g.deal_damage(hero, o, per_tick, Unit.DmgType.MAGIC, true)
+						o.apply_slow(slow, slow_t)
+						if i % 2 == 0:
+							g.fx.frost_hit(o.global_position + Vector3(0, 1.0, 0)))
+			hero._anim_state = ""
+			hero._play(hero._attack, 0.05, 1.3)
+			return true
+		"iceberg":
+			# Glacier Drift: a huge slow chunk of ice. It shatters at the target point, or the moment it
+			# touches an enemy hero, flash-freezing everything in a big circle.
+			var to := _clamp_point(hero, point, float(a.range))
+			var from: Vector3 = hero.global_position
+			var flat := Vector3(to.x - from.x, 0, to.z - from.z)
+			var dist := maxf(flat.length(), 3.0)
+			var dir2 := flat.normalized() if flat.length() > 0.1 else Vector3(sin(hero.facing), 0, cos(hero.facing))
+			var dest := from + dir2 * dist
+			var speed := float(a.get("speed", 9.0))
+			var rad := float(a.radius)
+			var freeze := float(hero.ability_value(slot, "freeze", 2.0))
+			var dmg_r := dmg(hero, slot)
+			var berg: Node3D = g.fx.make_iceberg(from + dir2 * 2.0 + Vector3(0, 0, 0))
+			g.fx.telegraph(dest, rad, dist / speed + 0.3, Color(0.5, 0.85, 1.0))
+			var state := {"done": false, "berg": berg}
+			var shatter := func(at: Vector3):
+				if state.done:
+					return
+				state.done = true
+				if is_instance_valid(state.berg):
+					state.berg.queue_free()
+				g.fx.iceberg_burst(at, rad)
+				if not is_instance_valid(hero):
+					return
+				for o in g.enemies_near(hero, at, rad):
+					if not is_instance_valid(o) or not o.alive or o.kind == Unit.Kind.STRUCTURE:
+						continue
+					g.deal_damage(hero, o, dmg_r, Unit.DmgType.MAGIC, true)
+					o.apply_stun(freeze)
+					o.apply_slow(0.5, freeze + 1.0)
+					g.fx.ice_block(o, freeze)
+			var tw: Tween = g.create_tween()
+			tw.tween_method(func(t: float):
+				if state.done or not is_instance_valid(state.berg):
+					return
+				var bg: Node3D = state.berg
+				var pos := from + dir2 * (2.0 + (dist - 2.0) * t)
+				bg.global_position = Vector3(pos.x, 0, pos.z)
+				bg.rotation.y += 0.01
+				if t > 0.08 and is_instance_valid(hero):
+					for o in g.enemies_near(hero, bg.global_position, 2.6):
+						if o.kind == Unit.Kind.HERO:
+							shatter.call(bg.global_position)
+							return,
+				0.0, 1.0, maxf(0.3, (dist - 2.0) / speed))
+			tw.tween_callback(func(): shatter.call(dest))
+			if g.get("sfx"):
+				g.sfx.at("steam", from, 1.0, 0.5)
+			hero._anim_state = ""
+			hero._play(hero._attack, 0.05, 1.0)
 			return true
 		"cone":
 			# Flamethrower: a jet that keeps burning for `duration` seconds, hurting everything in a
