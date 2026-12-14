@@ -167,6 +167,8 @@ func _wants(c: Dictionary, hero) -> bool:
 
 func _take(c: Dictionary, hero) -> void:
 	c.up = false
+	if game.net.is_host():
+		game.net.ev("pickup", [cubes.find(c), hero.net_id])
 	c.t = RESPAWN
 	taken[c.kind] += 1
 	c.cube.visible = false
@@ -201,7 +203,7 @@ func tick(delta: float) -> void:
 			c.cube.rotation = Vector3(0.35, now * 1.3 + c.phase, 0.2)
 			c.light.light_energy = 3.0 + sin(now * 3.0 + c.phase) * 0.5
 			c.ring_mat.emission_energy_multiplier = 2.0
-			for h in game.heroes:
+			for h in ([] if game.net.is_client() else game.heroes):
 				if is_instance_valid(h) and h.alive:
 					var hp: Vector3 = h.global_position
 					if Vector2(hp.x - c.pos.x, hp.z - c.pos.z).length() < RADIUS and _wants(c, h):

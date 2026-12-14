@@ -1051,6 +1051,8 @@ static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, inside: Ve
 
 ## Merge static meshes inside an assembly piece, one mesh per material (dyn subtrees stay).
 static func _bake(group: Node3D) -> void:
+	if group.has_meta("dyn"):
+		return   # the arc holder is animated (HWAnim keeps references to its meshes)
 	var by_mat := {}
 	var victims: Array = []
 	for node in group.find_children("*", "MeshInstance3D", true, false):

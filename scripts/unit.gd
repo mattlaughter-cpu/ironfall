@@ -61,6 +61,15 @@ var anim: AnimationPlayer
 var _flash_meshes: Array = []
 var _flash := 0.0
 
+# --- Online play (see net.gd). The host simulates; clients show puppets driven by snapshots. ---
+var net_id := -1
+var net_pos := Vector3.INF      # last position the host reported
+var net_face := 0.0
+var _net_die_ok := false        # a client may only kill a puppet when the host says so
+var _net_last := Vector3.INF
+var _net_speed := 0.0
+var _net_atk := 0.0             # seconds left of a replayed attack animation
+
 
 func setup(g: Node) -> void:
 	game = g
@@ -245,6 +254,9 @@ func _attack_step(delta: float) -> void:
 		if attack_cd <= 0.0:
 			windup = 0.0
 			_play_attack()
+			var nm = game.get("net")
+			if nm != null and nm.is_host():
+				nm.ev("atk", [net_id, target.net_id if target != null else -1])
 		else:
 			_play_idle()
 		return
@@ -454,7 +466,50 @@ func take_damage(amount: float, src) -> float:
 	return amount
 
 
+## Clients never decide that something dies; the host says so (net_kill).
+func net_may_die() -> bool:
+	var nm = game.get("net") if game != null else null
+	return nm == null or not nm.is_client() or _net_die_ok
+
+
+func net_kill() -> void:
+	_net_die_ok = true
+	die(null)
+	_net_die_ok = false
+
+
+## A client's copy of this unit: glide to where the host says it is and play the right clip.
+func puppet_tick(delta: float) -> void:
+	if not alive:
+		return
+	if net_pos != Vector3.INF:
+		var to := net_pos - global_position
+		if to.length() > 7.0:
+			global_position = net_pos
+		else:
+			global_position = global_position.lerp(net_pos, minf(1.0, delta * 14.0))
+	facing = lerp_angle(facing, net_face, minf(1.0, delta * 14.0))
+	if model:
+		model.rotation.y = facing
+	if _net_last == Vector3.INF:
+		_net_last = global_position
+	_net_speed = Vector2(global_position.x - _net_last.x, global_position.z - _net_last.z).length() / maxf(delta, 0.0001)
+	_net_last = global_position
+	stun_t = maxf(0.0, stun_t - delta)
+	_net_atk = maxf(0.0, _net_atk - delta)
+	if _flash > 0:
+		_flash -= delta
+		_set_flash(maxf(_flash, 0.0) * 6.0)
+	if _net_atk <= 0.0:
+		if _net_speed > 0.8 and stun_t <= 0.0:
+			_play_move()
+		else:
+			_play_idle()
+
+
 func die(killer) -> void:
+	if not net_may_die():
+		return
 	if not alive:
 		return
 	alive = false

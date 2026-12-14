@@ -601,6 +601,14 @@ func show_hero_select() -> void:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var st := _label(v, "5v5 · three old tramways through a shattered steam city · choose your engine", 20, C_DIM)
 	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var net_row := HBoxContainer.new()
+	net_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	net_row.add_theme_constant_override("separation", 18)
+	v.add_child(net_row)
+	_label(net_row, "Play with friends:", 18, C_DIM)
+	_button(net_row, "HOST ONLINE GAME", func(): game.open_lobby(true), 18).custom_minimum_size = Vector2(240, 38)
+	_button(net_row, "JOIN A FRIEND", func(): game.open_lobby(false), 18).custom_minimum_size = Vector2(240, 38)
+	_label(net_row, "(or pick a hero below to play solo against bots)", 15, C_DIM)
 	var h := GridContainer.new()
 	var cols := 5 if D.HERO_ORDER.size() > 12 else 4
 	h.columns = cols

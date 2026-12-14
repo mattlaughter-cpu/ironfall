@@ -113,6 +113,16 @@ func tick(delta: float) -> void:
 			_halo.rotation.y += delta * 1.6
 
 
+func puppet_tick(delta: float) -> void:
+	super.puppet_tick(delta)
+	if model and alive:
+		_bob += delta * 3.0
+		model.position.y = 0.9 + sin(_bob) * 0.15
+		if _crown:
+			_crown.position.y = sin(_bob) * 0.15
+			_halo.rotation.y += delta * 1.6
+
+
 func _think(delta: float) -> void:
 	aggro_t -= delta
 	if target != null and aggro_t > 0.0 and is_instance_valid(target) and target.alive:
@@ -167,6 +177,8 @@ func _march() -> void:
 
 
 func die(killer) -> void:
+	if not alive or not net_may_die():
+		return
 	super.die(killer)
 	game.fx.explosion(global_position + Vector3(0, 1, 0), 1.2 if mtype != "siege" else 2.2, D.TEAM_COLORS[team])
 	queue_free()

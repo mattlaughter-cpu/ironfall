@@ -31,6 +31,17 @@ godot --path ~/Projects/moba
 - **Bots:** they lane behind their wave, last-hit, respect turret range, trade when ahead, use abilities, retreat and recall, and shop. Junglers clear camps and gank.
 - **Fog of war:** you only see what your team's units can see.
 
+## Playing with friends (online)
+
+Up to 10 people can play: one hosts, the rest connect by IP address. Everyone needs the same version of the game.
+
+1. **Host:** on the title screen click **HOST ONLINE GAME**. The lobby shows the address to share: your public IP for friends on the internet, and your local address for friends on the same network or VPN. Choose **Co-op** (friends join your team against the bots) or **Versus** (friends are split between the two teams), pick your hero, and press **START MATCH** when everyone has arrived. Empty slots are filled with bots.
+2. **Friends:** click **JOIN A FRIEND**, type the host's address, press **CONNECT**, pick a hero and wait for the host to start.
+3. **Connecting over the internet:** the game uses **UDP port 7777**. It asks the router to open that port itself (UPnP), and the lobby says whether that worked. If friends can't connect, forward UDP 7777 to the host's PC in the router settings, or use a VPN such as Tailscale and give friends the VPN address. The first time the host runs the game, Windows asks whether to let it through the firewall: allow it.
+4. If a friend drops out mid-match, a bot takes over their hero. If the host leaves, the match ends for everyone.
+
+How it works: the host runs the whole match, and friends send their clicks and key presses to it. The host sends back where everything is (15 times a second) plus what happened (attacks, spells, deaths, waves), and each friend's game replays that, so it needs no extra setup beyond the address. Because there is no local prediction, a friend's hero reacts after one round trip to the host (about a tenth of a second on a good connection).
+
 ## Controls
 
 | Input | Action |
@@ -64,6 +75,7 @@ godot --path ~/Projects/moba
 
 - `tools/shot.sh res://scenes/main.tscn out.png --hero=longbow --botplayer --timescale=4 --shotat=120` renders a screenshot offscreen through gamescope.
 - `godot --headless --path . -- --hero=tesla --botplayer --timescale=10 --simtest=2400` runs a full bot match and prints a report.
+- `tools/nettest.sh 80 --versus` hosts a match on this machine and joins it with two scripted friends (headless), then prints what each side saw. The host and both friends should report the same kills, minion counts and structures.
 
 ## Asset credits (all CC0)
 

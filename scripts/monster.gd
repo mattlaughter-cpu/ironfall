@@ -84,6 +84,13 @@ func tick(delta: float) -> void:
 		model.position.y = (1.0 + sin(_bob) * 0.12) * D.CAMPS[ctype].size
 
 
+func puppet_tick(delta: float) -> void:
+	super.puppet_tick(delta)
+	if model and alive:
+		_bob += delta * 2.0
+		model.position.y = (1.0 + sin(_bob) * 0.12) * D.CAMPS[ctype].size
+
+
 func take_damage(amount: float, src) -> float:
 	if resetting:
 		return 0.0
@@ -125,6 +132,8 @@ func _think(delta: float) -> void:
 
 
 func die(killer) -> void:
+	if not alive or not net_may_die():
+		return
 	super.die(killer)
 	game.fx.explosion(global_position + Vector3(0, 1.2, 0), 2.0 * D.CAMPS[ctype].size, Color(1.0, 0.65, 0.2))
 	visible = false

@@ -305,6 +305,33 @@ func tick(delta: float) -> void:
 		range_ring.visible = p != null and p.alive and p.team != team and dist_to(p) < attack_range + 12.0
 
 
+## Client puppet: gears turn, damage effects play, the head follows whatever the host says it is shooting.
+func puppet_tick(delta: float) -> void:
+	if not alive:
+		return
+	if damage:
+		damage.tick(delta)
+	for c in model.get_children():
+		if c.name.begins_with("Spin"):
+			(c as Node3D).rotate_object_local(Vector3.UP, delta * (1.6 if c.name.begins_with("SpinGear") else 0.5))
+	if not is_turret():
+		return
+	if target != null and (not is_instance_valid(target) or not target.alive):
+		target = null
+	if target != null and head:
+		var tp: Vector3 = target.global_position
+		var d := Vector3(tp.x, head.global_position.y, tp.z) - head.global_position
+		if d.length() > 0.1:
+			head.rotation.y = lerp_angle(head.rotation.y, atan2(d.x, d.z), minf(1.0, delta * 8.0))
+	if beam.visible:
+		beam.set_meta("t", beam.get_meta("t", 0.0) - delta)
+		if beam.get_meta("t") <= 0.0:
+			beam.visible = false
+	if range_ring:
+		var p = game.player
+		range_ring.visible = p != null and p.alive and p.team != team and dist_to(p) < attack_range + 12.0
+
+
 func _pick_target() -> void:
 	var cur = target
 	if cur != null and (not is_instance_valid(cur) or not cur.alive or not cur.visible_to[team] or edge_dist(cur) > attack_range):
@@ -340,6 +367,8 @@ func _pick_target() -> void:
 
 func _fire(t) -> void:
 	var dmg := ad
+	if game.net.is_host():
+		game.net.ev("fire", [net_id, t.net_id])
 	if t.kind == Kind.HERO:
 		dmg *= 1.0 + 0.4 * ramp
 		ramp = mini(ramp + 1, 4)
@@ -382,6 +411,8 @@ func take_damage(amount: float, src) -> float:
 
 
 func die(killer) -> void:
+	if not alive or not net_may_die():
+		return
 	super.die(killer)
 	game.fx.explosion(global_position + Vector3(0, 3, 0), 5.0, Color(1.0, 0.6, 0.2))
 	game.fx.make_fire_at(global_position + Vector3(0, 1, 0))

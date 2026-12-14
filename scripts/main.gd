@@ -19,6 +19,8 @@ const ControlsMenuScript = preload("res://scripts/controls_menu.gd")
 const FogScript = preload("res://scripts/fog.gd")
 const SfxScript = preload("res://scripts/sfx.gd")
 const Abilities = preload("res://scripts/abilities.gd")
+const NetScript = preload("res://scripts/net.gd")
+const LobbyScript = preload("res://scripts/net_lobby.gd")
 
 var map
 var fx
@@ -31,6 +33,10 @@ var pickups
 var sfx        # sound manager (scripts/sfx.gd)
 var hazards    # Deadeye / Hound ability world logic (scripts/hazards.gd)
 var sun: DirectionalLight3D
+var net                # online play (scripts/net.gd): host, friend or off
+var lobby_ui           # lobby panel while friends gather (scripts/net_lobby.gd)
+var net_units := {}    # net id -> unit; ids are the same on every machine
+var _next_id := 1000   # ids for camp monsters and minions (heroes are 1-10, structures 100+)
 
 var units: Array = []
 var heroes: Array = []
@@ -60,6 +66,10 @@ var autostart := ""            # hero id from cmdline for screenshots/tests
 
 func _ready() -> void:
 	randomize()
+	net = NetScript.new()
+	net.name = "Net"
+	net.game = self
+	add_child(net)
 	sun = Env.build(self)
 	map = MapScript.new()
 	map.name = "Map"
@@ -102,6 +112,7 @@ func _ready() -> void:
 	controls.setup(self)
 	hud.root.add_child(controls)
 	controls.apply()
+	net.host_lost.connect(_host_lost)
 	_spawn_structures()
 	_spawn_camps()
 	cam.look_at_point(map.fountains[0])
@@ -145,19 +156,35 @@ func _ready() -> void:
 			_rig_aim = true
 		elif a.begins_with("--rigyaw="):
 			_rig_yaw = float(a.trim_prefix("--rigyaw="))
+		elif a == "--host":
+			_net_test = "host"
+		elif a.begins_with("--join="):
+			_net_test = a.trim_prefix("--join=")
+		elif a.begins_with("--expect="):
+			_net_expect = int(a.trim_prefix("--expect="))
+		elif a.begins_with("--reportevery="):
+			_report_every = float(a.trim_prefix("--reportevery="))
+		elif a.begins_with("--openlobby="):
+			_open_lobby = a.trim_prefix("--openlobby=")
+		elif a == "--versus":
+			net.versus = true
 		elif a == "--projtest":
 			_proj_test = true
 		elif a == "--score":
 			_score_shot = true
 		elif a == "--shop":
 			_shot_shop = true
-	if autostart != "":
+	if _net_test != "":
+		_run_net_test()
+	elif autostart != "":
 		start_match(autostart)
 		if _botplayer:
 			player.bot = BotScript.new()
 			player.bot.setup(player, self)
 	else:
 		hud.show_hero_select()
+		if _open_lobby != "":
+			open_lobby(_open_lobby == "host")
 		if _shot_path != "":
 			await get_tree().create_timer(2.0).timeout
 			await RenderingServer.frame_post_draw
@@ -166,6 +193,9 @@ func _ready() -> void:
 			get_tree().quit()
 
 
+var _net_test := ""     # debug: "host" or an address to join, then play on automatically
+var _net_expect := 1
+var _open_lobby := ""
 var _shot_path := ""
 var _shot_at := 5.0
 var _shot_done := false
@@ -175,6 +205,7 @@ var _zoom := 1.0
 var _simtest := 0.0
 var _botplayer := false
 var _report_t := 0.0
+var _report_every := 180.0
 var _inside_hits := 0
 var _ward_test := false
 var _rocket_test := 0
@@ -307,35 +338,76 @@ func _sim_report() -> void:
 # Setup
 # ---------------------------------------------------------------------------------------------
 
+const HERO_POOLS := {"top": ["vanguard", "ironclad", "dozer", "hound", "ronin", "lodestone", "bellows"], "jungle": ["razor", "hound", "ronin", "dozer"], "mid": ["tesla", "zephyr", "deadeye", "bellows"], "bot": ["longbow", "deadeye"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone"]}
+const HERO_ROLE := {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "dozer": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid"}
+
+
 func start_match(hero_id: String) -> void:
 	if started:
 		return
-	started = true
+	begin_roster(build_roster([{"peer": 0, "hero": hero_id, "team": 0, "name": ""}]), 0)
+
+
+## Who plays what. `humans` are the people at keyboards ({peer, hero, team, name}); everyone else
+## on each team is a bot picked to suit the lane. Every machine in an online match gets this list.
+func build_roster(humans: Array) -> Array:
 	var roles := D.BOT_ROLES.duplicate()
-	# Each role has a pool of suitable platforms; bots pick from it, avoiding duplicates per team.
-	var pools := {"top": ["vanguard", "ironclad", "dozer", "hound", "ronin", "lodestone", "bellows"], "jungle": ["razor", "hound", "ronin", "dozer"], "mid": ["tesla", "zephyr", "deadeye", "bellows"], "bot": ["longbow", "deadeye"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone"]}
-	var player_role: String = {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "dozer": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid"}[hero_id]
+	var out: Array = []
 	for t in [D.TEAM_BLUE, D.TEAM_RED]:
-		var used_player := false
-		var taken: Array = []
-		if t == D.TEAM_BLUE:
-			taken.append(hero_id)
+		var slots: Array = []
 		for i in roles.size():
 			var role: String = roles[i]
 			if role == "bot" and i == 4:
 				role = "support"
-			var pool: Array = pools[role].filter(func(x): return not x in taken)
-			if pool.is_empty():
-				pool = pools[role]
-			var id: String = pool[randi() % pool.size()]
-			var is_p: bool = t == D.TEAM_BLUE and not used_player and role == player_role
-			if is_p:
-				id = hero_id
-				used_player = true
-			taken.append(id)
-			var h = _spawn_hero(id, t, role, is_p)
-			if is_p:
-				player = h
+			slots.append({"role": role, "human": null})
+		var mine: Array = humans.filter(func(h): return h.team == t)
+		for h in mine:
+			var si := -1
+			for i in slots.size():
+				if slots[i].human == null and slots[i].role == HERO_ROLE[h.hero]:
+					si = i
+					break
+			if si < 0:
+				for i in slots.size():
+					if slots[i].human == null:
+						si = i
+						break
+			if si >= 0:
+				slots[si].human = h
+		var taken: Array = mine.map(func(h): return h.hero)
+		for sl in slots:
+			if sl.human != null:
+				out.append({"id": sl.human.hero, "team": t, "role": sl.role, "peer": sl.human.peer, "name": sl.human.get("name", "")})
+			else:
+				var pool: Array = HERO_POOLS[sl.role].filter(func(x): return not x in taken)
+				if pool.is_empty():
+					pool = HERO_POOLS[sl.role]
+				var id: String = pool[randi() % pool.size()]
+				taken.append(id)
+				out.append({"id": id, "team": t, "role": sl.role, "peer": -1, "name": ""})
+	return out
+
+
+## Build the heroes from a roster. `my_peer` picks which one is mine (0 in single player).
+func begin_roster(roster: Array, my_peer: int) -> void:
+	if started:
+		return
+	started = true
+	var n := 0
+	for r in roster:
+		n += 1
+		var mine: bool = r.peer == my_peer
+		var h = _spawn_hero(r.id, r.team, r.role, mine, r.peer, n)
+		if r.get("name", "") != "" and net.active():
+			h.display_name = "%s (%s)" % [h.display_name, r.name]
+		if mine:
+			player = h
+	if hud.select_screen:
+		hud.select_screen.queue_free()
+		hud.select_screen = null
+	if lobby_ui:
+		lobby_ui.queue_free()
+		lobby_ui = null
 	cam.follow = player
 	cam.locked = bool(controls.settings.cam_lock)
 	hud.on_match_started()
@@ -343,9 +415,10 @@ func start_match(hero_id: String) -> void:
 	fog.enable(player.team)
 
 
-func _spawn_hero(id: String, t: int, role: String, is_player: bool):
+func _spawn_hero(id: String, t: int, role: String, is_player: bool, peer: int = -1, nid: int = -1):
 	var h = HeroScript.new()
 	h.is_player = is_player
+	h.remote_peer = peer if (net.is_host() and peer > 1) else 0
 	h.role = role
 	h.setup_hero(id, t, self)
 	var f: Vector3 = map.fountains[t]
@@ -353,12 +426,23 @@ func _spawn_hero(id: String, t: int, role: String, is_player: bool):
 	h.spawn_point = f + off
 	add_child(h)
 	h.global_position = h.spawn_point
-	if not is_player:
+	# A friend's hero is driven by their commands, and on a friend's own machine nothing thinks at all.
+	if not is_player and peer < 0 and not net.is_client():
 		h.bot = BotScript.new()
 		h.bot.setup(h, self)
+	register_unit(h, nid)
 	heroes.append(h)
 	units.append(h)
 	return h
+
+
+func register_unit(u, forced := -1) -> void:
+	if forced >= 0:
+		u.net_id = forced
+	else:
+		u.net_id = _next_id
+		_next_id += 1
+	net_units[u.net_id] = u
 
 
 func _spawn_structures() -> void:
@@ -367,6 +451,7 @@ func _spawn_structures() -> void:
 		st.setup_structure(s.team, s.kind, s.lane, self)
 		add_child(st)
 		st.global_position = s.pos
+		register_unit(st, 100 + structures.size())
 		structures.append(st)
 		units.append(st)
 	update_structure_vulnerability()
@@ -380,7 +465,18 @@ func _spawn_camps() -> void:
 
 
 func _fill_camp(rec: Dictionary) -> void:
+	fill_camp(rec, [])
+
+
+## Spawn a camp's monsters. A friend's game is told which ids the host gave them.
+func fill_camp(rec: Dictionary, ids: Array) -> void:
+	for old in rec.members:
+		if is_instance_valid(old):
+			units.erase(old)
+			net_units.erase(old.net_id)
+			old.queue_free()
 	rec.members.clear()
+	var new_ids: Array = []
 	var n: int = D.CAMPS[rec.type].count
 	for i in n:
 		var m = MonsterScript.new()
@@ -388,9 +484,12 @@ func _fill_camp(rec: Dictionary) -> void:
 		m.setup_monster(rec.type, rec.pos + off, rec, self)
 		add_child(m)
 		m.global_position = rec.pos + off
+		register_unit(m, ids[i] if i < ids.size() else -1)
+		new_ids.append(m.net_id)
 		rec.members.append(m)
 		units.append(m)
 	rec.respawn_t = -1.0
+	net.ev("camp_fill", [camps.find(rec), new_ids])
 
 
 # ---------------------------------------------------------------------------------------------
@@ -398,6 +497,9 @@ func _fill_camp(rec: Dictionary) -> void:
 # ---------------------------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if net.is_client():
+		_client_process(delta)
+		return
 	if not started or over:
 		_rebuild_grid()
 		for s in structures:
@@ -582,7 +684,7 @@ func _process(delta: float) -> void:
 							print("INSIDE %s team%d at %s in %s(%s) %s; nav closest to struct centre=%s" % [u.display_name, u.team, str(u.global_position.round()), st.skind, str(st.alive), str(st.global_position.round()), str(cp.round())])
 		_report_t -= delta
 		if _report_t <= 0.0:
-			_report_t = 180.0
+			_report_t = _report_every
 			_sim_report()
 		if time >= _simtest:
 			_sim_report()
@@ -590,8 +692,15 @@ func _process(delta: float) -> void:
 	_rebuild_grid()
 	_waves(delta)
 	_camp_respawns(delta)
-	for h in heroes:
-		h.gold += D.PASSIVE_GOLD_PER_SEC * delta if time > 20.0 else 0.0
+	# Passive scrap. Gold is a whole number, so the fractions are saved up until they add to one
+	# (adding 0.03 to an int every frame used to round away to nothing).
+	if time > 20.0:
+		for h in heroes:
+			h._gold_acc += D.PASSIVE_GOLD_PER_SEC * delta
+			if h._gold_acc >= 1.0:
+				var whole := int(h._gold_acc)
+				h.gold += whole
+				h._gold_acc -= whole
 	var snapshot := units.duplicate()
 	for u in snapshot:
 		if is_instance_valid(u):
@@ -608,6 +717,59 @@ func _process(delta: float) -> void:
 	wards.tick(delta)
 	pickups.tick(delta)
 	_player_hover()
+
+
+## A friend's frame: nothing is decided here. Puppets glide to where the host put them.
+func _client_process(delta: float) -> void:
+	_rebuild_grid()
+	if not started or over:
+		return
+	for u in units.duplicate():
+		if is_instance_valid(u):
+			u.puppet_tick(delta)
+	for i in range(projectiles.size() - 1, -1, -1):
+		var p = projectiles[i]
+		if not p.tick(delta):
+			p.queue_free()
+			projectiles.remove_at(i)
+	_vision_t -= delta
+	if _vision_t <= 0.0:
+		_vision_t = 0.12
+		_client_vision()
+	wards.tick(delta)
+	pickups.tick(delta)
+	_player_hover()
+	if _net_test != "":
+		_net_drive(delta)
+	if _shot_path != "" and not _shot_done and time >= _shot_at:
+		_shot_done = true
+		_take_shot()
+	_report_t -= delta
+	if _simtest > 0.0 and _report_t <= 0.0:
+		_report_t = _report_every
+		var me: String = "%s L%d g%d hp%d/%d @%s kda %d/%d/%d" % [player.hero_id, player.level, int(player.gold), int(player.hp), int(player.max_hp), str(player.global_position.round()), player.kills, player.deaths, player.assists]
+		print("CLIENT VIEW me: ", me)
+		_sim_report()
+		if time >= _simtest:
+			get_tree().quit()
+
+
+## Which enemies I can see comes from the host; I only have to hide them and clear the fog.
+func _client_vision() -> void:
+	if player == null:
+		return
+	var pt: int = player.team
+	var seers: Array = []
+	for u in units:
+		if not is_instance_valid(u):
+			continue
+		if u.team == pt and u.alive and u.kind != Unit.Kind.CAMP:
+			seers.append(u)
+		elif u.team != pt and u.kind != Unit.Kind.STRUCTURE:
+			u.visible = u.visible_to[pt] and (u.alive or u.kind == Unit.Kind.HERO)
+	seers.append({"p": Vector2(map.fountains[pt].x, map.fountains[pt].z), "r": 30.0})
+	seers.append_array(wards.seers_for(pt))
+	fog.update_vision(seers)
 
 
 func _rebuild_grid() -> void:
@@ -684,6 +846,8 @@ func best_ally_near(hero, point: Vector3, rng: float):
 
 
 func heal(src, dst, amount: float) -> void:
+	if net.is_client():
+		return
 	if dst == null or not is_instance_valid(dst) or not dst.alive or amount <= 0.0:
 		return
 	if src != null and is_instance_valid(src) and dst.team != src.team:
@@ -740,7 +904,7 @@ func _waves(delta: float) -> void:
 				for i in types.size():
 					_spawn_queue.append({"t": time + i * 0.9, "team": t, "type": types[i], "lane": lane})
 		if wave_n == 1:
-			hud.announce("Drone waves deployed")
+			announce_all("Drone waves deployed")
 	for i in range(_spawn_queue.size() - 1, -1, -1):
 		var q = _spawn_queue[i]
 		if time >= q.t:
@@ -758,18 +922,28 @@ func _enemy_inhib_dead(t: int, lane: String) -> bool:
 
 
 func _spawn_minion(t: int, type: String, lane: String) -> void:
+	var m = make_minion(t, type, lane, 1.0 + time / 60.0 * 0.035, Vector3.INF)
+	net.ev("spawn_minion", [m.net_id, t, type, lane, float(m.get_meta("_scale_used", 1.0)), m.global_position])
+
+
+func make_minion(t: int, type: String, lane: String, scale: float, pos: Vector3, forced_id: int = -1):
 	var pts: Array = map.lane_path(lane, t)
 	var m = MinionScript.new()
-	var scale := 1.0 + time / 60.0 * 0.035
 	m.setup_minion(t, type, lane, pts, self, scale)
+	m.set_meta("_scale_used", scale)
 	add_child(m)
-	var start: Vector3 = pts[0]
-	var dir: Vector3 = (pts[1] - pts[0]).normalized()
-	var side := Vector3(-dir.z, 0, dir.x)
-	var nav_rid: RID = get_world_3d().navigation_map
-	var sp := NavigationServer3D.map_get_closest_point(nav_rid, start + side * randf_range(-2.5, 2.5))
-	m.global_position = Vector3(sp.x, 0, sp.z)
+	if pos == Vector3.INF:
+		var start: Vector3 = pts[0]
+		var dir: Vector3 = (pts[1] - pts[0]).normalized()
+		var side := Vector3(-dir.z, 0, dir.x)
+		var nav_rid: RID = get_world_3d().navigation_map
+		var sp := NavigationServer3D.map_get_closest_point(nav_rid, start + side * randf_range(-2.5, 2.5))
+		pos = Vector3(sp.x, 0, sp.z)
+	m.global_position = pos
+	m.net_pos = pos
+	register_unit(m, forced_id)
 	units.append(m)
+	return m
 
 
 func _camp_respawns(delta: float) -> void:
@@ -783,7 +957,7 @@ func _camp_respawns(delta: float) -> void:
 						m.queue_free()
 				_fill_camp(rec)
 				if rec.type == "boss":
-					hud.announce("The Colossus has re-activated")
+					announce_all("The Colossus has re-activated")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -791,6 +965,8 @@ func _camp_respawns(delta: float) -> void:
 # ---------------------------------------------------------------------------------------------
 
 func deal_damage(src, dst, amount: float, dtype: int, is_ability: bool) -> void:
+	if net.is_client():
+		return   # only the host resolves damage
 	if dst == null or not is_instance_valid(dst) or not dst.alive:
 		return
 	var dmg := amount
@@ -815,12 +991,22 @@ func deal_damage(src, dst, amount: float, dtype: int, is_ability: bool) -> void:
 	if src != null and is_instance_valid(src) and not is_ability and src.lifesteal > 0.0 and src.alive:
 		src.hp = minf(src.max_hp, src.hp + dealt * src.lifesteal)
 	if player != null and (src == player or dst == player):
-		var col := Color(1, 1, 1) if src == player else Color(1, 0.35, 0.3)
-		if is_ability and src == player:
-			col = Color(0.6, 0.85, 1.0)
-		if dtype == Unit.DmgType.TRUE:
-			col = Color(1, 0.95, 0.7)
-		fx.float_text(dst.global_position + Vector3(0, dst.height + 0.6, 0), str(int(round(dmg))), col, 72 if src == player and dst.kind == Unit.Kind.HERO else 56)
+		var t: Array = _dmg_text(player, src, dst, dmg, dtype, is_ability)
+		fx.float_text(t[0], t[1], t[2], t[3])
+	if net.is_host():
+		for h in heroes:
+			if h.remote_peer > 1 and (src == h or dst == h):
+				net.ev_to(h.remote_peer, "text", _dmg_text(h, src, dst, dmg, dtype, is_ability))
+
+
+## [position, text, colour, size] for the floating number a given player sees.
+func _dmg_text(viewer, src, dst, dmg: float, dtype: int, is_ability: bool) -> Array:
+	var col := Color(1, 1, 1) if src == viewer else Color(1, 0.35, 0.3)
+	if is_ability and src == viewer:
+		col = Color(0.6, 0.85, 1.0)
+	if dtype == Unit.DmgType.TRUE:
+		col = Color(1, 0.95, 0.7)
+	return [dst.global_position + Vector3(0, dst.height + 0.6, 0), str(int(round(dmg))), col, 72 if src == viewer and dst.kind == Unit.Kind.HERO else 56]
 
 
 func spawn_attack_projectile(src, t) -> void:
@@ -1035,13 +1221,22 @@ func _scrap_at(u) -> Vector3:
 
 
 func on_unit_died(u, killer) -> void:
+	if net.is_client():
+		# The host already did the bookkeeping; this copy only needs to disappear.
+		if u.kind == Unit.Kind.MINION:
+			units.erase(u)
+			net_units.erase(u.net_id)
+		return
+	net.ev("died", [u.net_id])
 	var credit = _credited_hero(u, killer)
 	match u.kind:
 		Unit.Kind.MINION:
 			units.erase(u)
+			net_units.erase(u.net_id)
 			if credit != null and killer == credit:
 				credit.gold += u.gold_value
 				credit.cs += 1
+				_scrap_remote(credit, u, u.gold_value)
 				if credit == player:
 					fx.scrap_pop(_scrap_at(u), u.gold_value)
 					sfx.ui("coins", -15.0, 1.2)
@@ -1060,6 +1255,7 @@ func on_unit_died(u, killer) -> void:
 					cx = u.xp_value
 				credit.gold += cg
 				credit.gain_xp(cx)
+				_scrap_remote(credit, u, cg, u.ctype == "boss")
 				if credit == player:
 					fx.scrap_pop(_scrap_at(u), cg, u.ctype == "boss")
 					sfx.ui("coins", -12.0, 1.1)
@@ -1074,14 +1270,13 @@ func on_unit_died(u, killer) -> void:
 					if D.CAMPS[rec.type].get("buff", false):
 						credit.buffs["power_cell"] = {"t": 90.0}
 						credit.recompute()
-						if credit.team == player.team:
-							hud.announce("%s claimed a Power Cell" % credit.display_name)
+						announce_team(credit.team, "%s claimed a Power Cell" % credit.display_name, "")
 					if D.CAMPS[rec.type].get("boss", false):
 						for h in heroes:
 							if h.team == credit.team and h.alive:
 								h.buffs["colossus"] = {"t": 150.0}
 								h.gold += 250
-						hud.announce(("Your" if credit.team == player.team else "Enemy") + " team destroyed the Colossus!")
+						announce_team(credit.team, "Your team destroyed the Colossus!", "Enemy team destroyed the Colossus!")
 		Unit.Kind.HERO:
 			u.deaths += 1
 			var killer_team: int = 1 - u.team
@@ -1094,11 +1289,12 @@ func on_unit_died(u, killer) -> void:
 			if not first_blood:
 				bounty += 100
 				first_blood = true
-				hud.announce("FIRST BLOOD")
+				announce_all("FIRST BLOOD")
 			if credit != null:
 				credit.kills += 1
 				credit.gold += bounty
 				credit.gain_xp(int(u.level * 40 + 60))
+				_scrap_remote(credit, u, bounty, true)
 				if credit == player:
 					fx.scrap_pop(_scrap_at(u), bounty, true)
 			for a in assisters:
@@ -1106,14 +1302,20 @@ func on_unit_died(u, killer) -> void:
 				a.gold += int(150.0 / maxf(1, assisters.size()))
 				a.gain_xp(int(u.level * 25 + 30))
 			hud.kill_feed(credit, u, assisters.size())
+			net.ev("feed", [net.id_of(credit), u.net_id, assisters.size()])
 			if u == player:
 				hud.announce("You have been destroyed")
 			elif credit == player:
 				hud.announce("You destroyed %s" % u.display_name)
+			if u.remote_peer > 1:
+				net.ev_to(u.remote_peer, "say", ["You have been destroyed"])
+			elif credit != null and credit.remote_peer > 1:
+				net.ev_to(credit.remote_peer, "say", ["You destroyed %s" % u.display_name])
 			u.recent_hero_hits.clear()
 		Unit.Kind.STRUCTURE:
 			if credit != null:
 				credit.gold += u.gold_value
+				_scrap_remote(credit, u, u.gold_value, true)
 				if credit == player:
 					fx.scrap_pop(_scrap_at(u), u.gold_value, true)
 					sfx.ui("coins", -8.0, 0.9)
@@ -1123,10 +1325,29 @@ func on_unit_died(u, killer) -> void:
 			if u.skind == "nexus":
 				_game_over(1 - u.team)
 			else:
-				var ours: bool = u.team == player.team if player else false
 				var what: String = "turret" if u.is_turret() else "reactor"
-				hud.announce(("Your %s has been destroyed" if ours else "Enemy %s destroyed") % what)
+				announce_team(u.team, "Your %s has been destroyed" % what, "Enemy %s destroyed" % what)
 			update_structure_vulnerability()
+
+
+## A friend who earned the scrap sees the pop over the unit, same as the host does.
+func _scrap_remote(credit, u, value: int, big: bool = false) -> void:
+	if credit != null and credit.remote_peer > 1:
+		net.ev_to(credit.remote_peer, "scrap", [_scrap_at(u), value, big])
+
+
+## Messages everyone sees.
+func announce_all(text: String) -> void:
+	hud.announce(text)
+	net.ev("say", [text])
+
+
+## Messages worded from each side's point of view: `ours` for the subject's team, `theirs` for the rest.
+func announce_team(subject_team: int, ours: String, theirs: String) -> void:
+	var txt: String = ours if player == null or subject_team == player.team else theirs
+	if txt != "":
+		hud.announce(txt)
+	net.ev("say2", [subject_team, ours, theirs])
 
 
 func _share_xp(u, to_team: int) -> void:
@@ -1188,6 +1409,7 @@ func respawn_hero(h) -> void:
 
 
 func finish_recall(h) -> void:
+	net.ev("recall_done", [h.net_id])
 	fx.recall_cancel(h)
 	fx.blink(h.global_position, D.TEAM_COLORS[h.team])
 	h.global_position = h.spawn_point
@@ -1198,6 +1420,7 @@ func finish_recall(h) -> void:
 
 
 func on_level_up(h) -> void:
+	net.ev("level", [h.net_id])
 	fx.level_up(h)
 	if h == player:
 		hud.on_player_level()
@@ -1261,7 +1484,24 @@ func on_ability_cast(h, slot: String) -> void:
 			sfx.at("steam", p, -6.0)
 
 
+## The host closed the game or the connection dropped: stop the match and go back to the title.
+func _host_lost() -> void:
+	if not started:
+		return
+	over = true
+	hud.announce("The host left the game")
+	await get_tree().create_timer(3.0).timeout
+	get_tree().reload_current_scene()
+
+
+func net_game_over(win_team: int) -> void:
+	over = true
+	winner = win_team
+	hud.show_game_over(win_team == player.team)
+
+
 func _game_over(win_team: int) -> void:
+	net.ev("over", [win_team])
 	over = true
 	winner = win_team
 	if _simtest > 0.0:
@@ -1373,6 +1613,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				attack_move = true
 				hud.set_cursor_attack(true)
 			KEY_S:
+				if player.net_remote():
+					net.send_cmd("stop", [])
 				player.stop()
 			KEY_B:
 				player.start_recall()
@@ -1398,7 +1640,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					begin_ward_aim()
 			KEY_F:
-				if not wards.strike_near(player):
+				if player.net_remote():
+					net.send_cmd("wardhit", [])
+				elif not wards.strike_near(player):
 					hud.toast("No enemy ward in reach")
 			KEY_ESCAPE:
 				if ward_aim:
@@ -1432,6 +1676,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					# "Don't touch this one": stop hitting it and never auto-acquire it again
 					# until it's clicked directly or something else is clicked.
 					player.ignored = u
+					if player.net_remote():
+						net.send_cmd("ignore", [u.net_id])
 					if player.target == u:
 						player.stop()
 					hud.toast("Ignoring %s" % u.display_name)
@@ -1457,6 +1703,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				var t = best_target_near(player, p2, 60.0, false)
 				if t != null and Vector2(t.global_position.x - p2.x, t.global_position.z - p2.z).length() < 10.0:
 					player.order_attack(t)
+				elif player.net_remote():
+					net.send_cmd("amove", [p2])
 				else:
 					player.order_move(p2)
 					player.attack_move = true
@@ -1477,6 +1725,13 @@ func begin_ward_aim() -> void:
 
 func place_ward_at_cursor() -> void:
 	ward_aim = false
+	if player.net_remote():
+		if wards.can_place(player):
+			net.send_cmd("ward", [ground_point(get_viewport().get_mouse_position())])
+			hud.toast("Watch-lantern placed")
+		else:
+			hud.toast("No watch-lanterns ready")
+		return
 	if wards.place(player, ground_point(get_viewport().get_mouse_position())):
 		hud.toast("Watch-lantern placed (%d left)" % wards.charges_of(player).n)
 	else:
@@ -1502,3 +1757,72 @@ func _cast_aimed(slot: String) -> void:
 
 func _click_marker(p: Vector3, col: Color = Color(0.4, 1.0, 0.5)) -> void:
 	fx.telegraph(p, 0.9, 0.3, col)
+
+
+# ---------------------------------------------------------------------------------------------
+# Online lobby
+# ---------------------------------------------------------------------------------------------
+
+func open_lobby(hosting: bool, address: String = "") -> void:
+	if lobby_ui:
+		lobby_ui.queue_free()
+	lobby_ui = LobbyScript.new()
+	lobby_ui.setup(self, hosting, address)
+	hud.root.add_child(lobby_ui)
+
+
+## Debug: --host --expect=N starts a match when N friends have joined; --join=IP connects to one.
+func _run_net_test() -> void:
+	net.my_name = "Test%d" % (randi() % 90 + 10)
+	net.my_hero = autostart if autostart != "" else "vanguard"
+	if _net_test == "host":
+		if not net.host_game():
+			print("HOST FAILED ", net.info)
+			get_tree().quit()
+			return
+		print("HOSTING; waiting for %d friend(s)" % _net_expect)
+		while net.lobby.size() < _net_expect + 1:
+			await get_tree().create_timer(0.3).timeout
+		await get_tree().create_timer(1.0).timeout
+		net.host_start()
+		if _botplayer:
+			player.bot = BotScript.new()
+			player.bot.setup(player, self)
+	else:
+		net.join_failed.connect(func(m):
+			print("JOIN FAILED ", m)
+			get_tree().quit())
+		net.host_lost.connect(func():
+			print("HOST LOST")
+			get_tree().quit())
+		net.join_game(_net_test)
+		print("JOINING ", _net_test)
+
+
+var _drive_t := 2.0
+var _drive_n := 0
+
+
+## Debug: a scripted friend that walks up the middle lane and fires its abilities.
+func _net_drive(delta: float) -> void:
+	if player == null or not player.alive:
+		return
+	_drive_t -= delta
+	if _drive_t > 0.0:
+		return
+	_drive_t = 2.5
+	_drive_n += 1
+	for sl in ["Q", "W", "E"]:
+		if player.can_rank_up(sl):
+			player.rank_up(sl)
+	if _drive_n == 1:
+		player.buy("ball1" if player.spec.frame in ["artillery", "marksman", "crawler", "aero"] else "melee1")
+	var dir := -1.0 if player.team == 0 else 1.0
+	var tgt := Vector3(player.global_position.x * 0.5, 0, 90.0 * dir * 0.35 * float(_drive_n % 4 + 1))
+	player.order_move(tgt)
+	if _drive_n % 2 == 0:
+		var e = best_target_near(player, player.global_position, 30.0, true)
+		if e != null:
+			player.cast("Q", e.global_position, e)
+	if _drive_n == 3:
+		player.start_recall()

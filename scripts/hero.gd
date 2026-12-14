@@ -33,6 +33,7 @@ var spec: Dictionary = {}
 var level := 1
 var xp := 0
 var gold := D.START_GOLD
+var _gold_acc := 0.0           # passive scrap earned but not yet a whole piece
 var skill_points := 1
 var ranks := {"Q": 0, "W": 0, "E": 0, "R": 0}
 var cds := {"Q": 0.0, "W": 0.0, "E": 0.0, "R": 0.0}
@@ -49,6 +50,7 @@ var respawn_t := 0.0
 var recall_t := -1.0
 var active_cd := {}
 var is_player := false
+var remote_peer := 0            # online: the friend who drives this hero (host side), else 0
 var role := "mid"
 var bot = null                  # bot brain (bot.gd) or null
 var dash = null                 # {from, to, t, dur, on_end: Callable}
@@ -207,6 +209,8 @@ func _play_attack() -> void:
 # ---------------------------------------------------------------------------------------------
 
 func recompute() -> void:
+	if game != null and game.net.is_client():
+		return   # a client's stats come from the host (net_apply_detail)
 	var L := float(level - 1)
 	bonus = {"hp": 0.0, "ad": 0.0, "ap": 0.0, "armor": 0.0, "as": 0.0, "speed": 0.0, "cdr": 0.0, "regen": 0.0, "energy": 0.0, "lifesteal": 0.0}
 	for id in items:
@@ -252,7 +256,7 @@ var ignored = null   # unit the player marked "don't touch" (Shift + right-click
 ## Player mechs auto-acquire like League: when idle (or attack-moving) shoot the nearest enemy
 ## in range. Bots choose targets in bot.gd.
 func _think(_delta: float) -> void:
-	if not is_player or target != null:
+	if not (is_player or remote_peer != 0) or target != null:
 		return
 	if has_goal and not attack_move:
 		return
@@ -310,6 +314,11 @@ func can_rank_up(slot: String) -> bool:
 
 
 func rank_up(slot: String) -> bool:
+	if net_remote():
+		if can_rank_up(slot):
+			game.net.send_cmd("rank", [slot])
+			return true
+		return false
 	if not can_rank_up(slot):
 		return false
 	ranks[slot] += 1
@@ -345,16 +354,29 @@ func can_cast(slot: String) -> bool:
 	return energy >= float(spec.abilities[slot].get("cost", 0))
 
 
+## Online client: this hero is the one I drive, so my orders go to the host instead of running here.
+func net_remote() -> bool:
+	var nm = game.get("net") if game != null else null
+	return nm != null and nm.is_client() and self == game.player
+
+
 func cast(slot: String, point: Vector3, unit = null) -> bool:
 	if not can_cast(slot):
 		return false
+	if net_remote():
+		game.net.send_cmd("cast", [slot, point, unit.net_id if unit != null else -1])
+		return true
 	cancel_recall()
 	if recast.has(slot):
 		Abilities.recast(self, slot)
 		cds[slot] = cooldown_of(slot)
 		game.on_ability_cast(self, slot)
+		if game.net.is_host():
+			game.net.ev("cast", [net_id, slot, point, unit.net_id if unit != null else -1])
 		return true
 	var ok: bool = Abilities.cast(self, slot, point, unit)
+	if ok and game.net.is_host():
+		game.net.ev("cast", [net_id, slot, point, unit.net_id if unit != null else -1])
 	if ok:
 		energy -= float(spec.abilities[slot].get("cost", 0))
 		cds[slot] = cooldown_of(slot)
@@ -365,6 +387,17 @@ func cast(slot: String, point: Vector3, unit = null) -> bool:
 			cds[slot] = 0.3   # second press available almost immediately
 		game.on_ability_cast(self, slot)
 	return ok
+
+
+## A client replays a cast the host already resolved: same effects and sounds, no cost or damage.
+func cast_visual(slot: String, point: Vector3, unit = null) -> void:
+	if not alive or not spec.abilities.has(slot):
+		return
+	if recast.has(slot):
+		Abilities.recast(self, slot)
+	else:
+		Abilities.cast(self, slot, point, unit)
+	game.on_ability_cast(self, slot)
 
 
 ## A pending recast ran out (or was jammed): the ability goes on its full cooldown.
@@ -448,6 +481,9 @@ func can_buy(item_id: String) -> String:
 func buy(item_id: String) -> bool:
 	if can_buy(item_id) != "":
 		return false
+	if net_remote():
+		game.net.send_cmd("buy", [item_id])
+		return true
 	var it: Dictionary = D.ITEMS[item_id]
 	gold -= price_for(item_id)
 	if item_id == "lantern":
@@ -514,6 +550,9 @@ func _sync_hardware() -> void:
 func use_active(id: String) -> bool:
 	if not alive or items.find(id) < 0 or not D.ITEMS.has(id):
 		return false
+	if net_remote():
+		game.net.send_cmd("active", [id])
+		return true
 	var it: Dictionary = D.ITEMS[id]
 	if not it.has("active"):
 		return false
@@ -561,6 +600,9 @@ func use_active(id: String) -> bool:
 func sell(index: int) -> void:
 	if index < 0 or index >= items.size() or not game.in_fountain(self):
 		return
+	if net_remote():
+		game.net.send_cmd("sell", [index])
+		return
 	var id: String = items[index]
 	gold += int(D.ITEMS[id].cost * 0.6)
 	items.remove_at(index)
@@ -570,6 +612,9 @@ func sell(index: int) -> void:
 
 ## Use a consumable from the item bar (repair kit / boiler tonic / overpressure draught).
 func use_consumable(id: String) -> void:
+	if net_remote():
+		game.net.send_cmd("use", [id])
+		return
 	if id == "repair":
 		use_repair()
 		return
@@ -598,6 +643,9 @@ func use_consumable(id: String) -> void:
 func use_repair() -> void:
 	var i := items.find("repair")
 	if i < 0 or repair_t > 0 or not alive:
+		return
+	if net_remote():
+		game.net.send_cmd("use", ["repair"])
 		return
 	items.remove_at(i)
 	repair_t = 10.0
@@ -737,6 +785,83 @@ func tick(delta: float) -> void:
 	super.tick(delta)
 
 
+## Client puppet: timers that only matter for display, animation, and any dash being replayed.
+func puppet_tick(delta: float) -> void:
+	if exhaust:
+		exhaust.rotation.y = facing
+		exhaust.visible = alive
+		if exhaust_fx:
+			exhaust_fx.speed_scale = 1.6 if _net_speed > 0.8 else 0.8
+	for s in SLOTS:
+		cds[s] = maxf(0.0, cds[s] - delta)
+	for k in active_cd.keys():
+		active_cd[k] = maxf(0.0, float(active_cd[k]) - delta)
+	if not alive:
+		respawn_t = maxf(0.0, respawn_t - delta)
+		return
+	energy = minf(max_energy, energy + energy_regen * delta)
+	if recall_t >= 0.0:
+		recall_t += delta
+	for sl in recast.keys():
+		recast[sl].t -= delta
+		if recast[sl].t <= 0.0:
+			end_recast(sl)
+	if dash != null:
+		_tick_dash(delta)
+		return
+	if channel_t > 0.0:
+		channel_t -= delta
+		_play("Idle")
+		return
+	super.puppet_tick(delta)
+
+
+func net_apply_detail(d: Dictionary) -> void:
+	level = d.lv
+	xp = d.xp
+	gold = d.g
+	skill_points = d.sp
+	ranks = d.rk
+	cds = d.cd
+	active_cd = d.ac
+	energy = d.en
+	max_energy = d.me
+	kills = d.k
+	deaths = d.d
+	assists = d.a
+	cs = d.cs
+	respawn_t = d.rs
+	recall_t = d.rc
+	repair_t = d.rp
+	ad = d.ad
+	ap = d.ap
+	armor = d.ar
+	attack_speed = d.as
+	attack_range = d.rg
+	move_speed = d.sp2
+	hp_regen = d.rg2
+	cdr = d.cdr
+	lifesteal = d.ls
+	energy_regen = d.er
+	bonus = d.bn
+	var old_items := items.duplicate()
+	items = d.it
+	for id in items:
+		if not id in old_items and D.ITEMS.has(id) and D.ITEMS[id].family != "consumable":
+			mount_hardware(id)
+	if items.size() < old_items.size():
+		_sync_hardware()
+	for k in buffs.keys():
+		if not d.bf.has(k):
+			buffs.erase(k)
+	for k in d.bf:
+		if buffs.has(k):
+			buffs[k]["t"] = d.bf[k]
+		else:
+			buffs[k] = {"t": d.bf[k]}
+	game.wards.charges_of(self).n = d.wn
+
+
 func _tick_dash(delta: float) -> void:
 	dash.t += delta
 	var k := clampf(dash.t / dash.dur, 0.0, 1.0)
@@ -789,6 +914,11 @@ func start_dash(to: Vector3, dur: float, arc: float = 0.0, on_end = null, on_ste
 func start_recall() -> void:
 	if not alive or recall_t >= 0.0:
 		return
+	if net_remote():
+		game.net.send_cmd("recall", [])
+		return
+	if game.net.is_host():
+		game.net.ev("recall", [net_id, true])
 	stop()
 	recall_t = 0.0
 	_play("Idle")
@@ -799,6 +929,8 @@ func cancel_recall() -> void:
 	if recall_t >= 0.0:
 		recall_t = -1.0
 		game.fx.recall_cancel(self)
+		if game.net.is_host():
+			game.net.ev("recall", [net_id, false])
 
 
 ## The second sword (the skirmish frame bolts one blade on each side). Hidden until dual_level.
@@ -861,11 +993,18 @@ func _cleave(primary, fraction: float, arc: float) -> void:
 
 
 func order_move(p: Vector3) -> void:
+	if net_remote():
+		game.net.send_cmd("move", [p])
+		return
 	cancel_recall()
 	super.order_move(p)
 
 
 func order_attack(o) -> void:
+	if net_remote():
+		if o != null:
+			game.net.send_cmd("attack", [o.net_id])
+		return
 	cancel_recall()
 	if o != null and o == ignored:
 		ignored = null   # clicking it deliberately lifts the "don't touch"
@@ -894,7 +1033,7 @@ func take_damage(amount: float, src) -> float:
 
 
 func die(killer) -> void:
-	if not alive:
+	if not net_may_die() or not alive:
 		return
 	cancel_recall()
 	dash = null
