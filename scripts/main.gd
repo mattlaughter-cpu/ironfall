@@ -994,6 +994,10 @@ func deal_damage(src, dst, amount: float, dtype: int, is_ability: bool) -> void:
 	var dealt: float = dst.take_damage(dmg, src)
 	if src != null and is_instance_valid(src) and src.kind == Unit.Kind.HERO and dst.kind == Unit.Kind.HERO:
 		src.set_meta("hero_dmg", src.get_meta("hero_dmg", 0.0) + dealt)
+	if src != null and is_instance_valid(src) and not is_ability and src.kind == Unit.Kind.HERO and dst.alive and dst.kind != Unit.Kind.STRUCTURE:
+		var hs: float = minf(0.4, float(src.bonus.get("hit_slow", 0.0)))
+		if hs > 0.0:
+			dst.apply_slow(hs, 1.5)
 	if src != null and is_instance_valid(src) and not is_ability and src.lifesteal > 0.0 and src.alive:
 		src.hp = minf(src.max_hp, src.hp + dealt * src.lifesteal)
 	if player != null and (src == player or dst == player):

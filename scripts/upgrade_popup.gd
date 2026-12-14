@@ -100,8 +100,8 @@ func show_item(hero, item_id: String) -> void:
 	var parts := []
 	for k in it.stats:
 		var v = it.stats[k]
-		var label: String = {"hp": "HP", "ad": "ATK", "ap": "POWER", "armor": "ARMOR", "as": "ATK SPD", "speed": "MOVE", "cdr": "COOLDOWN", "regen": "REGEN", "energy": "ENERGY", "lifesteal": "LIFESTEAL"}.get(k, k.to_upper())
-		if k in ["as", "cdr", "lifesteal"]:
+		var label: String = {"hp": "HP", "ad": "ATK", "ap": "POWER", "armor": "ARMOR", "as": "ATK SPD", "speed": "MOVE", "cdr": "COOLDOWN", "regen": "REGEN", "energy": "ENERGY", "lifesteal": "LIFESTEAL", "hit_slow": "SLOW ON HIT"}.get(k, k.to_upper())
+		if k in ["as", "cdr", "lifesteal", "hit_slow"]:
 			parts.append("+%d%% %s" % [int(round(v * 100)), label])
 		else:
 			parts.append("+%s %s" % [str(v), label])

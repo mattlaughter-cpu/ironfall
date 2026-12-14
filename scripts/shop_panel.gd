@@ -19,10 +19,10 @@ const FAMILY_COLORS := {
 	"mobility": Color(0.6, 0.95, 0.85), "core": Color(0.85, 0.55, 1.0), "mend": Color(0.55, 0.95, 0.7),
 }
 const STAT_NAMES := {"hp": "Hull (HP)", "ad": "Attack", "ap": "Power", "armor": "Armour", "as": "Attack speed",
-	"speed": "Move speed", "cdr": "Cooldowns", "regen": "Repair /s", "energy": "Energy", "lifesteal": "Lifesteal", "heal": "Healing"}
+	"speed": "Move speed", "cdr": "Cooldowns", "regen": "Repair /s", "energy": "Energy", "lifesteal": "Lifesteal", "heal": "Healing", "hit_slow": "Slow on hit"}
 
 const SHORT_STATS := {"hp": "hull", "ad": "attack", "ap": "power", "armor": "armour", "as": "atk speed",
-	"speed": "move", "cdr": "cooldowns", "regen": "repair/s", "energy": "energy", "lifesteal": "lifesteal", "heal": "healing"}
+	"speed": "move", "cdr": "cooldowns", "regen": "repair/s", "energy": "energy", "lifesteal": "lifesteal", "heal": "healing", "hit_slow": "slow on hit"}
 
 var hud
 var game
@@ -43,7 +43,7 @@ var _last_click := {"id": "", "t": 0}
 
 static func fmt_stat(k: String, v) -> String:
 	match k:
-		"as", "cdr", "lifesteal", "heal":
+		"as", "cdr", "lifesteal", "heal", "hit_slow":
 			return "+%d%%" % int(round(float(v) * 100.0))
 		"speed":
 			return "+%.1f" % float(v)
