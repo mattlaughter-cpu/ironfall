@@ -150,7 +150,7 @@ const HEROES := {
 		"name": "DEADEYE", "title": "Automaton Marksman", "model": "RobotExpressive", "rig": "robot", "frame": "marksman",
 		"role": "Ranged sniper · bot / mid", "melee": false,
 		"hp": 520.0, "hp_lvl": 84.0, "ad": 63.0, "ad_lvl": 4.4, "armor": 19.0, "armor_lvl": 3.0,
-		"as": 0.58, "as_lvl": 0.022, "range": 15.0, "speed": 9.6, "regen": 2.2,
+		"as": 0.58, "as_lvl": 0.022, "windup": 0.14, "range": 15.0, "speed": 9.6, "regen": 2.2,
 		"energy": 300.0, "energy_lvl": 42.0, "scale": 0.8,
 		"anim_attack": "Idle", "anim_run": "Running",
 		"abilities": {

@@ -33,6 +33,7 @@ var projectile_speed := 40.0
 var alive := true
 var target = null             # Unit
 var attack_cd := 0.0
+var windup_frac := 0.3       # wind-up as a fraction of the attack interval (lower = shot leaves sooner)
 var windup := -1.0            # >=0 while an attack is winding up
 var move_goal := Vector3.ZERO
 var has_goal := false
@@ -261,7 +262,7 @@ func _attack_step(delta: float) -> void:
 			_play_idle()
 		return
 	windup += delta
-	var wind_time := 0.3 / maxf(attack_speed, 0.2)
+	var wind_time := windup_frac / maxf(attack_speed, 0.2)
 	if windup >= wind_time:
 		windup = -1.0
 		attack_cd = 1.0 / maxf(attack_speed, 0.1)

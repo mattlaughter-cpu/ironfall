@@ -460,7 +460,7 @@ func c_ev(kind: String, args: Array) -> void:
 			src._net_atk = 0.4
 			src._play_attack()
 			if t != null:
-				var wt := 0.3 / maxf(src.attack_speed, 0.2)
+				var wt: float = src.windup_frac / maxf(src.attack_speed, 0.2)
 				get_tree().create_timer(wt).timeout.connect(_release_later.bind(args[0], args[1]))
 		"fire":
 			var s = unit_of(args[0])

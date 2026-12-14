@@ -68,6 +68,7 @@ var _model_scale := 0.6
 func setup_hero(id: String, t: int, g: Node) -> void:
 	hero_id = id
 	spec = D.HEROES[id]
+	windup_frac = float(spec.get("windup", 0.3))
 	team = t
 	kind = Kind.HERO
 	display_name = spec.name
