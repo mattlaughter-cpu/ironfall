@@ -13,7 +13,7 @@ const D = preload("res://scripts/data.gd")
 const Unit = preload("res://scripts/unit.gd")
 
 const PORT := 7777
-const VERSION := "1.9.0"
+const VERSION := "1.10.0"
 const SNAP_HZ := 15.0
 const DETAIL_HZ := 5.0
 const MAX_FRIENDS := 9

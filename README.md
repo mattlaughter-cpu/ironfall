@@ -122,7 +122,7 @@ which family drives which slot are in `scripts/kits.gd` (`KITS`).
 
 ## Recent additions
 
-- **Lane gates:** from 2:00, then every 7 minutes, the iron gates on the top and bot corners unlock. Stand on one to capture it (contested if both teams are there). Holding a gate swings the doors and opens a cobbled shortcut that skips the far corner of that L. Diamonds on the minimap: dark locked, gold contestable, team colour held.
+- **Lane gates:** minions on top and bot take the short canal-cut by default. The top gate unlocks at 2:00, the bot gate at 3:00, then each repeats every 7 minutes. A HUD timer counts down; an announcement fires 30 seconds before each unlock. Stand on a gate to capture it (paused if both teams are there). Diamonds on the minimap: dark locked, gold contestable, team colour held.
 - **Watch-lantern wards (4 or G):** place a clockwork lantern up to 9 m away. It reveals a 15 m radius for 150 s and lights the area around it. You hold 2 charges, each recharging in 80 s. Enemy wards show up when you stand next to one; press **F** to smash it.
 - **Rockets:** towers fire steam rockets from four-tube pods. Longbow's basic attacks are mini rockets with light splash damage, **Rocket Lance** (Q) fires a heavy rocket that explodes on hit, and **Rocket Barrage** (R) rains rockets onto the target area.
 - **Victorian city:** brick and stucco buildings with slate roofs and gaslit sash windows. A grand quarter surrounds each base (clock towers, copper cupolas, automatons) and industrial slums fill the middle (factories, smokestacks, coal smoke). Also added: iron bridges over the canal, derailed locomotives, steam carriages, gliders and airships.

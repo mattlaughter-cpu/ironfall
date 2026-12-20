@@ -926,8 +926,7 @@ func _tick_dash(delta: float) -> void:
 func start_dash(to: Vector3, dur: float, arc: float = 0.0, on_end = null, on_step = null, forced: bool = false) -> void:
 	if root_t > 0.0 and not forced:
 		return
-	var map_rid: RID = game.get_world_3d().navigation_map
-	to = NavigationServer3D.map_get_closest_point(map_rid, to)
+	to = Abilities._stop_at_wall(game, global_position, to)
 	to.y = 0
 	var d := {"from": global_position, "to": to, "t": 0.0, "dur": dur, "arc": arc}
 	if on_end != null:

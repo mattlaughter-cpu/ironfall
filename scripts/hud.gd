@@ -23,6 +23,7 @@ var top_label: Label
 var clock_label: Label
 var announce_label: Label
 var capture_label: Label
+var gate_timer_label: Label
 var toast_label: Label
 var feed: VBoxContainer
 var bottom: Control
@@ -205,6 +206,10 @@ func _build_top() -> void:
 	p.add_child(h)
 	top_label = _label(h, "0  ⚔  0", 24)
 	clock_label = _label(h, "00:00", 20, C_DIM)
+	gate_timer_label = _label(root, "", 16, C_GOLD)
+	_anchor(gate_timer_label, Control.PRESET_CENTER_TOP, Vector2(-280, 44))
+	gate_timer_label.custom_minimum_size = Vector2(560, 0)
+	gate_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	buff_label = _label(root, "", 15, C_GOLD)
 	buff_label.position = Vector2(16, 12)
 
@@ -729,6 +734,7 @@ func _process(delta: float) -> void:
 		_fill_scoreboard()
 	minimap.queue_redraw()
 	_update_capture()
+	_update_gate_timer()
 	_update_aim()
 	if tooltip.visible:
 		tooltip.position = get_viewport().get_mouse_position() + Vector2(18, -tooltip.size.y - 10)
@@ -837,6 +843,31 @@ func _update_capture() -> void:
 	var bar := "".lpad(n, "█") + "".lpad(12 - n, "·")
 	var who := "CONTESTED" if p0 > 0.02 and p1 > 0.02 else ("capturing" if frac > 0.02 else "stand here")
 	capture_label.text = "%s-lane gate  [%s]  %s" % [g.lane.to_upper(), bar, who]
+
+
+func _fmt_gate(g: Dictionary, now: float) -> String:
+	var name: String = str(g.lane).to_upper()
+	if g.state == "contest":
+		return "%s LIVE" % name
+	if g.state == "open" and int(g.owner) >= 0:
+		var hold: String = "BLUE" if int(g.owner) == 0 else "RED"
+		var secs := int(ceil(game.gates.until_contest(g, now)))
+		return "%s %s  %d:%02d" % [name, hold, secs / 60, secs % 60]
+	var secs2 := int(ceil(game.gates.until_contest(g, now)))
+	return "%s %d:%02d" % [name, secs2 / 60, secs2 % 60]
+
+
+func _update_gate_timer() -> void:
+	if gate_timer_label == null or game == null or game.gates == null:
+		return
+	if not game.started or game.over:
+		gate_timer_label.text = ""
+		return
+	var now: float = game.time
+	var parts: PackedStringArray = PackedStringArray()
+	for gt in game.gates.gates:
+		parts.append(_fmt_gate(gt, now))
+	gate_timer_label.text = "  ·  ".join(parts)
 
 
 func kill_feed(killer, victim, assists: int) -> void:

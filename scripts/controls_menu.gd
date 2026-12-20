@@ -53,7 +53,7 @@ const SECTIONS := [
 		["2", "Drink a boiler tonic (energy + HP)"],
 		["3", "Drink an overpressure draught (+ATK/POWER)"],
 		["4 / G", "Aim a watch-lantern ward; press again or LMB to place"],
-		["Lane gates", "From 2:00, then every 7 min: stand on a top/bot corner gate to capture it. Holding it opens a shortcut that skips the far corner"],
+		["Lane gates", "Top unlocks at 2:00, bot at 3:00, then each every 7 min. Minions already take the short cut; stand on a gate to capture it. HUD shows a countdown"],
 		["Pickups", "Walk onto a green repair cube (heals 30% HP) or a blue fuel cube (refills 40% energy); they respawn after 60s"],
 		["F", "Smash an enemy ward within reach"],
 		["LMB", "Item slot: use a consumable or an active (snare / stun) · in shop: sell"],

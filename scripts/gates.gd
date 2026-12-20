@@ -1,15 +1,18 @@
 extends Node
-## Contestable lane gates on the top and bot corners. After 2:00 they open for capture every
-## 7 minutes. The team that holds one swings the doors and a NavigationLink cuts the long corner.
-## Built into the map before the nav bake so the closed door is a hole in the mesh.
+## Contestable lane gates on the top and bot cuts. Minions already take the short route;
+## standing on a gate captures it for map control. Top unlocks at 2:00, bot at 3:00, then
+## each repeats every 7 minutes. Built into the map before the nav bake with the doors open
+## so the short path is in the mesh from minute zero.
 
 const D = preload("res://scripts/data.gd")
 const Steam = preload("res://scripts/steam.gd")
 const Vic = preload("res://scripts/victorian.gd")
 const Unit = preload("res://scripts/unit.gd")
 
-const FIRST := 120.0
+const FIRST_TOP := 120.0
+const FIRST_BOT := 180.0
 const PERIOD := 420.0
+const WARN := 30.0
 const CAPTURE := 8.5
 const ZONE := 7.5
 
@@ -88,6 +91,8 @@ static func _one(map_node, spec: Dictionary, brick, stone, roof, iron, brass) ->
 		for k in 3:
 			Steam.box(hinge, Vector3(0.28, 0.12, 5.1), Vector3(0, 0.7 + k * 1.3, -sgn2 * 2.55), brass)
 		Steam.sphere(hinge, 0.16, Vector3(0.2, 2.3, -sgn2 * 0.4), brass)
+		# Default path is the cut: doors start open.
+		hinge.rotation.y = across + 1.85 * (1.0 if sgn2 < 0.0 else -1.0)
 		leaves.append(hinge)
 	# Capture ring on the cobbles.
 	var ring := MeshInstance3D.new()
@@ -108,9 +113,9 @@ static func _one(map_node, spec: Dictionary, brick, stone, roof, iron, brass) ->
 	group.add_child(ring)
 	var lamp := Steam.sphere(group, 0.28, mid + Vector3(0, 4.7, 0), Steam.glow(Color(0.9, 0.75, 0.35), 3.0))
 	lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Closed-door collider (baked into the navmesh as a hole). Disabled when the gate opens.
+	# Door collider stays off so the short path bakes into the navmesh. Capture is control, not a lock.
 	var body := StaticBody3D.new()
-	body.collision_layer = 1
+	body.collision_layer = 0
 	body.collision_mask = 0
 	body.position = mid + Vector3(0, 2.2, 0)
 	body.rotation.y = across
@@ -121,10 +126,10 @@ static func _one(map_node, spec: Dictionary, brick, stone, roof, iron, brass) ->
 	body.add_child(cs)
 	body.set_meta("nosym", true)
 	map_node.static_root.add_child(body)
-	# Link across the hole; off until captured.
+	# Link kept enabled; there is no baked hole to bridge.
 	var link := NavigationLink3D.new()
 	link.bidirectional = true
-	link.enabled = false
+	link.enabled = true
 	link.start_position = mid - along * 7.0 + Vector3(0, 0.2, 0)
 	link.end_position = mid + along * 7.0 + Vector3(0, 0.2, 0)
 	link.set_meta("nosym", true)
@@ -142,48 +147,33 @@ func setup(g, built: Array) -> void:
 	gates = built
 
 
-func is_open(lane: String) -> bool:
-	for g in gates:
-		if g.lane == lane and g.state == "open":
-			return true
-	return false
+func is_open(_lane: String) -> bool:
+	return true
 
 
-func splice_path(pts: Array, lane: String) -> Array:
-	if not is_open(lane):
-		return pts
-	var cut = null
-	for g in gates:
-		if g.lane == lane:
-			cut = g
-			break
-	if cut == null:
-		return pts
-	# The original L-corner is the waypoint nearest the far elbow.
-	var far := Vector3(-92, 0, -92) if lane == "top" else Vector3(92, 0, 92)
-	var out: Array = []
-	for p in pts:
-		if Vector2(p.x - far.x, p.z - far.z).length() < 8.0:
-			# arriving along the first arm, then leaving along the second
-			if out.is_empty() or Vector2(out[-1].x - cut.a.x, out[-1].z - cut.a.z).length() < Vector2(out[-1].x - cut.b.x, out[-1].z - cut.b.z).length():
-				out.append(cut.a)
-				out.append(cut.b)
-			else:
-				out.append(cut.b)
-				out.append(cut.a)
-		else:
-			out.append(p)
-	return out if out.size() >= 2 else pts
+func splice_path(pts: Array, _lane: String) -> Array:
+	return pts
 
 
-func next_contest_at(now: float) -> float:
-	if now < FIRST:
-		return FIRST
-	var k := int(floor((now - FIRST) / PERIOD))
-	var t := FIRST + float(k) * PERIOD
+func _first(g: Dictionary) -> float:
+	return FIRST_TOP if str(g.lane) == "top" else FIRST_BOT
+
+
+func next_contest_at(g: Dictionary, now: float) -> float:
+	var first := _first(g)
+	if now < first:
+		return first
+	var k := int(floor((now - first) / PERIOD))
+	var t := first + float(k) * PERIOD
 	if now >= t - 0.05:
 		t += PERIOD
 	return t
+
+
+func until_contest(g: Dictionary, now: float) -> float:
+	if g.state == "contest":
+		return 0.0
+	return maxf(0.0, next_contest_at(g, now) - now)
 
 
 func tick(delta: float) -> void:
@@ -191,30 +181,43 @@ func tick(delta: float) -> void:
 		return
 	var now: float = game.time
 	var host: bool = game.net == null or game.net.mode != game.net.Mode.CLIENT
-	var cycle := int(floor((now - FIRST) / PERIOD)) if now >= FIRST else -1
-	if host and cycle >= 0:
-		var announced := false
-		for g in gates:
-			if g.get("cycle", -2) != cycle:
-				g.cycle = cycle
-				g.prog = [0.0, 0.0]
-				_set_state(g, "contest", -1)
-				if not announced:
-					announced = true
-					game.hud.announce("The lane gates are unlocked — stand on one to capture it")
-					if game.get("sfx"):
-						game.sfx.at("bell", g.pos, 0.0, 0.7)
-					if game.get("net"):
-						game.net.ev("say", ["The lane gates are unlocked — stand on one to capture it"])
 	for g in gates:
+		var first := _first(g)
+		var cycle := int(floor((now - first) / PERIOD)) if now >= first else -1
+		if host and now < first:
+			if g.state != "locked":
+				_set_state(g, "locked", -1)
+			var until := first - now
+			if until <= WARN and not g.get("warned", false):
+				g.warned = true
+				_say("%s-lane gate unlocks in 0:%02d" % [g.lane.to_upper(), int(ceil(until))])
+		elif host and g.state != "contest" and now >= first:
+			var until2 := until_contest(g, now)
+			if until2 <= WARN and until2 > 0.0 and not g.get("warned", false):
+				g.warned = true
+				var secs := int(ceil(until2))
+				_say("%s-lane gate unlocks in %d:%02d" % [g.lane.to_upper(), secs / 60, secs % 60])
+		if host and cycle >= 0 and g.get("cycle", -2) != cycle:
+			g.cycle = cycle
+			g.warned = false
+			g.prog = [0.0, 0.0]
+			_set_state(g, "contest", -1)
+			_say("%s-lane gate is unlocked — stand on it to capture" % g.lane.to_upper())
+			if game.get("sfx"):
+				game.sfx.at("bell", g.pos, 0.0, 0.7)
 		_tick_one(g, delta, now, host)
 	_paint()
 
 
+func _say(text: String) -> void:
+	if game.get("hud"):
+		game.hud.announce(text)
+	if game.get("net"):
+		game.net.ev("say", [text])
+
+
 func _tick_one(g: Dictionary, delta: float, now: float, host: bool) -> void:
-	if now < FIRST:
-		if g.state != "locked":
-			_set_state(g, "locked", -1)
+	if now < _first(g):
 		return
 	if not host:
 		return
@@ -256,14 +259,13 @@ func _tick_one(g: Dictionary, delta: float, now: float, host: bool) -> void:
 func _set_state(g: Dictionary, state: String, owner: int) -> void:
 	g.state = state
 	g.owner = owner
-	var open := state == "open"
 	var body: Node3D = g.body
 	if is_instance_valid(body):
-		body.collision_layer = 0 if open else 1
+		body.collision_layer = 0
 	var link: NavigationLink3D = g.link
 	if is_instance_valid(link):
-		link.enabled = open
-	var ang := 1.85 if open else 0.0
+		link.enabled = true
+	var ang := 1.85
 	for i in g.leaves.size():
 		var hinge: Node3D = g.leaves[i]
 		if not is_instance_valid(hinge):

@@ -65,6 +65,7 @@ func build(seed_value: int = 1337) -> void:
 	_ruins()
 	_skyline()
 	_wrecks_and_props()
+	_dead_mechs()
 	_rubble()
 	print("debris clusters: ", Debris.build(self))
 	_craters()
@@ -85,10 +86,11 @@ func mirror(p: Vector3) -> Vector3:
 
 
 func _layout() -> void:
+	# Top/bot default to the canal-cut (short) route; the far L-corners stay as extra streets.
 	lanes = {
-		"top": [Vector3(-92, 0, 80), Vector3(-92, 0, -92), Vector3(80, 0, -92), Vector3(96, 0, -96)],
+		"top": [Vector3(-92, 0, 80), Vector3(-92, 0, -52), Vector3(-52, 0, -92), Vector3(80, 0, -92), Vector3(96, 0, -96)],
 		"mid": [Vector3(-78, 0, 78), Vector3(78, 0, -78), Vector3(96, 0, -96)],
-		"bot": [Vector3(-80, 0, 92), Vector3(92, 0, 92), Vector3(92, 0, -80), Vector3(96, 0, -96)],
+		"bot": [Vector3(-80, 0, 92), Vector3(52, 0, 92), Vector3(92, 0, 52), Vector3(92, 0, -80), Vector3(96, 0, -96)],
 	}
 	var blue := [
 		{"kind": "outer", "lane": "top", "pos": Vector3(-92, 0, -28)},
@@ -147,6 +149,14 @@ func _layout() -> void:
 		streets.append([mirror(s[0]), mirror(s[1])])
 	# Corner-cut shortcuts (top and bot lane elbows). Mirrored already inside Gates.streets().
 	for s in Gates.streets():
+		streets.append(s)
+	# The old far L-corners stay walkable as the long optional route.
+	for s in [
+		[Vector3(-92, 0, -52), Vector3(-92, 0, -92)],
+		[Vector3(-92, 0, -92), Vector3(-52, 0, -92)],
+		[Vector3(52, 0, 92), Vector3(92, 0, 92)],
+		[Vector3(92, 0, 92), Vector3(92, 0, 52)],
+	]:
 		streets.append(s)
 
 
@@ -1350,17 +1360,17 @@ var _mound_xfs: Array[Transform3D] = []
 func _rubble_mound(c: Vector2i) -> void:
 	var p := _cell_center(c)
 	_occ[c.y * GRID_N + c.x] = 2
-	var base_h := rng.randf_range(0.8, 1.8)
-	_mound_xfs.append(Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.08, 0.08), rng.randf() * TAU, rng.randf_range(-0.08, 0.08))).scaled(Vector3(GRID_CELL * 1.25, base_h, GRID_CELL * 1.25)), Vector3(p.x, base_h * 0.35, p.y)))
-	for k in rng.randi_range(6, 10):
-		var w := rng.randf_range(0.7, 2.2)
-		var d := rng.randf_range(0.6, 1.8)
-		var t := rng.randf_range(0.35, 0.9)
-		var basis := Basis.from_euler(Vector3(rng.randf_range(-0.9, 0.9), rng.randf() * TAU, rng.randf_range(-0.9, 0.9))).scaled(Vector3(w, t, d))
-		var off := Vector3(rng.randf_range(-1.6, 1.6), base_h * rng.randf_range(0.6, 1.3) + rng.randf_range(0.0, 1.4), rng.randf_range(-1.6, 1.6))
+	var base_h := rng.randf_range(1.7, 3.6)
+	_mound_xfs.append(Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.18, 0.18), rng.randf() * TAU, rng.randf_range(-0.18, 0.18))).scaled(Vector3(GRID_CELL * rng.randf_range(1.05, 1.55), base_h, GRID_CELL * rng.randf_range(1.05, 1.55))), Vector3(p.x, base_h * 0.38, p.y)))
+	for k in rng.randi_range(8, 15):
+		var w := rng.randf_range(0.7, 2.8)
+		var d := rng.randf_range(0.55, 2.4)
+		var t := rng.randf_range(0.4, 1.45)
+		var basis := Basis.from_euler(Vector3(rng.randf_range(-1.25, 1.25), rng.randf() * TAU, rng.randf_range(-1.25, 1.25))).scaled(Vector3(w, t, d))
+		var off := Vector3(rng.randf_range(-2.1, 2.1), base_h * rng.randf_range(0.45, 1.45) + rng.randf_range(0.0, 1.8), rng.randf_range(-2.1, 2.1))
 		_mound_xfs.append(Transform3D(basis, Vector3(p.x, 0, p.y) + off))
-	add_box_collider(Vector3(p.x, 1.5, p.y), Vector3(GRID_CELL, 3.0, GRID_CELL))
-	_rubble_points.append({"pos": Vector3(p.x, 0, p.y), "r": GRID_CELL * 0.7})
+	add_box_collider(Vector3(p.x, 2.1, p.y), Vector3(GRID_CELL * 1.15, 4.2, GRID_CELL * 1.15))
+	_rubble_points.append({"pos": Vector3(p.x, 0, p.y), "r": GRID_CELL * 0.78})
 
 
 func _flush_mounds() -> void:
@@ -1645,6 +1655,78 @@ func _wrecks_and_props() -> void:
 		var p := Vector2(rng.randf_range(-100, 100), rng.randf_range(-100, 100))
 		if _clear_of_play(p, 1.0) and _free_spot(p, 4.0):
 			Vic.steam_carriage(static_root, Vector3(p.x, 0, p.y), rng.randf() * TAU, true, rng)
+
+
+## Fallen mechs, 2–3× a living hero, in pieces so they never read as camps or players.
+## Blue-half only — _symmetrize clones them onto red.
+func _dead_mechs() -> void:
+	var n := 0
+	var tries := 0
+	var used: Array[Vector2] = []
+	while n < 6 and tries < 500:
+		tries += 1
+		var p := Vector2(rng.randf_range(-100.0, 100.0), rng.randf_range(-100.0, 100.0))
+		if p.y - p.x <= 4.0:
+			continue
+		var dl := dist_to_lanes(p)
+		if dl < 9.0 or dl > 16.0:
+			continue
+		if dist_to_canal(p) < 8.0:
+			continue
+		var c := _cell_of(p)
+		if c.x < 0 or c.y < 0 or c.x >= GRID_N or c.y >= GRID_N:
+			continue
+		# Walkable cells only — rubble mounds (occ==2) bury the wreck.
+		if _occ[c.y * GRID_N + c.x] != 0:
+			continue
+		var close := false
+		for u in used:
+			if p.distance_to(u) < 22.0:
+				close = true
+				break
+		if close:
+			continue
+		used.append(p)
+		_one_dead_mech(Vector3(p.x, 0, p.y), n)
+		n += 1
+	print("dead mechs: ", n)
+
+
+func _one_dead_mech(pos: Vector3, variant: int) -> void:
+	var root := Node3D.new()
+	root.name = "DeadMech_%d" % variant
+	root.position = pos
+	root.rotation = Vector3(rng.randf_range(-0.18, 0.28), rng.randf() * TAU, rng.randf_range(-0.45, 0.45))
+	static_root.add_child(root)
+	var rust: Material = Steam.metal(Color(0.28, 0.14, 0.08), 0.2, 0.9, 0.55, 0.72)
+	var soot: Material = Steam.iron(1.0)
+	var brass_dead: Material = Steam.metal(Color(0.48, 0.34, 0.16), 0.45, 0.75, 0.25, 0.58)
+	# Torso on its side — much bigger than a living platform.
+	Steam.box(root, Vector3(4.2, 2.6, 2.9), Vector3(0, 1.35, 0), rust)
+	Steam.box(root, Vector3(2.6, 0.45, 3.1), Vector3(0, 2.75, 0.1), soot)
+	Steam.cyl(root, 0.55, 1.6, Vector3(0, 2.1, 1.4), soot, 10)
+	# Head torn off and sitting in the dirt.
+	Steam.sphere(root, 0.95, Vector3(2.8, 0.75, 1.7), rust)
+	Steam.cyl(root, 0.38, 0.55, Vector3(2.8, 1.25, 1.7), soot, 8)
+	Steam.sphere(root, 0.14, Vector3(3.0, 0.9, 2.4), Steam.glow(Color(0.28, 0.04, 0.02), 0.35))
+	# Ripped arm + gun housing on the ground.
+	var arm: Node3D = Steam.cyl(root, 0.36, 3.1, Vector3(-2.8, 0.55, 0.3), soot, 8)
+	arm.rotation = Vector3(1.15, 0.35, 0.75)
+	Steam.box(root, Vector3(1.05, 0.8, 1.9), Vector3(-3.6, 0.4, 2.0), brass_dead)
+	for k in 3:
+		Steam.cyl(root, 0.08, 1.4, Vector3(-3.6 + float(k) * 0.22, 0.55, 2.7), soot, 6).rotation.x = PI * 0.5
+	# Legs blown off, scattered.
+	var leg_a: Node3D = Steam.cyl(root, 0.42, 2.5, Vector3(0.7, 0.45, -2.6), rust, 8)
+	leg_a.rotation = Vector3(1.35, 0.25, 0.4)
+	var leg_b: Node3D = Steam.cyl(root, 0.4, 2.1, Vector3(-1.0, 0.35, -2.9), rust, 8)
+	leg_b.rotation = Vector3(0.95, -0.55, 1.05)
+	Steam.box(root, Vector3(1.05, 0.38, 1.55), Vector3(-1.0, 0.22, -3.8), soot)
+	Steam.gear(root, Vector3(1.35, 0.45, 0.7), Vector3(0.9, 0.2, 0.35), 0.85, brass_dead, 10)
+	Steam.gear(root, Vector3(-1.5, 0.3, 1.1), Vector3(1.2, 0.4, 0.1), 0.55, soot, 8)
+	if variant % 2 == 1:
+		Steam.box(root, Vector3(1.8, 0.7, 1.2), Vector3(1.6, 0.4, -1.4), rust).rotation = Vector3(0.4, 0.6, 0.3)
+		Steam.cyl(root, 0.7, 1.8, Vector3(-0.4, 0.7, 2.2), soot, 12).rotation.x = 1.1
+	add_box_collider(pos + Vector3(0, 1.5, 0), Vector3(6.2, 3.0, 6.2), root.rotation.y)
 
 
 var _rubble_shader_mat: ShaderMaterial

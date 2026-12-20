@@ -44,6 +44,31 @@ static func _clamp_point(hero, point: Vector3, rng: float) -> Vector3:
 	return from + d
 
 
+## Walk from `from` toward `to`. If the click is inside a building or off the mesh, stop at the wall.
+static func _stop_at_wall(g, from: Vector3, to: Vector3) -> Vector3:
+	var map_rid: RID = g.get_world_3d().navigation_map
+	from = Vector3(from.x, 0, from.z)
+	to = Vector3(to.x, 0, to.z)
+	var snap := NavigationServer3D.map_get_closest_point(map_rid, to)
+	snap = Vector3(snap.x, 0, snap.z)
+	if Vector2(snap.x - to.x, snap.z - to.z).length() <= 0.35:
+		var path := NavigationServer3D.map_get_path(map_rid, from, snap, true)
+		if path.size() >= 2:
+			var end: Vector3 = path[path.size() - 1]
+			if Vector2(end.x - snap.x, end.z - snap.z).length() > 2.0:
+				return Vector3(end.x, 0, end.z)
+			return snap
+		return from
+	var last := from
+	for i in 16:
+		var p: Vector3 = from.lerp(to, float(i + 1) / 16.0)
+		var s := NavigationServer3D.map_get_closest_point(map_rid, p)
+		if Vector2(s.x - p.x, s.z - p.z).length() > 0.35:
+			return last
+		last = Vector3(s.x, 0, s.z)
+	return last
+
+
 static func _dir(hero, point: Vector3) -> Vector3:
 	var d: Vector3 = point - hero.global_position
 	d.y = 0
@@ -145,8 +170,7 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			return true
 		"blink":
 			var to := _clamp_point(hero, point, float(a.range))
-			var map_rid: RID = g.get_world_3d().navigation_map
-			to = NavigationServer3D.map_get_closest_point(map_rid, to)
+			to = _stop_at_wall(g, hero.global_position, to)
 			g.fx.blink(hero.global_position, col)
 			hero.global_position = Vector3(to.x, 0, to.z)
 			hero.stop()
@@ -154,6 +178,7 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			return true
 		"leap_slam":
 			var to := _clamp_point(hero, point, float(a.range))
+			to = _stop_at_wall(g, hero.global_position, to)
 			var rad := float(a.radius)
 			var dmg_v := dmg(hero, slot)
 			var stun := float(hero.ability_value(slot, "stun", 1.0))
@@ -176,8 +201,7 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			var dmg_v = dmg(hero, slot) * (1.0 + float(a.missing_hp_ratio) * (1.0 - t.hp / t.max_hp) * 3.0)
 			var behind: Vector3 = t.global_position + (t.global_position - hero.global_position).normalized() * 1.5
 			g.fx.blink(hero.global_position, col)
-			var nav_rid: RID = g.get_world_3d().navigation_map
-			behind = NavigationServer3D.map_get_closest_point(nav_rid, Vector3(behind.x, 0, behind.z))
+			behind = _stop_at_wall(g, hero.global_position, Vector3(behind.x, 0, behind.z))
 			hero.global_position = Vector3(behind.x, 0, behind.z)
 			hero.facing = atan2(t.global_position.x - hero.global_position.x, t.global_position.z - hero.global_position.z)
 			g.fx.slash(t.global_position, col)
@@ -218,8 +242,7 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			return true
 		"anchor_blink":
 			var to := _clamp_point(hero, point, float(a.range))
-			var map_rid: RID = g.get_world_3d().navigation_map
-			to = NavigationServer3D.map_get_closest_point(map_rid, to)
+			to = _stop_at_wall(g, hero.global_position, to)
 			var from: Vector3 = hero.global_position
 			hero.recast[slot] = {"t": float(a.window), "pos": from, "beacon": g.hazards.anchor_beacon(hero, from, float(a.window))}
 			g.fx.blink(from, col)
@@ -451,6 +474,7 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 					break
 			var from: Vector3 = hero.global_position
 			var to: Vector3 = pick.pos
+			to = _stop_at_wall(g, from, to)
 			g.fx.rewind_trail(hero, hist, pick, col)
 			hero.dash = null
 			hero.global_position = Vector3(to.x, from.y, to.z)
