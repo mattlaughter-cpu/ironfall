@@ -1115,7 +1115,10 @@ func _attack_sound(src, pos: Vector3) -> void:
 	if src.kind == Unit.Kind.HERO:
 		match src.hero_id:
 			"longbow": sfx.at("rocket", pos, -9.0, 1.35)
-			"tesla": sfx.at("zap", pos, -5.0)
+			"tesla":
+				sfx.at("tesla", pos, -4.0)
+				sfx.at("zap", pos, -12.0, 1.3)
+			"icebox": sfx.at("cryo_shot", pos, -4.0)
 			"ironclad": sfx.at("cannon", pos, -5.0, 1.1)
 			"zephyr": sfx.at("harpoon", pos, -6.0, 1.15)
 			"deadeye":
@@ -1127,7 +1130,7 @@ func _attack_sound(src, pos: Vector3) -> void:
 	elif src.kind == Unit.Kind.MINION and src.get("mtype") == "super":
 		sfx.at("rocket", pos, -8.0, 1.3)
 	else:
-		sfx.at("rifle", pos, -14.0, 1.1)
+		sfx.at("blaster", pos, -13.0, 1.0, 0.12)
 
 
 ## Turret shot: a steam rocket out of the cannon that arcs in and bursts on the target.
@@ -1508,8 +1511,11 @@ func on_ability_cast(h, slot: String) -> void:
 				sfx.at("rocket", p, -1.0, 0.95)
 				sfx.at("cannon", p, -8.0, 1.2)
 			elif h.hero_id == "tesla":
-				sfx.at("arc", p, -3.0)
-				sfx.at("zap", p, -6.0, 0.8)
+				sfx.at("tesla", p, -1.0, 0.85)
+				sfx.at("arc", p, -6.0)
+			elif ProjectileScript.skill_style_for(h) == "lance":
+				sfx.at("charge", p, -8.0, 1.6)
+				sfx.at("beam", p, -1.0, 0.75)
 			else:
 				sfx.at("harpoon", p, -1.0, 0.9)
 		"barrage":
@@ -1517,10 +1523,13 @@ func on_ability_cast(h, slot: String) -> void:
 			sfx.at("steam", p, -6.0, 0.7)
 		"field":
 			sfx.at("field", p, -2.0, 0.8)
-			sfx.at("zap", p, -8.0, 0.7)
+			sfx.at("tesla", p, -6.0, 0.7)
 		"chain":
-			sfx.at("arc", p, 0.0, 0.85)
-			sfx.at("zap", p, -4.0)
+			sfx.at("tesla", p, 0.0, 0.75)
+			sfx.at("arc", p, -3.0, 0.85)
+			sfx.at("zap", p, -6.0)
+		"icebeam":
+			sfx.at("ray_cryo", p, 0.0, 1.0, 0.04)
 		"blink":
 			sfx.at("field", p, -6.0, 1.3)
 		"shield":

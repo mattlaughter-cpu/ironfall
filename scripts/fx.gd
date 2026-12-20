@@ -370,14 +370,15 @@ func muzzle(pos: Vector3, col: Color) -> void:
 func proj_impact(style: String, pos: Vector3, col: Color, big: bool, _dir: Vector3, landed: bool) -> void:
 	match style:
 		"minion", "bolt":
-			_snd("hit_light", pos, -16.0 if style == "minion" else -13.0, 1.2)
+			_snd("beam_hit", pos, -19.0 if style == "minion" else -9.0, 1.25 if style == "minion" else 1.1)
 			_burst(pos, _spark_mesh, 6, 0.3, Vector2(4, 8), 70, Color(1, 0.95, 0.75, 1), Color(col.r, col.g, col.b, 0), Vector2(0.4, 0.9), Vector3(0, -12, 0))
 		"tracer":
 			_snd("clang", pos, -11.0, 1.5)
 			_burst(pos, _spark_mesh, 8, 0.25, Vector2(6, 12), 40, Color(1, 0.9, 0.6, 1), Color(1, 0.5, 0.2, 0), Vector2(0.4, 0.8), Vector3(0, -6, 0))
 			_flash_light(pos, Color(1.0, 0.8, 0.5), 2.0, 4.0, 0.08)
 		"tesla":
-			_snd("zap", pos, -7.0 if big else -11.0, 1.1)
+			_snd("zap", pos, -9.0 if big else -13.0, 1.1)
+			_snd("tesla", pos, -6.0 if big else -11.0, 1.2)
 			_burst(pos, _spark_mesh, 16 if big else 10, 0.4, Vector2(6, 13), 180, Color(0.85, 0.95, 1, 1), Color(col.r, col.g, col.b, 0), Vector2(0.6, 1.3), Vector3(0, -4, 0))
 			_flash_light(pos, col, 4.0, 6.0, 0.15)
 		"cannonball", "shell":
@@ -395,7 +396,7 @@ func proj_impact(style: String, pos: Vector3, col: Color, big: bool, _dir: Vecto
 			_burst(pos, _fire_mesh, 8, 0.6, Vector2(2, 5), 120, Color(1, 0.6, 0.2, 1), Color(0.5, 0.1, 0.0, 0), Vector2(0.5, 1.0), Vector3(0, 2, 0), 0.3)
 			_flash_light(pos, Color(1.0, 0.45, 0.1), 3.0, 5.0, 0.18)
 		"lance":
-			_snd("laser", pos, -6.0, 1.0)
+			_snd("beam_hit", pos, -4.0, 0.9)
 			_burst(pos, _spark_mesh, 14, 0.4, Vector2(6, 12), 120, col.lightened(0.4), Color(col.r, col.g, col.b, 0), Vector2(0.6, 1.2), Vector3(0, -4, 0))
 			_flash_light(pos, col, 4.5, 7.0, 0.16)
 		_:
@@ -406,7 +407,7 @@ func proj_impact(style: String, pos: Vector3, col: Color, big: bool, _dir: Vecto
 
 func slash(pos: Vector3, col: Color) -> void:
 	_snd("blade", pos, -3.0)
-	_snd("clang", pos, -8.0, 1.2)
+	_snd("metal", pos, -3.0, 1.0)
 	var p := pos + Vector3(0, 1.4, 0)
 	var arc := MeshInstance3D.new()
 	var tor := TorusMesh.new()

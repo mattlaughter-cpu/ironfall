@@ -1,0 +1,6 @@
+Metal impact recordings used for the "metal_*" melee sounds:
+  "100 CC0 metal and wood SFX" and "75 CC0 breaking/falling/hit SFX" by rubberduck
+  https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+  https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
+License: CC0 1.0 (public domain dedication). Trimmed, loudness-matched and given a low thump by
+tools/sfx/make_sfx.py.

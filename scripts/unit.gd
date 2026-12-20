@@ -276,10 +276,11 @@ func _release_attack(t) -> void:
 		game.deal_damage(self, t, ad, DmgType.PHYSICAL, false)
 		game.fx.melee_hit(t.global_position + Vector3(0, t.height * 0.5, 0), D.TEAM_COLORS[team])
 		if game.get("sfx"):
+			# Metal on metal: mechs and drones are all iron.
 			if kind == Kind.HERO:
-				game.sfx.at("clang", t.global_position, -3.0, 0.9)
+				game.sfx.at("metal", t.global_position, -1.0, 0.85, 0.1)
 			else:
-				game.sfx.at("hit", t.global_position, -14.0)
+				game.sfx.at("metal", t.global_position, -13.0, 1.2, 0.12)
 	else:
 		game.spawn_attack_projectile(self, t)
 

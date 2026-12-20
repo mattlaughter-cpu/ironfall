@@ -68,6 +68,7 @@ func build(seed_value: int = 1337) -> void:
 	_craters()
 	_fires()
 	_steamworks()
+	_symmetrize()
 	_bounds()
 	_structure_footprints()
 	_bake_nav()
@@ -193,6 +194,7 @@ func _base_walls() -> void:
 		var col: Color = D.TEAM_COLORS[team]
 		var group := Node3D.new()
 		group.name = "BaseWall%d" % team
+		group.set_meta("team", team)
 		add_child(group)
 		var spans: Array = []
 		var prev := _wall_limit(team, -1.0)
@@ -309,6 +311,7 @@ func _wall_gate(group: Node3D, team: int, deg: float, half: float, lane: bool, c
 		# The gear turns (outside the merged group so it can be animated).
 		var gr := Steam.gear(self, mid + Vector3(0, 7.2, 0), Vector3.ZERO, 1.3, brass, 14)
 		gr.basis = Basis(Vector3.UP, o, Vector3.UP.cross(o))
+		gr.set_meta("team", team)
 		anim.append({"node": gr, "kind": "spin_y", "speed": 0.35 if team == D.TEAM_BLUE else -0.35})
 		var lamp := Steam.sphere(group, 0.32, mid + Vector3(0, 5.95, 0), Steam.glow(col, 4.0))
 		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -317,6 +320,7 @@ func _wall_gate(group: Node3D, team: int, deg: float, half: float, lane: bool, c
 		light.light_energy = 1.6
 		light.omni_range = 11.0
 		light.position = mid + Vector3(0, 5.2, 0)
+		light.set_meta("team", team)
 		add_child(light)
 	else:
 		var li := Steam.box(group, Vector3(dv.length() + 0.4, 0.55, 1.9), mid + Vector3(0, 4.45, 0), stone)
@@ -358,6 +362,183 @@ func _merge_static(group: Node3D) -> void:
 		out.mesh = st.commit()
 		out.material_override = m
 		group.add_child(out)
+
+
+# --- Balance: make the battlefield point-symmetric ---------------------------------------------
+## Lanes, bases, camps and streets are laid out mirrored, but the city around them (ruins, rubble,
+## wrecks, props, lamps, fires, debris) is scattered by rng. This keeps everything generated on the
+## blue half (z - x > 0), deletes the red half and puts a copy of the blue half there rotated 180°
+## about the map centre, so both teams get exactly the same walls, cover and paths. Team-coloured
+## pieces (meta "team") and moving airships (meta "nosym") are left alone; whole-map pieces that
+## straddle the split (ground, lanes, canal) are symmetric by construction and kept; plain
+## containers that straddle are opened up and handled child by child; MultiMeshes per instance.
+func _symmetrize() -> void:
+	var rot := Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
+	var remap := {}
+	var removed: Array = []
+	var seen_mm := {}
+	var stats := {"cloned": 0, "removed": 0, "kept": 0, "mm": 0}
+	_sym_children(self, rot, remap, removed, seen_mm, stats)
+	# Re-point the animated / flickering lists at the copies; drop entries of removed nodes.
+	var gone := func(n) -> bool:
+		if n == null or not is_instance_valid(n):
+			return true
+		for r in removed:
+			if r == n or (r as Node).is_ancestor_of(n):
+				return true
+		return false
+	var fl: Array = []
+	for l in fire_lights:
+		if not gone.call(l):
+			fl.append(l)
+			if remap.has(l):
+				fl.append(remap[l])
+	fire_lights = fl
+	for key in [["flicker_lights", "light"], ["anim", "node"]]:
+		var out: Array = []
+		for e in get(key[0]):
+			var n = e[key[1]]
+			if gone.call(n):
+				continue
+			out.append(e)
+			if remap.has(n):
+				var c: Dictionary = (e as Dictionary).duplicate()
+				c[key[1]] = remap[n]
+				if c.has("phase"):
+					c["phase"] = float(c["phase"]) + 1.3
+				out.append(c)
+		set(key[0], out)
+	for r in removed:
+		(r as Node).queue_free()
+	print("symmetrize: ", stats)
+
+
+func _sym_children(holder: Node, rot: Transform3D, remap: Dictionary, removed: Array, seen_mm: Dictionary, stats: Dictionary) -> void:
+	for n in holder.get_children():
+		if not (n is Node3D) or n == nav_region and holder != self:
+			continue
+		if n.has_meta("team") or n.has_meta("nosym"):
+			continue
+		if n is MultiMeshInstance3D:
+			if not seen_mm.has((n as MultiMeshInstance3D).multimesh):
+				seen_mm[(n as MultiMeshInstance3D).multimesh] = true
+				_sym_multimesh(n, rot)
+				stats.mm += 1
+			continue
+		var info := _sym_side(n)
+		var side: int = info[0]
+		if side == 0:
+			var big: bool = info[2] >= 20.0
+			var container: bool = n.get_child_count() > 0 and not (n is VisualInstance3D) and not (n is CollisionObject3D)
+			if big and container:
+				_sym_children(n, rot, remap, removed, seen_mm, stats)
+				continue
+			if big:
+				stats.kept += 1
+				continue
+			# Small piece across the split (a ruin or mound on the line): side by its centre; ones
+			# centred on the line itself are split by the other diagonal.
+			var c: Vector3 = info[1]
+			var d := c.z - c.x
+			var e := -(c.x + c.z)
+			side = 1 if d > 0.3 else (-1 if d < -0.3 else (1 if e > 0.3 else (-1 if e < -0.3 else 0)))
+			if side == 0:
+				stats.kept += 1
+				continue
+		if side < 0:
+			holder.remove_child(n)
+			removed.append(n)
+			stats.removed += 1
+		else:
+			var c := (n as Node3D).duplicate() as Node3D
+			holder.add_child(c)
+			c.global_transform = rot * (n as Node3D).global_transform
+			_sym_pair(n, c, remap)
+			stats.cloned += 1
+
+
+func _sym_pair(a: Node, b: Node, remap: Dictionary) -> void:
+	remap[a] = b
+	for i in mini(a.get_child_count(), b.get_child_count()):
+		_sym_pair(a.get_child(i), b.get_child(i), remap)
+
+
+## [side, centre, xz extent]: side +1 wholly on the blue half, -1 wholly on the red half, 0 across.
+func _sym_side(n: Node3D) -> Array:
+	var lo := INF
+	var hi := -INF
+	var found := false
+	var bmin := Vector2(INF, INF)
+	var bmax := Vector2(-INF, -INF)
+	for v in [n] + n.find_children("*", "", true, false):
+		var box := AABB()
+		var xf: Transform3D
+		if v is VisualInstance3D and not (v is Light3D):
+			box = (v as VisualInstance3D).get_aabb()
+			xf = (v as Node3D).global_transform
+		elif v is CollisionShape3D and (v as CollisionShape3D).shape is BoxShape3D:
+			var sz: Vector3 = ((v as CollisionShape3D).shape as BoxShape3D).size
+			box = AABB(-sz * 0.5, sz)
+			xf = (v as Node3D).global_transform
+		elif v is Node3D and v.get_child_count() == 0:
+			box = AABB(Vector3.ZERO, Vector3.ZERO)
+			xf = (v as Node3D).global_transform
+		else:
+			continue
+		found = true
+		for k in 8:
+			var c := xf * box.get_endpoint(k)
+			lo = minf(lo, c.z - c.x)
+			hi = maxf(hi, c.z - c.x)
+			bmin = Vector2(minf(bmin.x, c.x), minf(bmin.y, c.z))
+			bmax = Vector2(maxf(bmax.x, c.x), maxf(bmax.y, c.z))
+	if not found:
+		var p := n.global_position
+		lo = p.z - p.x
+		hi = lo
+		bmin = Vector2(p.x, p.z)
+		bmax = bmin
+	var mid := (bmin + bmax) * 0.5
+	var ext := maxf(bmax.x - bmin.x, bmax.y - bmin.y)
+	var sd := 0
+	if lo > 0.3:
+		sd = 1
+	elif hi < -0.3:
+		sd = -1
+	return [sd, Vector3(mid.x, 0, mid.y), ext]
+
+
+func _sym_multimesh(mmi: MultiMeshInstance3D, rot: Transform3D) -> void:
+	var mm := mmi.multimesh
+	var gx := mmi.global_transform
+	var inv := gx.affine_inverse()
+	var xfs: Array[Transform3D] = []
+	var cols: Array[Color] = []
+	var cds: Array[Color] = []
+	for i in mm.instance_count:
+		var t := gx * mm.get_instance_transform(i)
+		var d := t.origin.z - t.origin.x
+		if d < -0.05:
+			continue
+		xfs.append(mm.get_instance_transform(i))
+		if mm.use_colors:
+			cols.append(mm.get_instance_color(i))
+		if mm.use_custom_data:
+			cds.append(mm.get_instance_custom_data(i))
+		if d > 0.05:
+			xfs.append(inv * rot * t)
+			if mm.use_colors:
+				cols.append(mm.get_instance_color(i))
+			if mm.use_custom_data:
+				cds.append(mm.get_instance_custom_data(i))
+	mm.instance_count = 0
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
+		if mm.use_colors:
+			mm.set_instance_color(i, cols[i])
+		if mm.use_custom_data:
+			mm.set_instance_custom_data(i, cds[i])
 
 
 func base_center(team: int) -> Vector3:
@@ -972,6 +1153,7 @@ func _bases() -> void:
 		pm.roughness = 0.45
 		pad.material_override = pm
 		pad.position = f + Vector3(0, 0.25, 0)
+		pad.set_meta("team", team)
 		add_child(pad)
 		var ring := MeshInstance3D.new()
 		var tor := TorusMesh.new()
@@ -986,12 +1168,14 @@ func _bases() -> void:
 		rm.emission_energy_multiplier = 3.0
 		ring.material_override = rm
 		ring.position = f + Vector3(0, 0.55, 0)
+		ring.set_meta("team", team)
 		add_child(ring)
 		var light := OmniLight3D.new()
 		light.light_color = col
 		light.light_energy = 2.5
 		light.omni_range = 18.0
 		light.position = f + Vector3(0, 4, 0)
+		light.set_meta("team", team)
 		add_child(light)
 		# Supply depot: shipping containers stacked around the pad.
 		var dir_in := (Vector3.ZERO - f).normalized()
@@ -2012,6 +2196,7 @@ func _airships() -> void:
 	# Dirigibles drifting around the edge of the city, visible at the screen margins.
 	for i in 5:
 		var ship := Node3D.new()
+		ship.set_meta("nosym", true)
 		add_child(ship)
 		var envelope := Steam.sphere(ship, 3.0, Vector3.ZERO, Steam.metal(Color(0.42, 0.36, 0.3), 0.0, 0.5, 0.0, 0.75))
 		envelope.scale = Vector3(1.0, 1.0, 3.6)
@@ -2033,6 +2218,7 @@ func _airships() -> void:
 			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if i < 2:
 			var gl := Vic.glider(self)
+			gl.set_meta("nosym", true)
 			airships.append({"node": gl, "r": rng.randf_range(90.0, 125.0), "a": rng.randf() * TAU, "speed": 0.05 * (1.0 if i == 0 else -1.0), "y": rng.randf_range(20.0, 26.0), "glider": true})
 		airships.append({"node": ship, "r": rng.randf_range(135.0, 165.0), "a": rng.randf() * TAU, "speed": rng.randf_range(0.012, 0.022) * (1.0 if i % 2 == 0 else -1.0), "y": rng.randf_range(26.0, 40.0)})
 
@@ -2065,7 +2251,9 @@ func _bake_nav() -> void:
 	nm.agent_height = 3.0
 	nm.agent_max_climb = 0.6
 	nm.region_min_size = 4.0
-	nm.filter_baking_aabb = AABB(Vector3(-114, -2, -114), Vector3(228, 10, 228))
+	# Offset a quarter cell so the voxel grid is symmetric under the map's 180° rotation while wall
+	# edges (laid on whole metres) fall mid-cell: no rounding ties, so both halves bake identically.
+	nm.filter_baking_aabb = AABB(Vector3(-114.25, -2, -114.25), Vector3(228.5, 10, 228.5))
 	nav_region.navigation_mesh = nm
 	NavigationServer3D.map_set_cell_size(get_world_3d().navigation_map, 0.5)
 	NavigationServer3D.map_set_cell_height(get_world_3d().navigation_map, 0.25)

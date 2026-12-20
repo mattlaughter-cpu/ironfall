@@ -75,9 +75,11 @@ func _process(delta: float) -> void:
 	_pop = maxf(0.0, _pop - delta * 6.0)
 	_ring.visible = tgt != null
 	if tgt != null:
-		var r: float = tgt.radius + (1.4 if tgt.kind == Unit.Kind.STRUCTURE else 0.9)
+		# Outer teeth sit well outside the unit's footprint so the gear shows round its feet from the
+		# camera's angle rather than hiding underneath the model.
+		var r: float = tgt.radius * 1.35 + (2.2 if tgt.kind == Unit.Kind.STRUCTURE else 1.5)
 		_ring.global_position = Vector3(tgt.global_position.x, 0.14, tgt.global_position.z)
-		_ring.scale = Vector3(r * 2.2, 1, r * 2.2)
+		_ring.scale = Vector3(r * 2.0, 1, r * 2.0)
 		_ring_mat.set_shader_parameter("pop", _pop * _pop)
 	# Halos.
 	_rescan -= delta

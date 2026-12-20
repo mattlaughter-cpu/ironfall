@@ -1056,8 +1056,7 @@ class BarsLayer extends Control:
 		var f: Font = hud.font
 		var p = g.player
 		if p != null:
-			if is_instance_valid(p.target) and p.target.alive and p.target.visible:
-				_square(c, p.target, Color(1.0, 0.85, 0.3), 0.15)
+			# (The attack target is marked in 3D by scripts/target_fx.gd: gear ring + halo.)
 			if is_instance_valid(p.ignored) and p.ignored.alive and p.ignored.visible and p.ignored != p.target:
 				_square(c, p.ignored, Color(0.6, 0.6, 0.65), 0.3)
 		for u in g.units:

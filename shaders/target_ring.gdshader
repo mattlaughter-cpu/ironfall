@@ -21,16 +21,16 @@ void fragment() {
 	float tooth = smoothstep(-0.25, 0.25, sin((a - g) * teeth));
 	float outer = 0.84 + 0.1 * tooth;
 	float aa = fwidth(r) * 1.5;
-	float band = smoothstep(0.66 - aa, 0.66, r) * (1.0 - smoothstep(outer - aa, outer, r));
+	float band = smoothstep(0.6 - aa, 0.6, r) * (1.0 - smoothstep(outer - aa, outer, r));
 	// Bolt holes in the band.
 	float seg = (fract((a - g) * 8.0 / 6.2831853) - 0.5) * 6.2831853 / 8.0 * r;   // arc distance to hole centre
-	float hole = (1.0 - smoothstep(0.035, 0.05, length(vec2(seg, r - 0.75)))) * band;
+	float hole = (1.0 - smoothstep(0.03, 0.045, length(vec2(seg, r - 0.72)))) * band;
 	// Inner thin brass ring + four clamps turning the other way.
-	float inner = smoothstep(0.035, 0.0, abs(r - 0.56) - 0.012);
+	float inner = smoothstep(0.035, 0.0, abs(r - 0.5) - 0.014);
 	float ca = abs(fract((a - spin) * 4.0 / 6.2831853 + 0.5) - 0.5);   // 0 at each clamp centre
-	float clamp_ = (1.0 - smoothstep(0.06, 0.08, ca - (0.62 - r) * 0.35)) * smoothstep(0.42, 0.44, r) * (1.0 - smoothstep(0.56, 0.58, r));
+	float clamp_ = (1.0 - smoothstep(0.06, 0.08, ca - (0.52 - r) * 0.35)) * smoothstep(0.36, 0.38, r) * (1.0 - smoothstep(0.5, 0.52, r));
 	// Dark rim outside the teeth and inside the band for contrast.
-	float edge = smoothstep(outer + 0.07, outer, r) * (1.0 - band) * step(0.6, r);
+	float edge = smoothstep(outer + 0.06, outer, r) * (1.0 - band) * step(0.55, r);
 	float pulse = 0.85 + 0.15 * sin(TIME * 5.0);
 	vec3 c = color * 1.6 * pulse;
 	c = mix(c, color * 0.25, hole);
