@@ -10,6 +10,7 @@ const GROUND_SHADER := preload("res://shaders/ground.gdshader")
 const ROAD_SHADER := preload("res://shaders/road.gdshader")
 const ALLEY_SHADER := preload("res://shaders/alley.gdshader")
 const WATER_SHADER := preload("res://shaders/water.gdshader")
+const Garage = preload("res://scripts/garage.gd")
 const EMBANKMENT_SHADER := preload("res://shaders/embankment.gdshader")
 const FIRE_SHADER := preload("res://shaders/fire.gdshader")
 const SMOKE_SHADER := preload("res://shaders/smoke.gdshader")
@@ -1367,6 +1368,10 @@ func _bases() -> void:
 				Steam.box(self, Vector3(1.6, 1.6, 1.6), f + off + Vector3(0.8, 2.4, 0), Steam.wood())
 			add_box_collider(f + off + Vector3(0, 1.5, 0), Vector3(4.0, 3.0, 4.0), atan2(side.x, side.z))
 		_blocked.append(Rect2(f.x - 30, f.z - 30, 60, 60))
+		# Hardware bay: a roofless garage beside the pad where mechs are fitted with new gear.
+		var garage = Garage.new()
+		add_child(garage)
+		garage.setup(self, team, Vector3(-85.0, 0.0, 105.6) if team == D.TEAM_BLUE else Vector3(85.0, 0.0, -105.6), 0.0 if team == D.TEAM_BLUE else PI)
 
 
 # ---------------------------------------------------------------------------------------------
