@@ -18,6 +18,12 @@ uniform sampler2D brk_nor : hint_default_white, filter_linear_mipmap_anisotropic
 uniform sampler2D brk_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D det_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D det_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D roof_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D roof_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D roof_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D stn_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D stn_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D stn_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 
 global uniform vec2 cutaway_screen;
 global uniform float cutaway_depth;
@@ -54,19 +60,17 @@ void fragment() {
 	float ao = 1.0;
 	bool flat_n = false;
 	if (kind == 2 || !wall && kind != 3) {
-		// Slate courses.
-		vec2 sq = wpos.xz * vec2(1.6, 3.2) + vec2(0.0, wpos.y * 3.0);
-		sq.x += step(1.0, mod(floor(sq.y), 2.0)) * 0.5;
-		float edge = 1.0 - smoothstep(0.0, 0.08, min(fract(sq.y), 1.0 - fract(sq.y)));
-		c = vec3(0.15, 0.145, 0.15) * (0.8 + 0.4 * hash12(floor(sq))) * (1.0 - edge * 0.5);
-		c = mix(c, vec3(0.22, 0.4, 0.34), smoothstep(0.7, 0.85, fbm(wpos.xz * 0.5)) * 0.25);
-		rough = 0.7;
+		// Clay tile roofs (terracotta on most buildings, weathered slate on some).
+		float pick = hash12(floor(NODE_POSITION_WORLD.xz * 0.37) + 4.1);
+		tuv = roof_uv(wpos, normalize(wn), 3.6);
+		c = roof_tiles(roof_alb, roof_nor, roof_arm, tuv, pick, wpos, tn, ao, rough);
 	} else if (kind == 3) {
-		vec2 sq = q * vec2(0.9, 1.8);
-		sq.x += step(1.0, mod(floor(sq.y), 2.0)) * 0.5;
-		vec2 f = fract(sq);
-		float joint = 1.0 - smoothstep(0.0, 0.05, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
-		c = vec3(0.4, 0.35, 0.29) * (0.85 + 0.2 * hash12(floor(sq))) * (1.0 - joint * 0.45);
+		// Dressed sandstone trim.
+		vec2 suv = q / 2.6;
+		c = texture(stn_alb, suv).rgb * vec3(0.95, 0.88, 0.78);
+		tn = texture(stn_nor, suv).rgb * 2.0 - 1.0;
+		ao = texture(stn_arm, suv).r;
+		tuv = suv;
 	} else {
 		if (kind == 0) {
 			vec2 bq = q * vec2(2.2, 4.6);
@@ -74,7 +78,7 @@ void fragment() {
 			vec2 bf = fract(bq);
 			float mortar = 1.0 - smoothstep(0.0, 0.07, min(min(bf.x, 1.0 - bf.x) * 0.5, min(bf.y, 1.0 - bf.y)));
 			c = texture(brk_alb, tuv).rgb;
-			c = mix(c, desaturate(c, 0.5), 0.3) * vec3(0.92, 0.82, 0.78);
+			c = mix(c, desaturate(c, 0.5), 0.15) * vec3(1.0, 0.9, 0.82);
 			tn = texture(brk_nor, tuv).rgb * 2.0 - 1.0;
 			ao = texture(brk_arm, tuv).r;
 		} else {
@@ -114,9 +118,6 @@ void fragment() {
 	// Coal soot creeping down from the top and up from the street.
 	float s = smoothstep(0.4, 0.9, fbm(q * 0.3 + wpos.xz * 0.05)) * soot;
 	c = mix(c, vec3(0.06, 0.05, 0.045), s * 0.7 * (1.0 - lit));
-	if (kind == 3) {
-		c *= 0.75 + det_l * 0.5;
-	}
 	if (!flat_n) {
 		vec3 nw = perturb(normalize(wn), wpos, tuv, tn);
 		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);

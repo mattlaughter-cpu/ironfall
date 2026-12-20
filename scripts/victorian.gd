@@ -20,7 +20,9 @@ static func facade(kind: int, windows: float = 1.0, soot: float = 0.4, lit: floa
 	m.set_shader_parameter("soot", soot)
 	m.set_shader_parameter("lit_share", lit)
 	m.set_shader_parameter("tint", tint)
-	Tex.apply(m, "brk", "red_brick_03")
+	Tex.apply(m, "brk", "castle_brick_07")
+	Tex.apply(m, "roof", "clay_roof_tiles_02")
+	Tex.apply(m, "stn", "large_sandstone_blocks_01")
 	m.set_shader_parameter("det_alb", Tex.tex("concrete_debris_diff"))
 	m.set_shader_parameter("det_nor", Tex.tex("concrete_debris_nor"))
 	_fac[key] = m

@@ -237,7 +237,10 @@ func ruin_material(tex: Texture2D, wear: float, soot: float) -> ShaderMaterial:
 	m.set_shader_parameter("albedo_tex", tex)
 	m.set_shader_parameter("wear", wear)
 	m.set_shader_parameter("soot", soot)
-	Tex.apply(m, "brk", "red_brick_03")
+	Tex.apply(m, "brk", "castle_brick_07")
+	Tex.apply(m, "roof", "clay_roof_tiles_02")
+	m.set_shader_parameter("stn_alb", Tex.tex("large_sandstone_blocks_01_diff"))
+	m.set_shader_parameter("stn_nor", Tex.tex("large_sandstone_blocks_01_nor"))
 	m.set_shader_parameter("det_alb", Tex.tex("concrete_debris_diff"))
 	m.set_shader_parameter("det_nor", Tex.tex("concrete_debris_nor"))
 	_ruin_mats[key] = m
@@ -331,7 +334,9 @@ func _ground() -> void:
 	m.set_shader_parameter("red_team", D.TEAM_COLORS[1])
 	Tex.apply(m, "con", "concrete_debris")
 	Tex.apply(m, "mud", "brown_mud_rocks_01")
-	Tex.apply(m, "flag", "precast_stone_paving")
+	Tex.apply(m, "flag", "large_sandstone_blocks_01")
+	Tex.apply(m, "brk", "worn_brick_floor")
+	Tex.apply(m, "irn", "metal_grate_rusty")
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
@@ -374,7 +379,7 @@ func _road_mat(seed_value: float) -> ShaderMaterial:
 	m.shader = ROAD_SHADER
 	m.set_shader_parameter("seed", seed_value)
 	m.set_shader_parameter("road_width", D.ROAD_WIDTH)
-	Tex.apply(m, "sett", "square_cobblestone")
+	Tex.apply(m, "sett", "cobblestone_floor_08")
 	Tex.apply(m, "mud", "brown_mud_rocks_01")
 	return m
 
@@ -409,9 +414,16 @@ var _curb_mat: StandardMaterial3D
 
 func _curbs(a: Vector3, b: Vector3, w: float) -> void:
 	if _curb_mat == null:
+		# Dressed sandstone kerbstones (world triplanar so every block shows different grain).
 		_curb_mat = StandardMaterial3D.new()
-		_curb_mat.albedo_color = Color(0.38, 0.37, 0.35)
-		_curb_mat.roughness = 0.95
+		_curb_mat.albedo_texture = Tex.tex("large_sandstone_blocks_01_diff")
+		_curb_mat.albedo_color = Color(0.82, 0.76, 0.68)
+		_curb_mat.normal_enabled = true
+		_curb_mat.normal_texture = Tex.tex("large_sandstone_blocks_01_nor")
+		_curb_mat.uv1_triplanar = true
+		_curb_mat.uv1_world_triplanar = true
+		_curb_mat.uv1_scale = Vector3.ONE / 2.6
+		_curb_mat.roughness = 0.9
 	var dir := (b - a).normalized()
 	var side := Vector3(-dir.z, 0, dir.x)
 	var length := a.distance_to(b)

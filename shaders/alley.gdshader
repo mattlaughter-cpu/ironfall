@@ -36,7 +36,7 @@ void fragment() {
 	alb = desaturate(alb, 0.25) * (0.8 + 0.35 * fbm(p * 0.08 + seed));
 
 	// Grit and mud drifted over the stones, heavier toward the ragged edges, joints first.
-	float grit = smoothstep(0.45, 0.75, fbm(p * 0.5 + seed * 2.0) + edge * 0.45);
+	float grit = smoothstep(0.55, 0.8, fbm(p * 0.5 + seed * 2.0) + edge * 0.45);
 	grit = clamp(grit * 1.3 - arm.r * 0.4 + 0.1, 0.0, 1.0);
 	vec2 muv = p / 3.0;
 	vec3 malb = texture(mud_alb, muv).rgb * vec3(0.7, 0.64, 0.58);

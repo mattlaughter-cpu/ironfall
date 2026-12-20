@@ -13,6 +13,11 @@ uniform sampler2D brk_nor : hint_default_white, filter_linear_mipmap_anisotropic
 uniform sampler2D brk_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D det_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D det_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D roof_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D roof_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D roof_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D stn_alb : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D stn_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float wear : hint_range(0.0, 1.0) = 0.6;       // desaturation + grime
 uniform float soot : hint_range(0.0, 1.0) = 0.5;       // burn marks
 uniform vec3 grime_color : source_color = vec3(0.23, 0.2, 0.17);
@@ -62,6 +67,8 @@ void fragment() {
 	tn = normalize(vec3(tn.xy * 0.7, tn.z));
 	float det_l = dot(texture(det_alb, duv).rgb, vec3(0.33));
 	float ao = 1.0;
+	vec2 nuv = duv;          // the UV frame `tn` is expressed in (for perturb)
+	float rgh = -1.0;        // < 0 = default roughness
 	float lit_window = 0.0;
 	float metal = 0.0;
 	if (victorian > 0.5) {
@@ -84,10 +91,10 @@ void fragment() {
 		float bh = hash12(floor(bq) + seed);
 		vec2 buv = wq / 2.1 + seed * 0.37;
 		vec3 brick = texture(brk_alb, buv).rgb;
-		brick = mix(brick, desaturate(brick, 0.5), 0.3) * vec3(0.92, 0.82, 0.78) * (0.8 + 0.35 * bh);
+		brick = mix(brick, desaturate(brick, 0.5), 0.15) * vec3(1.0, 0.9, 0.82) * (0.85 + 0.25 * bh);
 		vec3 stucco = mix(vec3(0.48, 0.4, 0.29), vec3(0.56, 0.47, 0.34), vnoise(wq * 0.8 + seed));
-		vec3 stone = vec3(0.45, 0.4, 0.34) * (0.85 + 0.3 * vnoise(wq * 2.0));
-		vec3 slate = vec3(0.16, 0.15, 0.16) * (0.85 + 0.25 * step(0.5, fract(wpos.x * 1.5 + step(0.5, fract(wpos.z * 3.0)) * 0.5)));
+		vec2 suv = wq / 2.6 + seed * 0.21;
+		vec3 stone = texture(stn_alb, suv).rgb * vec3(0.92, 0.86, 0.76);
 		if (glass) {
 			vec2 cell = floor(wq / vec2(2.2, 2.6));
 			float on = step(0.62 - aristocrat * 0.2, hash12(cell + seed * 1.3));
@@ -98,18 +105,29 @@ void fragment() {
 			base = mix(base, vec3(0.1, 0.07, 0.05), bar);
 			lit_window = on * (1.0 - bar) * (0.6 + 0.4 * vnoise(wq * 3.0));
 		} else if (roof && lum < 0.75) {
-			base = slate;
-			metal = 0.1;
+			// Clay tile roofs: terracotta on most, grey slate on some.
+			nuv = roof_uv(wpos, normalize(wnorm), 3.6);
+			base = roof_tiles(roof_alb, roof_nor, roof_arm, nuv, hash12(vec2(seed, 1.7)), wpos, tn, ao, rgh);
+		} else if (roof) {
+			// Pale flat roofs and parapet tops: dressed sandstone.
+			nuv = wpos.xz / 2.6 + seed * 0.13;
+			base = texture(stn_alb, nuv).rgb * vec3(0.9, 0.84, 0.75);
+			tn = texture(stn_nor, nuv).rgb * 2.0 - 1.0;
 		} else if (warm) {
 			base = mix(brick, stucco * (0.75 + det_l * 0.5), aristocrat * 0.6);
 			if (aristocrat < 0.5) {
 				tn = texture(brk_nor, buv).rgb * 2.0 - 1.0;
 				ao = texture(brk_arm, buv).r;
+				nuv = buv;
 			}
 		} else if (lum > 0.82) {
 			base = mix(stucco * 0.9, vec3(0.58, 0.5, 0.38), aristocrat);
 		} else if (sat < 0.2) {
 			base = lum > 0.45 ? stone : vec3(0.1, 0.095, 0.09);
+			if (lum > 0.45) {
+				tn = texture(stn_nor, suv).rgb * 2.0 - 1.0;
+				nuv = suv;
+			}
 			metal = lum > 0.45 ? 0.0 : 0.5;
 		} else {
 			float hsel = fract((src.g - src.b) * 3.0 + src.r * 1.7);
@@ -148,13 +166,13 @@ void fragment() {
 		base = vec3(0.2, 0.19, 0.18) * (0.6 + 0.4 * vnoise(wpos.xz * 2.0 + wpos.y)) * (0.7 + det_l * 0.6);
 		NORMAL = -NORMAL;
 	} else {
-		vec3 nw = perturb(normalize(wnorm), wpos, duv, tn);
+		vec3 nw = perturb(normalize(wnorm), wpos, nuv, tn);
 		NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	}
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.3;
 	ALBEDO = base;
-	ROUGHNESS = mix(mix(0.82, 0.5, metal), 0.95, burn);
+	ROUGHNESS = mix(rgh >= 0.0 ? rgh : mix(0.82, 0.5, metal), 0.95, burn);
 	METALLIC = metal;
 
 	// Glowing embers right at the break.

@@ -75,3 +75,38 @@ vec3 tri_nrm(sampler2D s, vec3 p, vec3 n, vec3 w) {
 vec3 flatten_n(vec3 tn, float amt) {
 	return normalize(mix(tn, vec3(0.0, 0.0, 1.0), clamp(amt, 0.0, 1.0)));
 }
+
+// Roof-tile UVs: courses run along the eaves and rows step down the slope, whatever way the roof
+// faces. n = world normal. Flat roofs fall back to world XZ. Slope length is corrected by 1/n.y so
+// steep roofs don't stretch the tiles.
+vec2 roof_uv(vec3 p, vec3 n, float scale) {
+	vec2 dn = n.xz;
+	float l = length(dn);
+	if (l < 0.15) {
+		return p.xz / scale;
+	}
+	dn /= l;
+	return vec2(dot(p.xz, vec2(-dn.y, dn.x)), -dot(p.xz, dn) / max(n.y, 0.3)) / scale;
+}
+
+// Shared roof look: terracotta clay tiles (most buildings) or the same tiles weathered to grey
+// slate (pick 0..1 per building), with soot and lichen. Returns albedo; tn/ao are written out.
+vec3 roof_tiles(sampler2D ra, sampler2D rn, sampler2D rm, vec2 uv, float pick, vec3 p, out vec3 tn, out float ao, out float rough) {
+	float m = tile_mask(uv * 0.6);
+	vec3 c = tex_var(ra, uv, m).rgb;
+	tn = nrm_var(rn, uv, m);
+	vec3 arm = tex_var(rm, uv, m).rgb;
+	ao = arm.r;
+	rough = arm.g;
+	if (pick > 0.7) {
+		// Blue-grey slate: same relief, cold and dark.
+		c = desaturate(c, 0.9) * vec3(0.48, 0.5, 0.56);
+	} else {
+		// Terracotta, from fresh orange to old brown.
+		c = mix(c * vec3(1.08, 0.92, 0.82), c * vec3(0.78, 0.66, 0.56), pick / 0.7);
+	}
+	// Lichen and soot patches.
+	c = mix(c, c * vec3(0.72, 0.8, 0.6), smoothstep(0.62, 0.8, fbm(p.xz * 0.6 + 3.0)) * 0.5);
+	c *= 0.82 + 0.3 * fbm(p.xz * 0.25);
+	return c;
+}
