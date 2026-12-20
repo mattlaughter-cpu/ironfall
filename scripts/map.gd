@@ -88,9 +88,9 @@ func mirror(p: Vector3) -> Vector3:
 func _layout() -> void:
 	# Top/bot default to the canal-cut (short) route; the far L-corners stay as extra streets.
 	lanes = {
-		"top": [Vector3(-92, 0, 80), Vector3(-92, 0, -52), Vector3(-52, 0, -92), Vector3(80, 0, -92), Vector3(96, 0, -96)],
+		"top": [Vector3(-92, 0, 80), Vector3(-92, 0, -8), Vector3(-92, 0, -52), Vector3(-52, 0, -92), Vector3(80, 0, -92), Vector3(96, 0, -96)],
 		"mid": [Vector3(-78, 0, 78), Vector3(78, 0, -78), Vector3(96, 0, -96)],
-		"bot": [Vector3(-80, 0, 92), Vector3(52, 0, 92), Vector3(92, 0, 52), Vector3(92, 0, -80), Vector3(96, 0, -96)],
+		"bot": [Vector3(-80, 0, 92), Vector3(8, 0, 92), Vector3(52, 0, 92), Vector3(92, 0, 52), Vector3(92, 0, -80), Vector3(96, 0, -96)],
 	}
 	var blue := [
 		{"kind": "outer", "lane": "top", "pos": Vector3(-92, 0, -28)},
@@ -776,6 +776,8 @@ func _strip(a: Vector3, b: Vector3, width: float, y: float, mat: Material, exten
 			st.add_vertex(v[idx] + Vector3(0, y, 0))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
+	if mat is ShaderMaterial:
+		(mat as ShaderMaterial).set_shader_parameter("road_length", length)
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
@@ -787,6 +789,7 @@ func _road_mat(seed_value: float) -> ShaderMaterial:
 	m.shader = ROAD_SHADER
 	m.set_shader_parameter("seed", seed_value)
 	m.set_shader_parameter("road_width", D.ROAD_WIDTH)
+	m.set_shader_parameter("road_length", 80.0)
 	Tex.apply(m, "sett", "cobblestone_floor_08")
 	Tex.apply(m, "mud", "brown_mud_rocks_01")
 	return m
@@ -798,11 +801,11 @@ func _roads() -> void:
 	for lane_name in lanes:
 		var pts: Array = lanes[lane_name]
 		for s in pts.size() - 2:  # last waypoint is inside the enemy base, roads end at the plaza
-			_strip(pts[s], pts[s + 1], w, 0.04 + i * 0.002, _road_mat(float(i) * 3.7), w * 0.5)
+			_strip(pts[s], pts[s + 1], w, 0.04, _road_mat(float(i) * 3.7), w * 0.5)
 			_curbs(pts[s], pts[s + 1], w)
 			i += 1
 		# Final stretch into the red base plaza.
-		_strip(pts[pts.size() - 2], pts[pts.size() - 1], w, 0.035, _road_mat(float(i) * 3.7), 0.0)
+		_strip(pts[pts.size() - 2], pts[pts.size() - 1], w, 0.04, _road_mat(float(i) * 3.7), 0.0)
 	# Blue side: the lane starts inside the base, extend the first segment back to the plaza.
 	for lane_name in lanes:
 		var p0: Vector3 = lanes[lane_name][0]
@@ -813,9 +816,9 @@ func _roads() -> void:
 		var am := ShaderMaterial.new()
 		am.shader = ALLEY_SHADER
 		am.set_shader_parameter("seed", rng.randf() * 50.0)
-		Tex.apply(am, "cob", "cobblestone_05")
+		Tex.apply(am, "cob", "cobblestone_floor_08")
 		Tex.apply(am, "mud", "brown_mud_rocks_01")
-		_strip(s[0], s[1], 9.0, 0.03, am, 3.0)
+		_strip(s[0], s[1], 9.0, 0.04, am, 3.0)
 
 
 var _curb_mat: StandardMaterial3D
@@ -841,8 +844,8 @@ func _curbs(a: Vector3, b: Vector3, w: float) -> void:
 	box.size = Vector3(0.6, 0.28, 2.0)
 	mm.mesh = box
 	var xfs: Array[Transform3D] = []
-	var t := 1.0
-	while t < length - 1.0:
+	var t := w * 0.65
+	while t < length - w * 0.65:
 		for sgn in [-1.0, 1.0]:
 			if rng.randf() < 0.18:
 				continue  # broken curb
@@ -1645,10 +1648,10 @@ func _wrecks_and_props() -> void:
 					if rng.randf() < 0.45:
 						r[0].rotation.x = rng.randf_range(-0.6, 0.6)  # bent / toppled
 				elif roll < 0.8:
-					for k in 3:
-						var off := side * rng.randf_range(-D.ROAD_WIDTH * 0.6, D.ROAD_WIDTH * 0.6) + dir * rng.randf_range(-2, 2)
-						var deb := place_ruin("res://assets/cars/%s.glb" % DEBRIS[rng.randi() % DEBRIS.size()], base + off, rng.randf() * TAU, 2.0, 0.8, 0.8, 1000.0, 0.7)
-						deb[0].rotation.x = rng.randf_range(-0.4, 0.4)
+					# Broken cobbles and crates stay on the kerb, never in the carriageway.
+					var off := side * sgn * (D.ROAD_WIDTH * 0.5 + rng.randf_range(0.8, 2.4)) + dir * rng.randf_range(-1.5, 1.5)
+					var deb := place_ruin("res://assets/cars/%s.glb" % DEBRIS[rng.randi() % DEBRIS.size()], base + off, rng.randf() * TAU, 2.0, 0.8, 0.8, 1000.0, 0.7)
+					deb[0].rotation.x = rng.randf_range(-0.4, 0.4)
 				t += rng.randf_range(7.0, 13.0)
 	# Wrecks scattered through the jungle streets too.
 	for i in 40:

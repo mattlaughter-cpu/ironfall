@@ -15,9 +15,10 @@ uniform sampler2D mud_alb : source_color, filter_linear_mipmap_anisotropic, repe
 uniform sampler2D mud_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D mud_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float road_width = 11.0;
+uniform float road_length = 80.0;
 uniform float seed = 0.0;
 uniform float sett_scale = 3.0;   // metres per texture tile
-uniform vec3 sett_tint : source_color = vec3(0.86, 0.8, 0.72);
+uniform vec3 sett_tint : source_color = vec3(0.78, 0.72, 0.64);
 
 varying vec3 wpos;
 
@@ -36,10 +37,22 @@ void fragment() {
 	vec3 alb = tex_var(sett_alb, suv, m).rgb * sett_tint;
 	vec3 arm = tex_var(sett_arm, suv, m).rgb;
 	vec3 tn = nrm_var(sett_nor, suv, m);
+	// At T-junctions two strips overlap. Blend cobbles to world-space so both planes match,
+	// and fade strip-aligned details (rails, kerbs) so they don't T-bone.
+	float end_d = min(along, max(road_length - along, 0.0));
+	float jn = 1.0 - smoothstep(2.8, 6.5, end_d);
+	vec2 wuv = p / sett_scale;
+	float wm = tile_mask(wuv);
+	vec3 walb = tex_var(sett_alb, wuv, wm).rgb * sett_tint;
+	vec3 warm = tex_var(sett_arm, wuv, wm).rgb;
+	vec3 wtn = nrm_var(sett_nor, wuv, wm);
+	alb = mix(alb, walb, jn);
+	arm = mix(arm, warm, jn);
+	tn = normalize(mix(tn, wtn, jn));
 	// Large-scale tone drift so long straights don't read as one repeated photo.
-	float macro = fbm(p * 0.045 + seed);
-	alb *= 0.82 + macro * 0.36;
-	alb = mix(alb, desaturate(alb, 0.6) * vec3(1.0, 0.95, 0.88), 0.2);
+	float macro = fbm(p * 0.045);
+	alb *= 0.78 + macro * 0.40;
+	alb = mix(alb, desaturate(alb, 0.55) * vec3(1.0, 0.95, 0.88), 0.18);
 
 	// Mud and grit washed onto the shoulders and into patches.
 	float shoulder = smoothstep(0.16, 0.0, min(across, 1.0 - across));
@@ -55,28 +68,35 @@ void fragment() {
 	arm = mix(arm, marm, mud);
 	tn = normalize(mix(tn, mtn, mud));
 
-	// Brass-capped tram rails down the middle of every old road.
+	// Brass-capped tram rails: dark groove, worn iron head, sleepers between. Fade at junctions.
 	float rail = 0.0;
 	float groove = 0.0;
 	for (int i = 0; i < 2; i++) {
 		float x = 0.5 + (float(i) - 0.5) * 0.13;
-		rail = max(rail, smoothstep(0.009, 0.004, abs(across - x)));
-		groove = max(groove, smoothstep(0.006, 0.002, abs(across - x - 0.011)));
+		rail = max(rail, smoothstep(0.011, 0.005, abs(across - x)));
+		groove = max(groove, smoothstep(0.018, 0.011, abs(across - x)) * (1.0 - smoothstep(0.011, 0.005, abs(across - x))));
 	}
-	float rail_break = step(0.18, vnoise(vec2(along * 0.08, seed)));
-	rail *= rail_break * (1.0 - mud * 0.7);
-	groove *= rail_break;
-	alb = mix(alb, vec3(0.015), groove);
-	vec3 steel = mix(vec3(0.55, 0.53, 0.5), vec3(0.62, 0.48, 0.3), smoothstep(0.4, 0.7, vnoise(vec2(along * 0.6, seed + across * 40.0))));
+	float rail_break = step(0.12, vnoise(vec2(along * 0.07, floor(along * 0.04))));
+	float rail_fade = (1.0 - jn) * rail_break * (1.0 - mud * 0.55);
+	rail *= rail_fade;
+	groove *= rail_fade;
+	// Sleepers / chairs between the two rails.
+	float between = step(abs(across - 0.5), 0.072) * (1.0 - rail);
+	float sleeper = between * step(0.62, fract(along / 0.78)) * rail_fade;
+	alb = mix(alb, vec3(0.04, 0.035, 0.03), groove * 0.95);
+	vec3 steel = vec3(0.22, 0.20, 0.18) * (0.75 + 0.4 * vnoise(vec2(along * 2.4, across * 80.0)));
+	float polish = smoothstep(0.004, 0.0, abs(across - 0.5 - 0.065)) + smoothstep(0.004, 0.0, abs(across - 0.5 + 0.065));
+	steel = mix(steel, vec3(0.34, 0.31, 0.27), polish * 0.35);
 	alb = mix(alb, steel, rail);
-	tn = flatten_n(tn, max(rail, groove));
+	alb = mix(alb, vec3(0.16, 0.11, 0.08) * (0.7 + 0.4 * vnoise(rp * 3.0)), sleeper * 0.85);
+	tn = flatten_n(tn, max(max(rail, groove), sleeper * 0.5));
 
 	// --- Granite kerbs and gutters along both edges.
 	float metal = rail * 0.85;
 	float rough_over = -1.0;
 	float edge_m = min(across, 1.0 - across) * road_width;      // metres from the nearer edge
-	float kerb = 1.0 - smoothstep(0.42, 0.46, edge_m);
-	float gutter = smoothstep(0.42, 0.46, edge_m) * (1.0 - smoothstep(0.78, 0.82, edge_m));
+	float kerb = (1.0 - smoothstep(0.42, 0.46, edge_m)) * (1.0 - jn);
+	float gutter = smoothstep(0.42, 0.46, edge_m) * (1.0 - smoothstep(0.78, 0.82, edge_m)) * (1.0 - jn);
 	if (kerb > 0.0) {
 		// Long dressed granite blocks with a chamfered top edge.
 		float kb = along / 1.1 + seed * 7.0;
@@ -111,7 +131,7 @@ void fragment() {
 	vec2 mc = vec2((mh > 0.5 ? 0.27 : 0.73) * road_width, (mcell + 0.5) * 26.0 - seed * 5.0 + (mh - 0.5) * 8.0);
 	vec2 md = vec2(across * road_width, along) - mc;
 	float mr = length(md);
-	if (mr < 0.75 && mh > 0.12) {
+	if (mr < 0.75 && mh > 0.12 && jn < 0.4) {
 		float ang = atan(md.y, md.x);
 		float teeth = 0.62 + 0.06 * step(0.0, sin(ang * 14.0));                      // toothed rim
 		float cover = 1.0 - smoothstep(teeth - 0.015, teeth + 0.015, mr);
