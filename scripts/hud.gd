@@ -1122,11 +1122,7 @@ class BarsLayer extends Control:
 			_ground_ring(c, pp, W.PLACE_RANGE, Color(1.0, 0.8, 0.4, 0.7), 2.0)
 			_ground_ring(c, pp + dd, W.SIGHT, Color(1.0, 0.85, 0.5, 0.45), 2.0)
 			_ground_ring(c, pp + dd, 0.8, Color(1.0, 0.85, 0.5, 0.95), 3.0)
-		# Hover outline hint
-		var hv = g.hovered
-		if hv != null and is_instance_valid(hv) and hv.alive and g.player != null and g.player.is_enemy(hv):
-			var hp := c.unproject_position(hv.global_position + Vector3(0, hv.height * 0.5, 0))
-			draw_arc(hp, 26, 0, TAU, 32, Color(1, 0.3, 0.25, 0.8), 2.0)
+		# (Hover and target highlights are drawn in 3D by scripts/target_fx.gd.)
 
 
 class MinimapLayer extends Control:

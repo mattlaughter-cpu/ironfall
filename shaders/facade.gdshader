@@ -49,7 +49,7 @@ void fragment() {
 		}
 	}
 	bool wall = abs(wn.y) < 0.5;
-	vec2 q = abs(wn.x) > abs(wn.z) ? wpos.zy : wpos.xy;
+	vec2 q = !wall ? wpos.xz : (abs(wn.x) > abs(wn.z) ? wpos.zy : wpos.xy);
 	vec3 c;
 	float rough = 0.85;
 	float lit = 0.0;

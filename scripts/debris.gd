@@ -108,7 +108,7 @@ static func _ok(map, p: Vector2) -> bool:
 		return false
 	for t in [0, 1]:
 		var bc: Vector3 = map.base_center(t)
-		if p.distance_to(Vector2(bc.x, bc.z)) < 27.0:
+		if p.distance_to(Vector2(bc.x, bc.z)) < map.WALL_R + 2.0:
 			return false
 	for s in map.structure_spots:
 		if p.distance_to(Vector2(s.pos.x, s.pos.z)) < 7.5:

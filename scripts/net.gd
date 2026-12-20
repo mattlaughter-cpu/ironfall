@@ -363,6 +363,7 @@ func detail_of(h) -> Dictionary:
 		"as": h.attack_speed, "rg": h.attack_range, "sp2": h.move_speed, "rg2": h.hp_regen,
 		"cdr": h.cdr, "ls": h.lifesteal, "er": h.energy_regen, "bn": h.bonus, "it": h.items,
 		"bf": bf, "wn": game.wards.charges_of(h).n,
+		"tg": h.target.net_id if h.target != null and is_instance_valid(h.target) and h.target.alive else -1,
 	}
 
 

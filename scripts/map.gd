@@ -59,6 +59,7 @@ func build(seed_value: int = 1337) -> void:
 	_roads()
 	_canal()
 	_bases()
+	_base_walls()
 	_ruins()
 	_skyline()
 	_wrecks_and_props()
@@ -134,6 +135,9 @@ func _layout() -> void:
 		[Vector3(8, 0, 92), Vector3(8, 0, 52)], [Vector3(8, 0, 52), Vector3(30, 0, 30)],
 		[Vector3(-70, 0, 34), Vector3(-34, 0, 34)], [Vector3(-34, 0, 70), Vector3(-34, 0, 34)],
 	]
+	# Side streets out of the two narrow passages in the base wall, onto the jungle streets.
+	blue_streets.append([wall_point(D.TEAM_BLUE, 22.5, WALL_R - 5.0), Vector3(-34, 0, 70)])
+	blue_streets.append([wall_point(D.TEAM_BLUE, 67.5, WALL_R - 5.0), Vector3(-70, 0, 34)])
 	streets.clear()
 	for s in blue_streets:
 		streets.append(s)
@@ -147,6 +151,213 @@ func lane_path(lane: String, team: int) -> Array:
 		pts.pop_front()
 		pts.append(Vector3(-96, 0, 96))
 	return pts
+
+
+# --- Base curtain walls -------------------------------------------------------------------------
+## Each base sits in a walled courtyard. Openings are angles (degrees) round the base centre, from
+## its bot-lane direction (0) to its top-lane direction (90), with widths: wide gates where the
+## three lanes run in, and two narrow passages onto the side streets, so bots can leave and come
+## home by more than the lanes.
+const WALL_R := 50.0
+const WALL_GATES := [[0.0, 15.0, true], [22.5, 7.5, false], [45.0, 15.0, true], [67.5, 7.5, false], [90.0, 15.0, true]]
+
+
+func wall_dir(team: int, deg: float) -> Vector3:
+	var a := deg_to_rad(deg)
+	var d := Vector3(cos(a), 0, -sin(a))
+	return d if team == D.TEAM_BLUE else -d
+
+
+func wall_point(team: int, deg: float, r: float = WALL_R) -> Vector3:
+	return base_center(team) + wall_dir(team, deg) * r
+
+
+func _wall_limit(team: int, sgn: float) -> float:
+	var deg := 0.0 if sgn < 0.0 else 90.0
+	for i in 200:
+		deg += sgn * 0.5
+		var p := wall_point(team, deg)
+		if absf(p.x) > D.MAP_HALF + 1.5 or absf(p.z) > D.MAP_HALF + 1.5:
+			break
+	return deg
+
+
+func _base_walls() -> void:
+	var brick := Vic.facade(0, 0.0, 0.25, 0.0)
+	var stone := Vic.facade(3, 0.0, 0.15)
+	var roof := Vic.facade(2, 0.0, 0.1)
+	var iron := Steam.iron(1.0)
+	var brass := Steam.brass(1.0)
+	var copper := Steam.copper(0.0)
+	for team in [D.TEAM_BLUE, D.TEAM_RED]:
+		var col: Color = D.TEAM_COLORS[team]
+		var group := Node3D.new()
+		group.name = "BaseWall%d" % team
+		add_child(group)
+		var spans: Array = []
+		var prev := _wall_limit(team, -1.0)
+		for g in WALL_GATES:
+			var half := rad_to_deg(float(g[1]) * 0.5 / WALL_R)
+			spans.append([prev, float(g[0]) - half])
+			prev = float(g[0]) + half
+		spans.append([prev, _wall_limit(team, 1.0)])
+		for sp in spans:
+			_wall_span(group, team, sp[0], sp[1], brick, stone, iron, brass, copper)
+		for g in WALL_GATES:
+			var half := rad_to_deg(float(g[1]) * 0.5 / WALL_R)
+			_wall_gate(group, team, float(g[0]), half, bool(g[2]), col, stone, roof, iron, brass)
+		_merge_static(group)
+
+
+## A run of curtain wall between two openings: stone plinth, brick body with a stone string
+## course and coping, crenellations on the outer edge, buttresses with brass caps, and a copper
+## steam main with flanges along the inner face.
+func _wall_span(group: Node3D, team: int, a0: float, a1: float, brick: Material, stone: Material, iron: Material, brass: Material, copper: Material) -> void:
+	var arc := deg_to_rad(absf(a1 - a0)) * WALL_R
+	if arc < 0.5:
+		return
+	var n := maxi(1, int(ceil(arc / 3.6)))
+	var bc := base_center(team)
+	for i in n:
+		var da := lerpf(a0, a1, float(i) / n)
+		var db := lerpf(a0, a1, float(i + 1) / n)
+		var p0 := wall_point(team, da)
+		var p1 := wall_point(team, db)
+		var mid := (p0 + p1) * 0.5
+		var dv := p1 - p0
+		var L := dv.length()
+		var yaw := atan2(-dv.z, dv.x)
+		var out := (mid - bc).normalized()
+		var lz := Vector3(sin(yaw), 0, cos(yaw))
+		var s := signf(out.dot(lz))
+		var piece := Node3D.new()
+		piece.position = mid
+		piece.rotation.y = yaw
+		group.add_child(piece)
+		Steam.box(piece, Vector3(L + 0.06, 0.9, 2.0), Vector3(0, 0.45, 0), stone)
+		Steam.box(piece, Vector3(L + 0.04, 3.0, 1.4), Vector3(0, 2.4, 0), brick)
+		Steam.box(piece, Vector3(L + 0.06, 0.22, 1.58), Vector3(0, 3.05, 0), stone)
+		Steam.box(piece, Vector3(L + 0.06, 0.3, 1.7), Vector3(0, 4.05, 0), stone)
+		var m := maxi(1, int(L / 1.5))
+		for k in m:
+			var x := (float(k) + 0.5) / m * L - L * 0.5
+			Steam.box(piece, Vector3(0.8, 0.75, 0.42), Vector3(x, 4.57, s * 0.62), stone)
+		# Steam main along the courtyard face.
+		Steam.box(piece, Vector3(0.12, 0.3, 0.3), Vector3(-L * 0.25, 1.6, -s * 0.85), iron)
+		Steam.box(piece, Vector3(0.12, 0.3, 0.3), Vector3(L * 0.25, 1.6, -s * 0.85), iron)
+		add_box_collider(mid + Vector3(0, 2.2, 0), Vector3(L, 4.4, 2.0), yaw)
+		if i % 3 == 1 or n == 1:
+			# Buttress on the outer face with a brass-capped pier on the wall top.
+			Steam.box(piece, Vector3(1.5, 4.2, 1.1), Vector3(0, 2.1, s * 1.15), stone)
+			Steam.box(piece, Vector3(1.7, 0.35, 1.3), Vector3(0, 4.3, s * 1.15), stone)
+			Steam.box(piece, Vector3(1.2, 0.7, 1.2), Vector3(0, 4.7, 0), stone)
+			Steam.sphere(piece, 0.42, Vector3(0, 5.3, 0), brass)
+			Steam.cyl(piece, 0.18, 0.5, Vector3(0, 5.75, 0), brass, 10, 0.02)
+	# One continuous copper pipe per span (follows the chords, flanged).
+	var r_in := WALL_R - 0.95
+	var pts: Array = []
+	for i in n + 1:
+		pts.append(wall_point(team, lerpf(a0, a1, float(i) / n), r_in) + Vector3(0, 1.6, 0))
+	for i in n:
+		Steam.pipe(group, pts[i], pts[i + 1], 0.13, copper, brass)
+
+
+## Gatehouse at an opening. Lane gates get round towers with conical tile roofs, team banners, an
+## iron girder arch carrying a slowly turning brass gear, and a team-coloured lamp. Side passages
+## get square stone piers with a lintel and keystone.
+func _wall_gate(group: Node3D, team: int, deg: float, half: float, lane: bool, col: Color, stone: Material, roof: Material, iron: Material, brass: Material) -> void:
+	var bc := base_center(team)
+	var o := wall_dir(team, deg)
+	var ends := [wall_point(team, deg - half - (1.6 if lane else 0.6)), wall_point(team, deg + half + (1.6 if lane else 0.6))]
+	var banner := Steam.metal(col.darkened(0.25), 0.0, 0.35, 0.0, 0.5)
+	for e in ends:
+		var p: Vector3 = e
+		if lane:
+			Steam.cyl(group, 2.1, 1.0, p + Vector3(0, 0.5, 0), stone, 16, 2.0)
+			Steam.cyl(group, 1.85, 6.4, p + Vector3(0, 3.2, 0), stone, 16)
+			Steam.cyl(group, 1.95, 0.3, p + Vector3(0, 5.2, 0), brass, 16)
+			Steam.cyl(group, 2.2, 0.35, p + Vector3(0, 6.55, 0), stone, 16)
+			Steam.cyl(group, 2.3, 2.8, p + Vector3(0, 8.1, 0), roof, 16, 0.05)
+			Steam.sphere(group, 0.3, p + Vector3(0, 9.65, 0), brass)
+			Steam.cyl(group, 0.07, 1.2, p + Vector3(0, 10.3, 0), iron, 6)
+			# Team banner hanging on the outer face.
+			var bn := Steam.box(group, Vector3(0.06, 2.4, 1.1), p + o * 1.92 + Vector3(0, 3.6, 0), banner)
+			bn.rotation.y = atan2(o.x, o.z) + PI * 0.5
+			Steam.box(group, Vector3(0.1, 0.1, 1.4), p + o * 1.95 + Vector3(0, 4.85, 0), brass).rotation.y = bn.rotation.y
+			add_box_collider(p + Vector3(0, 2.0, 0), Vector3(3.8, 4.0, 3.8))
+		else:
+			Steam.box(group, Vector3(1.8, 0.9, 2.2), p + Vector3(0, 0.45, 0), stone)
+			Steam.box(group, Vector3(1.5, 4.6, 1.9), p + Vector3(0, 2.75, 0), stone)
+			Steam.box(group, Vector3(1.8, 0.3, 2.2), p + Vector3(0, 5.15, 0), stone)
+			Steam.sphere(group, 0.4, p + Vector3(0, 5.7, 0), brass)
+			add_box_collider(p + Vector3(0, 2.2, 0), Vector3(1.8, 4.4, 2.2))
+	var a: Vector3 = ends[0]
+	var b: Vector3 = ends[1]
+	var mid := (a + b) * 0.5
+	var dv := b - a
+	var yaw := atan2(-dv.z, dv.x)
+	if lane:
+		var g1 := Steam.box(group, Vector3(dv.length(), 0.45, 0.5), mid + Vector3(0, 6.6, 0), iron)
+		g1.rotation.y = yaw
+		var g2 := Steam.box(group, Vector3(dv.length(), 0.2, 0.7), mid + Vector3(0, 6.95, 0), iron)
+		g2.rotation.y = yaw
+		# Lattice diagonals under the girder.
+		for k in 8:
+			var t := (float(k) + 0.5) / 8.0
+			var d := Steam.box(group, Vector3(0.12, 0.9, 0.12), a.lerp(b, t) + Vector3(0, 6.1, 0), iron)
+			d.rotation = Vector3(0, yaw, 0.6 if k % 2 == 0 else -0.6)
+		# The gear turns (outside the merged group so it can be animated).
+		var gr := Steam.gear(self, mid + Vector3(0, 7.2, 0), Vector3.ZERO, 1.3, brass, 14)
+		gr.basis = Basis(Vector3.UP, o, Vector3.UP.cross(o))
+		anim.append({"node": gr, "kind": "spin_y", "speed": 0.35 if team == D.TEAM_BLUE else -0.35})
+		var lamp := Steam.sphere(group, 0.32, mid + Vector3(0, 5.95, 0), Steam.glow(col, 4.0))
+		lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var light := OmniLight3D.new()
+		light.light_color = col
+		light.light_energy = 1.6
+		light.omni_range = 11.0
+		light.position = mid + Vector3(0, 5.2, 0)
+		add_child(light)
+	else:
+		var li := Steam.box(group, Vector3(dv.length() + 0.4, 0.55, 1.9), mid + Vector3(0, 4.45, 0), stone)
+		li.rotation.y = yaw
+		var ks := Steam.box(group, Vector3(0.5, 0.7, 2.0), mid + Vector3(0, 4.45, 0), brass)
+		ks.rotation.y = yaw
+
+
+## Merge every static mesh under `group` into one mesh per material (draw-call budget).
+func _merge_static(group: Node3D) -> void:
+	var by_mat := {}
+	var victims: Array = []
+	for node in group.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.material_override == null or mi.mesh == null:
+			continue
+		var xf := mi.transform
+		var par := mi.get_parent()
+		while par != group:
+			xf = (par as Node3D).transform * xf
+			par = par.get_parent()
+		var m := mi.material_override
+		if not by_mat.has(m):
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			by_mat[m] = st
+		for si in mi.mesh.get_surface_count():
+			(by_mat[m] as SurfaceTool).append_from(mi.mesh, si, xf)
+		victims.append(mi)
+	for v in victims:
+		v.get_parent().remove_child(v)
+		v.queue_free()
+	for c in group.get_children():
+		if c is Node3D and c.get_child_count() == 0 and not (c is MeshInstance3D):
+			c.queue_free()
+	for m in by_mat:
+		var st: SurfaceTool = by_mat[m]
+		var out := MeshInstance3D.new()
+		out.mesh = st.commit()
+		out.material_override = m
+		group.add_child(out)
 
 
 func base_center(team: int) -> Vector3:
@@ -330,6 +541,7 @@ func _ground() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = GROUND_SHADER
 	m.set_shader_parameter("base_dist", D.BASE)
+	m.set_shader_parameter("base_radius", WALL_R - 3.0)
 	m.set_shader_parameter("blue_team", D.TEAM_COLORS[0])
 	m.set_shader_parameter("red_team", D.TEAM_COLORS[1])
 	Tex.apply(m, "con", "concrete_debris")
@@ -807,7 +1019,7 @@ func _clear_of_play(p: Vector2, margin: float) -> bool:
 		return false
 	for team in [0, 1]:
 		var bc: Vector3 = base_center(team)
-		if p.distance_to(Vector2(bc.x, bc.z)) < 34.0 + margin:
+		if p.distance_to(Vector2(bc.x, bc.z)) < WALL_R + 3.0 + margin:
 			return false
 	for c in camp_spots:
 		var r := 15.0 if c.type == "boss" else 9.5
@@ -907,7 +1119,7 @@ func _build_occupancy() -> void:
 			else:
 				for t in [0, 1]:
 					var bc: Vector3 = base_center(t)
-					if p.distance_to(Vector2(bc.x, bc.z)) < 30.0:
+					if p.distance_to(Vector2(bc.x, bc.z)) < WALL_R + 1.0:
 						walk = true
 				for c in camp_spots:
 					if p.distance_to(Vector2(c.pos.x, c.pos.z)) < (15.0 if c.type == "boss" else 9.0):
@@ -1749,6 +1961,14 @@ func _pipelines() -> void:
 							blocked = true
 				if dist_to_canal(q0) < 12.0 or dist_to_canal(q1) < 12.0 or dist_to_canal((q0 + q1) * 0.5) < 12.0:
 					blocked = true
+				# Never run through a base wall gate.
+				for tm in [0, 1]:
+					var bc: Vector3 = base_center(tm)
+					var c2 := Vector2(bc.x, bc.z)
+					var r0 := q0.distance_to(c2)
+					var r1 := q1.distance_to(c2)
+					if minf(r0, r1) < WALL_R + 6.0 and maxf(r0, r1) > WALL_R - 6.0:
+						blocked = true
 				if not blocked:
 					Steam.pipe(pipe_root, p0, p1, 0.42, cu, br)
 					Steam.pipe(pipe_root, p0 + side * sgn * 1.0 + Vector3(0, -0.45, 0), p1 + side * sgn * 1.0 + Vector3(0, -0.45, 0), 0.28, ir, br)

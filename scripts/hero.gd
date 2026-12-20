@@ -253,6 +253,7 @@ func _on_buff_end(_k: String) -> void:
 
 
 var attack_move := false
+var shown_target = null   # what the UI shows as targeted (clients: set on click, then from the host)
 var ignored = null   # unit the player marked "don't touch" (Shift + right-click): skipped by auto-attack
 
 ## Player mechs auto-acquire like League: when idle (or attack-moving) shoot the nearest enemy
@@ -859,6 +860,8 @@ func net_apply_detail(d: Dictionary) -> void:
 	lifesteal = d.ls
 	energy_regen = d.er
 	bonus = d.bn
+	if d.has("tg"):
+		shown_target = game.net_units.get(int(d.tg)) if int(d.tg) >= 0 else null
 	var old_items := items.duplicate()
 	items = d.it
 	for id in items:
@@ -1017,6 +1020,7 @@ func order_move(p: Vector3) -> void:
 
 
 func order_attack(o) -> void:
+	shown_target = o
 	if net_remote():
 		if o != null:
 			game.net.send_cmd("attack", [o.net_id])

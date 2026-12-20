@@ -80,6 +80,10 @@ func _ready() -> void:
 	fx.name = "Fx"
 	fx.game = self
 	add_child(fx)
+	var tfx = preload("res://scripts/target_fx.gd").new()
+	tfx.name = "TargetFx"
+	tfx.game = self
+	add_child(tfx)
 	sfx = SfxScript.new()
 	sfx.name = "Sfx"
 	sfx.game = self
@@ -536,6 +540,8 @@ func _process(delta: float) -> void:
 		var amounts := [21, 14, 60, 300, 22]
 		for k in near.size():
 			fx.scrap_pop(_scrap_at(near[k]), amounts[k % amounts.size()], amounts[k % amounts.size()] >= 300)
+	if has_meta("tt_hover"):
+		hovered = get_meta("tt_hover")
 	if _buy_test != "" and player != null and time > 1.0:
 		# Debug: buy an item (and its lower tiers) to preview the purchase popup.
 		var chain: Array = []
@@ -642,6 +648,22 @@ func _process(delta: float) -> void:
 							player.mount_hardware(id)
 							break
 				player.recompute()
+		if "--targettest" in OS.get_cmdline_user_args():
+			# Two enemy heroes beside the player: one targeted, one under the mouse.
+			var foes: Array = []
+			for h in heroes:
+				if player.is_enemy(h):
+					foes.append(h)
+			for k in mini(2, foes.size()):
+				var f = foes[k]
+				f.global_position = spot + (Vector3(6, 0, -3) if k == 0 else Vector3(-6, 0, -4))
+				f.bot = null
+				f.stop()
+				f.hp = f.max_hp
+			if foes.size() >= 2:
+				player.target = foes[0]
+				player.shown_target = foes[0]
+				set_meta("tt_hover", foes[1])
 		player.dash = null
 		player.hp = player.max_hp
 		player.global_position = spot
@@ -1594,7 +1616,7 @@ func _update_vision() -> void:
 var hovered = null
 
 func _player_hover() -> void:
-	hovered = pick_unit(get_viewport().get_mouse_position())
+	hovered = get_meta("tt_hover") if has_meta("tt_hover") else pick_unit(get_viewport().get_mouse_position())
 
 
 func ground_point(screen: Vector2) -> Vector3:
