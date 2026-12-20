@@ -31,6 +31,7 @@ var controls   # controls & settings overlay (scripts/controls_menu.gd)
 var fog
 var wards
 var pickups
+var gates
 var sfx        # sound manager (scripts/sfx.gd)
 var hazards    # Deadeye / Hound ability world logic (scripts/hazards.gd)
 var sun: DirectionalLight3D
@@ -105,6 +106,10 @@ func _ready() -> void:
 	pickups.name = "Pickups"
 	pickups.setup(self)
 	add_child(pickups)
+	gates = preload("res://scripts/gates.gd").new()
+	gates.name = "Gates"
+	gates.setup(self, map.gate_built)
+	add_child(gates)
 	fog = FogScript.new()
 	fog.name = "Fog"
 	fog.game = self
@@ -149,6 +154,11 @@ func _ready() -> void:
 			_rocket_test = 1
 		elif a == "--wardtest":
 			_ward_test = true
+		elif a.begins_with("--gatetime="):
+			# Jump the match clock so a gate contest is already live (screenshot / tests).
+			time = float(a.trim_prefix("--gatetime="))
+		elif a == "--gateshot":
+			_gate_shot = true
 		elif a.begins_with("--zoom="):
 			_zoom = float(a.trim_prefix("--zoom="))
 		elif a.begins_with("--abshot="):
@@ -213,6 +223,7 @@ var _report_t := 0.0
 var _report_every := 180.0
 var _inside_hits := 0
 var _ward_test := false
+var _gate_shot := false
 var _rocket_test := 0
 var _struct_hp := -1.0
 var _buy_test := ""
@@ -625,6 +636,11 @@ func _process(delta: float) -> void:
 		_ward_test = false
 		player.global_position = _cam_at + Vector3(-4, 0, 3)
 		wards.place(player, _cam_at)
+	if _gate_shot and player != null and gates and not gates.gates.is_empty() and time > 0.4:
+		_gate_shot = false
+		player.global_position = gates.gates[0].pos
+		player.stop()
+		cam.look_at_point(gates.gates[0].pos)
 	if _abshot != "" and not has_meta("abshot") and time > 0.6:
 		set_meta("abshot", true)
 		_stage_ability(_abshot)
@@ -796,6 +812,7 @@ func _process(delta: float) -> void:
 		_update_vision()
 	wards.tick(delta)
 	pickups.tick(delta)
+	gates.tick(delta)
 	_player_hover()
 
 
@@ -818,6 +835,7 @@ func _client_process(delta: float) -> void:
 		_client_vision()
 	wards.tick(delta)
 	pickups.tick(delta)
+	gates.tick(delta)
 	_player_hover()
 	if _net_test != "":
 		_net_drive(delta)

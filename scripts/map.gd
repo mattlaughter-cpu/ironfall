@@ -18,6 +18,7 @@ const Tex := preload("res://scripts/tex.gd")
 const Debris := preload("res://scripts/debris.gd")
 const Steam = preload("res://scripts/steam.gd")
 const Vic = preload("res://scripts/victorian.gd")
+const Gates = preload("res://scripts/gates.gd")
 
 const BUILDING_SCALE := 7.6
 const COMMERCIAL := ["building-a", "building-b", "building-c", "building-d", "building-e", "building-f", "building-g", "building-h", "building-i", "building-j", "building-k", "building-l", "building-m", "building-n", "low-detail-building-a", "low-detail-building-c", "low-detail-building-e", "low-detail-building-wide-a", "low-detail-building-wide-b"]
@@ -40,6 +41,7 @@ var static_root: Node3D
 var fire_lights: Array = []
 var flicker_lights: Array = []
 var anim: Array = []   # Victorian animated bits: {node, kind, speed}
+var gate_built: Array = []   # lane-gate records from Gates.build_into, used by scripts/gates.gd
 
 var rng := RandomNumberGenerator.new()
 var _ruin_cache := {}
@@ -143,6 +145,9 @@ func _layout() -> void:
 	for s in blue_streets:
 		streets.append(s)
 		streets.append([mirror(s[0]), mirror(s[1])])
+	# Corner-cut shortcuts (top and bot lane elbows). Mirrored already inside Gates.streets().
+	for s in Gates.streets():
+		streets.append(s)
 
 
 func lane_path(lane: String, team: int) -> Array:
@@ -1219,6 +1224,7 @@ func _ruins() -> void:
 	# The jungle is everything that isn't a carved corridor. Mark walkable cells (lanes, streets,
 	# canal, camp clearings, bases, alleys), then pack the rest solid with ruins and rubble mounds.
 	_build_occupancy()
+	gate_built = Gates.build_into(self)
 	_landmarks()
 	var cands: Array[Vector2i] = []
 	for gy in GRID_N:
@@ -1882,11 +1888,13 @@ func _fires() -> void:
 func _process(delta: float) -> void:
 	var ft := Time.get_ticks_msec() / 1000.0
 	for f in flicker_lights:
-		if f.light == null:
+		if f.light == null or not is_instance_valid(f.light):
 			continue
 		var w: float = sin(ft * 9.0 + f.phase) * 0.5 + sin(ft * 23.0 + f.phase * 2.0) * 0.3 + sin(ft * 3.1 + f.phase) * 0.2
 		(f.light as OmniLight3D).light_energy = f.base * (1.0 + w * f.amt)
 	for an in anim:
+		if an.node == null or not is_instance_valid(an.node):
+			continue
 		var nd: Node3D = an.node
 		match an.kind:
 			"spin_z":

@@ -88,6 +88,8 @@ func tick(delta: float) -> void:
 		return
 	if _pickup_logic(hp_pct, threats):
 		return
+	if _gate_logic(hp_pct, threats):
+		return
 	if _ward_logic():
 		return
 	if h.role == "jungle" and game.time < 60.0 * 14.0:
@@ -111,6 +113,21 @@ func _pickup_logic(hp_pct: float, threats: Array) -> bool:
 		return false
 	state = "pickup"
 	h.order_move(c.pos)
+	return true
+
+
+## Walk onto a live contest if we're near it and not dying. Prefer our lane's gate.
+func _gate_logic(hp_pct: float, threats: Array) -> bool:
+	if game.gates == null or hp_pct < 0.38:
+		return false
+	var g = game.gates.nearest_contest(h.global_position, 42.0)
+	if g == null:
+		return false
+	# Don't abandon a real fight in the lane for a far gate.
+	if not threats.is_empty() and h.dist_to(threats[0]) < 14.0:
+		return false
+	state = "gate"
+	h.order_move(g.pos)
 	return true
 
 
@@ -363,6 +380,8 @@ func _lane() -> void:
 	state = "lane"
 	var lane := _lane_name()
 	var pts: Array = game.map.lane_path(lane, h.team)
+	if game.gates:
+		pts = game.gates.splice_path(pts, lane)
 	# Our wave front and the enemy wave.
 	var front := -INF
 	var my_minions: Array = []

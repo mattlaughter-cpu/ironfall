@@ -13,7 +13,7 @@ const D = preload("res://scripts/data.gd")
 const Unit = preload("res://scripts/unit.gd")
 
 const PORT := 7777
-const VERSION := "1.8.0"
+const VERSION := "1.9.0"
 const SNAP_HZ := 15.0
 const DETAIL_HZ := 5.0
 const MAX_FRIENDS := 9
@@ -523,6 +523,9 @@ func c_ev(kind: String, args: Array) -> void:
 				game.pickups._take(game.pickups.cubes[args[0]], ph)
 		"toast":
 			game.hud.toast(args[0])
+		"gate":
+			if game.gates:
+				game.gates.apply_net(args[0])
 		"over":
 			game.net_game_over(args[0])
 

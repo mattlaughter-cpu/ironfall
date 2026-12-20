@@ -830,16 +830,23 @@ func _blinker(n: Node3D, period: float, speed_up: float = 0.0) -> void:
 
 ## Barrels whine up to speed, blaze for `dur`, then spin down venting steam.
 func gatling_spinup(hero, spin: float, dur: float) -> void:
-	_snd("charge", hero.global_position, -4.0, 1.8)
-	_snd("steam", hero.global_position, -10.0, 1.6)
+	_snd("minigun_spin", hero.global_position, -2.0, 1.0)
+	if game and game.get("sfx"):
+		game.sfx.attach_loop(hero, "minigun_fire", -4.0, "gat")
+		game.sfx.set_loop_level(hero, 0.15, "gat")
 	var tw := create_tween()
 	tw.tween_method(func(v: float):
 		if is_instance_valid(hero):
-			hero.set_meta("spin_boost", v), 1.0, 9.0, spin).set_ease(Tween.EASE_IN)
+			hero.set_meta("spin_boost", v)
+			if game and game.get("sfx"):
+				game.sfx.set_loop_level(hero, 0.2 + 0.8 * ((v - 1.0) / 8.0), "gat")
+		, 1.0, 9.0, spin).set_ease(Tween.EASE_IN)
 	tw.tween_interval(dur)
 	tw.tween_callback(func():
 		if is_instance_valid(hero):
-			_snd("steam", hero.global_position, -4.0, 1.1)
+			if game and game.get("sfx"):
+				game.sfx.detach_loop(hero, "gat")
+			_snd("minigun_down", hero.global_position, -4.0, 1.0)
 			var tip: Vector3 = hero.global_position + Vector3(sin(hero.facing), 0, cos(hero.facing)) * 2.2 + Vector3(0, 1.6, 0)
 			_burst(tip, _smoke_mesh, 8, 1.4, Vector2(0.5, 1.6), 40, Color(0.9, 0.9, 0.9, 0.45), Color(0.8, 0.8, 0.8, 0), Vector2(0.3, 0.6), Vector3(0, 1.5, 0), 0.3))
 	tw.tween_method(func(v: float):

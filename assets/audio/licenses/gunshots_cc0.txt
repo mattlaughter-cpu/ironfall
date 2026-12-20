@@ -1,0 +1,8 @@
+CC0 gun recordings used in Ironfall.
+
+- kurt, "Gunshots" (OpenGameArt, CC0): 22 Pistol, 22 Magnum, Black Powder, Unkown.
+  https://opengameart.org/content/gunshots
+- rubberduck, "25 CC0 bang / firework SFX" (OpenGameArt, CC0).
+  https://opengameart.org/content/25-cc0-bang-firework-sfx
+
+Sliced and loudness-matched by tools in the project. The minigun spin/fire loops are built from those shots plus a synthesised barrel motor (also CC0).

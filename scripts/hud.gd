@@ -22,6 +22,7 @@ var bars: Control
 var top_label: Label
 var clock_label: Label
 var announce_label: Label
+var capture_label: Label
 var toast_label: Label
 var feed: VBoxContainer
 var bottom: Control
@@ -502,6 +503,10 @@ func _build_messages() -> void:
 	_anchor(announce_label, Control.PRESET_CENTER_TOP, Vector2(-400, 110))
 	announce_label.custom_minimum_size = Vector2(800, 0)
 	announce_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	capture_label = _label(root, "", 22, C_GOLD)
+	_anchor(capture_label, Control.PRESET_CENTER_TOP, Vector2(-280, 168))
+	capture_label.custom_minimum_size = Vector2(560, 0)
+	capture_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label = _label(root, "", 20, C_TEXT)
 	_anchor(toast_label, Control.PRESET_CENTER_BOTTOM, Vector2(-300, -210))
 	toast_label.custom_minimum_size = Vector2(600, 0)
@@ -723,6 +728,7 @@ func _process(delta: float) -> void:
 	if scoreboard != null and scoreboard.visible:
 		_fill_scoreboard()
 	minimap.queue_redraw()
+	_update_capture()
 	_update_aim()
 	if tooltip.visible:
 		tooltip.position = get_viewport().get_mouse_position() + Vector2(18, -tooltip.size.y - 10)
@@ -814,6 +820,23 @@ func announce(text: String) -> void:
 func toast(text: String) -> void:
 	toast_label.text = text
 	_toast_t = 2.6
+
+
+func _update_capture() -> void:
+	if capture_label == null or game == null or game.gates == null or game.player == null:
+		return
+	var g = game.gates.nearest_contest(game.player.global_position, 16.0)
+	if g == null:
+		capture_label.text = ""
+		return
+	var p0: float = float(g.prog[0])
+	var p1: float = float(g.prog[1])
+	var mine: int = game.player.team
+	var frac: float = p0 if mine == 0 else p1
+	var n := int(clampf(frac * 12.0, 0.0, 12.0))
+	var bar := "".lpad(n, "█") + "".lpad(12 - n, "·")
+	var who := "CONTESTED" if p0 > 0.02 and p1 > 0.02 else ("capturing" if frac > 0.02 else "stand here")
+	capture_label.text = "%s-lane gate  [%s]  %s" % [g.lane.to_upper(), bar, who]
 
 
 func kill_feed(killer, victim, assists: int) -> void:
@@ -1166,6 +1189,18 @@ class MinimapLayer extends Control:
 					draw_rect(r, pc)
 				else:
 					draw_rect(r, Color(pc.r, pc.g, pc.b, 0.45), false, 1.0)
+		# Lane gates: diamond. Dark when locked, gold while contestable, team colour when held.
+		if g.get("gates") != null:
+			for gt in g.gates.gates:
+				var gm := _world_to_mm(gt.pos)
+				var gc := Color(0.35, 0.32, 0.28)
+				if gt.state == "contest":
+					gc = Color(1.0, 0.85, 0.35)
+				elif gt.state == "open" and int(gt.owner) >= 0:
+					gc = D.TEAM_COLORS[int(gt.owner)]
+				var dia := PackedVector2Array([gm + Vector2(0, -6), gm + Vector2(6, 0), gm + Vector2(0, 6), gm + Vector2(-6, 0)])
+				draw_colored_polygon(dia, Color(0, 0, 0))
+				draw_colored_polygon(PackedVector2Array([gm + Vector2(0, -4.2), gm + Vector2(4.2, 0), gm + Vector2(0, 4.2), gm + Vector2(-4.2, 0)]), gc)
 		var heroes_to_draw: Array = []
 		for u in g.units:
 			if not is_instance_valid(u) or not u.alive:
