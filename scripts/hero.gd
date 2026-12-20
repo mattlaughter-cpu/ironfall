@@ -70,6 +70,9 @@ func setup_hero(id: String, t: int, g: Node) -> void:
 	hero_id = id
 	spec = D.HEROES[id]
 	windup_frac = float(spec.get("windup", 0.3))
+	for ab in spec.abilities.values():
+		if ab.kind == "rewind":
+			_rewind_rec = 0.0
 	team = t
 	kind = Kind.HERO
 	display_name = spec.name
@@ -668,7 +671,20 @@ func use_repair() -> void:
 # Tick
 # ---------------------------------------------------------------------------------------------
 
+var _rewind_rec := -1.0   # >= 0 for heroes with Rewind: seconds until the next position sample
+
 func _process(delta: float) -> void:
+	if _rewind_rec >= 0.0:
+		_rewind_rec -= delta
+		if _rewind_rec <= 0.0:
+			_rewind_rec = 0.1
+			var hist: Array = get_meta("rewind_hist", [])
+			var now := Time.get_ticks_msec() / 1000.0
+			if alive:
+				hist.append({"t": now, "pos": global_position, "hp": hp})
+			while not hist.is_empty() and now - float(hist[0].t) > 3.6:
+				hist.pop_front()
+			set_meta("rewind_hist", hist)
 	if chassis:
 		chassis.update(delta)
 	if rig:
@@ -736,7 +752,7 @@ func update_parts(delta: float) -> void:
 		n.global_transform = Transform3D(yaw * p.basis, bone_pos + yaw * (p.offset * _model_scale / 0.6))
 		n.scale = Vector3.ONE * (_model_scale / 0.6) * float(p.get("kscale", 1.0))
 		if p.has("spin"):
-			(p.spin as Node3D).rotate_object_local(Vector3.UP, delta * 6.0)
+			(p.spin as Node3D).rotate_object_local(Vector3.UP, delta * 6.0 * float(get_meta("spin_boost", 1.0)))
 		if p.has("anim"):
 			Kits.animate(p, delta, _part_t, _kick)
 		if p.has("arcs"):

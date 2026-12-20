@@ -268,6 +268,10 @@ static func animate(e: Dictionary, delta: float, t: float, kick: float) -> void:
 			a.b = 0.0 if a.t == "spin" else float(a.get("speed", 1.0))
 			a.ph = float(a.get("ph", 0.0))
 			a.axis = a.get("axis", Vector3.UP)
+			a.th = Vector2.ZERO
+			a.w = Vector2.ZERO
+			a.x = 0.0
+			a.v = 0.0
 		match String(a.t):
 			"spin":
 				n.rotate_object_local(a.axis, float(a.a) * delta)

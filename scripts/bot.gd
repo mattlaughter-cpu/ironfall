@@ -21,6 +21,9 @@ const BUILDS := {
 	"hound": ["melee1", "servo1", "repair", "melee2e", "mob1", "plate1", "mob2", "melee3e", "plate2"],
 	"salve": ["mend1", "energy1", "repair", "energy2c", "mend2", "mob1", "mend3", "core2", "mob2"],
 	"lodestone": ["plate1", "melee1", "repair", "melee2d", "plate2c", "core1", "melee3d", "core2b", "plate3c"],
+	"rattler": ["ball1", "servo1", "repair", "ball2b", "plate1", "servo2", "plate2", "ball3b", "core2"],
+	"tinker": ["energy1", "plate1", "repair", "energy2c", "ball1", "ball2b", "core2", "energy3c", "plate2"],
+	"chrono": ["energy1", "mob1", "repair", "energy2c", "mob2", "core1", "core2", "energy3c", "servo2"],
 	"bellows": ["energy1", "melee1", "repair", "energy2c", "plate1", "plate2", "energy3c", "core2", "plate3"],
 }
 
@@ -263,6 +266,9 @@ func _use_abilities(e) -> void:
 				if kind == "gravity" and dist <= float(h.ability_value(slot, "radius", 9.0)) * 0.85:
 					h.cast(slot, h.global_position)
 					return
+				if kind == "rewind" and h.hp / h.max_hp < 0.4 and not (h.get_meta("rewind_hist", []) as Array).is_empty():
+					h.cast(slot, h.global_position)
+					return
 				if kind == "clamps" and (not h.slows.is_empty() or (dist > h.attack_range + 1.0 and dist < 16.0)):
 					h.cast(slot, h.global_position)
 					return
@@ -279,7 +285,7 @@ func _retreat(threats: Array) -> void:
 	for slot in ["E", "W", "Q"]:
 		if h.can_cast(slot):
 			var k: String = h.ability(slot).kind
-			if k in ["blink", "anchor_blink", "haste", "shield", "clamps", "voltaic"]:
+			if k in ["blink", "anchor_blink", "haste", "shield", "clamps", "voltaic", "rewind"]:
 				var dir: Vector3 = (home - h.global_position).normalized()
 				h.cast(slot, h.global_position + dir * 12.0)
 				break
@@ -390,7 +396,7 @@ func _lane() -> void:
 		# Waveclear with abilities when mana allows.
 		if h.energy > h.max_energy * 0.6 and best.kind == Unit.Kind.MINION:
 			for slot in ["Q", "E"]:
-				if h.can_cast(slot) and h.ability(slot).kind in ["skillshot", "nova", "dash_through"] and randf() < 0.3:
+				if h.can_cast(slot) and h.ability(slot).kind in ["skillshot", "nova", "dash_through", "gatling", "cluster", "pendulum", "cone", "icebeam"] and randf() < 0.3:
 					h.cast(slot, best.global_position, best)
 					break
 		return

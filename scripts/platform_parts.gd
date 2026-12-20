@@ -46,6 +46,12 @@ const PALETTES := {
 	# Cryo: frosted white-blue enamel, slate iron, glacial cyan trim.
 	"cryo": {"light": Color(0.8, 0.88, 0.95), "mid": Color(0.28, 0.36, 0.46), "dark": Color(0.05, 0.07, 0.1), "trim": Color(0.35, 0.85, 1.0), "enamel_amount": 0.35, "trim_glow": 2.0, "metallic": 0.8, "patina": 0.05, "plates": 0.25, "soot": 0.1},
 	"foundry": {"light": Color(0.55, 0.32, 0.18), "mid": Color(0.22, 0.12, 0.08), "dark": Color(0.05, 0.03, 0.02), "trim": Color(1.0, 0.45, 0.12), "enamel_amount": 0.4, "trim_glow": 1.6, "metallic": 0.7, "patina": 0.35, "plates": 0.25, "soot": 1.0},
+	# Gunner: olive-drab war paint over gunmetal, brass fittings and hot red warning trim.
+	"gunner": {"light": Color(0.42, 0.44, 0.3), "mid": Color(0.17, 0.18, 0.12), "dark": Color(0.04, 0.04, 0.03), "trim": Color(1.0, 0.25, 0.12), "enamel_amount": 0.7, "trim_glow": 1.4, "metallic": 0.65, "patina": 0.3, "plates": 0.45, "soot": 0.9},
+	# Engineer: workshop yellow enamel, oily iron, copper and a welder-blue trim.
+	"engineer": {"light": Color(0.78, 0.6, 0.2), "mid": Color(0.3, 0.24, 0.12), "dark": Color(0.06, 0.05, 0.03), "trim": Color(0.45, 0.75, 1.0), "enamel_amount": 0.55, "trim_glow": 1.2, "metallic": 0.6, "patina": 0.4, "plates": 0.35, "soot": 0.7},
+	# Clockwork: polished brass and walnut lacquer with a warm gold glow.
+	"clockwork": {"light": Color(0.82, 0.62, 0.3), "mid": Color(0.32, 0.18, 0.1), "dark": Color(0.07, 0.04, 0.02), "trim": Color(1.0, 0.8, 0.35), "enamel_amount": 0.35, "trim_glow": 1.8, "metallic": 0.95, "patina": 0.15, "plates": 0.2, "soot": 0.2},
 }
 
 
@@ -370,6 +376,12 @@ static func build(hero) -> Array:
 			_foundry(hero, parts, k)
 		"cryo":
 			_cryo(hero, parts, k)
+		"gunner":
+			_gunner(hero, parts, k)
+		"engineer":
+			_engineer(hero, parts, k)
+		"clockwork":
+			_clockwork(hero, parts, k)
 		"tracker":
 			_tracker(hero, parts, k)
 	for p in parts:
@@ -918,6 +930,178 @@ static func _cryo(hero, parts: Array, k: Dictionary) -> void:
 		Steam.cyl(vn, 0.2, 0.5, Vector3.ZERO, k.iron, 10)
 		Steam.cyl(vn, 0.24, 0.07, Vector3(0, 0.25, 0), frost, 10)
 		_add(parts, vn, "UpperArm.L" if side > 0 else "UpperArm.R", Vector3(0.12 * side, 0.4, 0.0))
+
+
+# RATTLER — gatling frame: a six-barrel rotary cannon on the right arm (the barrels spin, and
+# whirl up to a blur when he fires), a riveted ammo drum on the back feeding a brass belt of rounds,
+# and a rack of red-lamped cluster bombs over the left shoulder.
+static func _gunner(hero, parts: Array, k: Dictionary) -> void:
+	var gun := _part(hero)
+	_cyl_z(gun, 0.34, 0.9, Vector3(0, 0, -0.3), k.iron, 16)            # receiver
+	_cyl_z(gun, 0.37, 0.08, Vector3(0, 0, 0.12), k.brass, 16)
+	_cyl_z(gun, 0.37, 0.08, Vector3(0, 0, -0.7), k.brass, 16)
+	Steam.box(gun, Vector3(0.5, 0.22, 0.6), Vector3(0, 0.36, -0.35), k.enamel)  # team cowl
+	Steam.box(gun, Vector3(0.12, 0.38, 0.14), Vector3(0, -0.4, -0.25), k.dark)  # grip
+	var spin := Node3D.new()
+	spin.name = "PartSpin"
+	spin.position = Vector3(0, 0, 0.15)
+	spin.rotation.x = PI * 0.5   # local Y = barrel axis (forward)
+	gun.add_child(spin)
+	for j in 6:
+		var a := TAU * j / 6.0
+		Steam.cyl(spin, 0.07, 1.9, Vector3(cos(a) * 0.17, 0.95, sin(a) * 0.17), k.steel, 8)
+	Steam.cyl(spin, 0.27, 0.07, Vector3(0, 0.55, 0), k.brass, 14)       # barrel clamps
+	Steam.cyl(spin, 0.27, 0.09, Vector3(0, 1.75, 0), k.brass, 14)
+	Steam.cyl(spin, 0.08, 2.0, Vector3(0, 1.0, 0), k.dark, 8)          # spindle
+	Steam.cyl(spin, 0.29, 0.06, Vector3(0, 1.88, 0), k.hot, 14)        # hot muzzle ring
+	_add(parts, gun, "Chest", Vector3(-0.95, 0.0, 0.35), Basis(Vector3.RIGHT, -0.08), {"spin": spin})
+	# Ammo drum on the back with a belt of brass rounds to the gun.
+	var drum := _part(hero)
+	var dr := _cyl_x(drum, 0.62, 0.7, Vector3.ZERO, k.iron, 20)
+	for x in [-0.36, 0.36]:
+		_cyl_x(drum, 0.65, 0.07, Vector3(x, 0, 0), k.brass, 20)
+	for j2 in 10:
+		var a2 := TAU * j2 / 10.0
+		Steam.sphere(drum, 0.04, Vector3(0.38, cos(a2) * 0.55, sin(a2) * 0.55), k.brass)
+	_cyl_x(drum, 0.3, 0.08, Vector3(0.4, 0, 0), k.enamel, 16)
+	_gauge(drum, Vector3(-0.4, 0.35, -0.45), Vector3(0, -PI * 0.5, 0), 0.13, k.brass, Color(1.0, 0.6, 0.3))
+	var belt_pts := [Vector3(-0.35, -0.3, 0.55), Vector3(-0.7, -0.45, 0.85), Vector3(-0.95, -0.35, 1.15), Vector3(-1.0, -0.1, 1.3)]
+	for b in belt_pts.size() - 1:
+		var pa: Vector3 = belt_pts[b]
+		var pb: Vector3 = belt_pts[b + 1]
+		for c in 4:
+			var q := pa.lerp(pb, c / 4.0)
+			var rnd := Steam.cyl(drum, 0.055, 0.2, q, k.brass, 6)
+			rnd.rotation = Vector3(0.0, 0.0, PI * 0.5)
+			Steam.box(drum, Vector3(0.24, 0.05, 0.06), q + Vector3(0, -0.06, 0), k.dark)
+	dr.name = "Drum"
+	_add(parts, drum, "Chest", Vector3(0.0, 0.25, -0.95))
+	# Bomb rack on the left shoulder: four bombs with blinking fuse lamps.
+	var rack := _part(hero)
+	Steam.box(rack, Vector3(0.9, 0.12, 0.5), Vector3(0, 0, 0), k.iron)
+	Steam.box(rack, Vector3(0.95, 0.06, 0.06), Vector3(0, 0.08, 0.26), k.brass)
+	var lamps: Array = []
+	for j3 in 4:
+		var x2 := -0.33 + j3 * 0.22
+		Steam.sphere(rack, 0.14, Vector3(x2, 0.2, 0), k.dark)
+		Steam.cyl(rack, 0.05, 0.08, Vector3(x2, 0.36, 0), k.brass, 6)
+		var lp := Steam.sphere(rack, 0.05, Vector3(x2, 0.42, 0), Steam.glow(Color(1.0, 0.15, 0.1), 6.0))
+		lamps.append(_anim(lp, "flicker", {"amp": 0.6, "speed": 6.0 + j3 * 1.3}))
+	_add(parts, rack, "UpperArm.L", Vector3(0.1, 0.48, -0.05), Basis(Vector3.FORWARD, 0.15), {"anim": lamps})
+
+
+# TINKER — engineer frame: a tool locker on the back with a swinging crane hook, a welding torch on
+# the left arm with a flickering blue flame, a rivet gun on the right and a lamp on his head.
+static func _engineer(hero, parts: Array, k: Dictionary) -> void:
+	var pack := _part(hero)
+	Steam.box(pack, Vector3(1.1, 1.0, 0.6), Vector3(0, 0.2, 0), k.iron)
+	Steam.box(pack, Vector3(1.14, 0.12, 0.64), Vector3(0, 0.72, 0), k.enamel)
+	for y in [-0.05, 0.4]:
+		Steam.box(pack, Vector3(1.0, 0.04, 0.05), Vector3(0, y, -0.31), k.brass)
+	Steam.box(pack, Vector3(0.08, 0.7, 0.08), Vector3(-0.35, 0.95, -0.15), k.steel)   # wrench
+	Steam.box(pack, Vector3(0.26, 0.12, 0.08), Vector3(-0.35, 1.32, -0.15), k.steel)
+	var tank := _cyl_x(pack, 0.22, 0.9, Vector3(0, -0.45, -0.1), k.copper, 12)
+	tank.name = "Tank"
+	_gauge(pack, Vector3(0.35, 0.3, -0.32), Vector3(0, PI, 0), 0.12, k.brass, Color(0.6, 1.0, 0.7))
+	Steam.chimney(pack, Vector3(0.38, 0.8, 0.0), 0.8, 0.1, 0.4)
+	# Crane jib with a hook on a chain that swings with his movement.
+	_rod(pack, Vector3(0.1, 0.75, 0.0), Vector3(0.2, 1.7, 0.6), 0.06, k.iron)
+	_rod(pack, Vector3(0.2, 1.7, 0.6), Vector3(0.25, 1.65, 1.1), 0.05, k.iron)
+	var swing := Node3D.new()
+	swing.position = Vector3(0.25, 1.6, 1.1)
+	pack.add_child(swing)
+	for c in 5:
+		Steam.box(swing, Vector3(0.05, 0.12, 0.05), Vector3(0, -0.1 - c * 0.13, 0), k.steel)
+	Steam.box(swing, Vector3(0.06, 0.25, 0.18), Vector3(0, -0.8, 0.05), k.brass)
+	_add(parts, pack, "Chest", Vector3(0, 0.15, -0.9), Basis(), {"anim": [_anim(swing, "swing", {"amp": 1.2, "speed": 0.12})]})
+	# Welding torch on the left arm.
+	var torch := _part(hero)
+	_cyl_z(torch, 0.16, 0.7, Vector3(0, 0, 0.1), k.brass, 10)
+	_cyl_z(torch, 0.08, 0.4, Vector3(0, 0, 0.6), k.steel, 8, 0.05)
+	var flame := Steam.sphere(torch, 0.1, Vector3(0, 0, 0.88), Steam.glow(Color(0.45, 0.7, 1.0), 6.0))
+	flame.scale = Vector3(0.6, 0.6, 1.6)
+	_rod(torch, Vector3(0, -0.15, -0.2), Vector3(0, -0.35, -0.7), 0.04, k.rubber)
+	_add(parts, torch, "Chest", Vector3(0.95, -0.1, 0.35), Basis(Vector3.RIGHT, -0.1), {"anim": [_anim(flame, "flicker", {"amp": 0.35, "speed": 14.0})]})
+	# Rivet gun on the right arm: a fat brass air cylinder and a stubby barrel.
+	var rg := _part(hero)
+	_cyl_z(rg, 0.26, 0.75, Vector3(0, 0, -0.1), k.brass, 14)
+	_cyl_z(rg, 0.12, 0.7, Vector3(0, 0, 0.55), k.iron, 10)
+	_cyl_z(rg, 0.16, 0.1, Vector3(0, 0, 0.9), k.hot, 10)
+	Steam.box(rg, Vector3(0.1, 0.32, 0.12), Vector3(0, -0.3, -0.1), k.dark)
+	_add(parts, rg, "Chest", Vector3(-0.95, 0.0, 0.35), Basis(Vector3.RIGHT, -0.1))
+	# Head lamp.
+	var lamp := _part(hero)
+	_cyl_z(lamp, 0.13, 0.18, Vector3.ZERO, k.brass, 10)
+	_cyl_z(lamp, 0.1, 0.02, Vector3(0, 0, 0.1), Steam.glow(Color(1.0, 0.85, 0.5), 5.0), 10)
+	_add(parts, lamp, "Head", Vector3(0.18, 0.4, 0.25))
+
+
+# CHRONO — clockwork frame: a great clock face on the back with turning hands and a gear halo,
+# a swinging pendulum beneath it, a wind-up key, and brass escapement wheels on both forearms.
+static func _clockwork(hero, parts: Array, k: Dictionary) -> void:
+	var clk := _part(hero)
+	_cyl_z(clk, 0.85, 0.14, Vector3.ZERO, k.brass, 32)
+	_cyl_z(clk, 0.74, 0.02, Vector3(0, 0, -0.08), k.ceramic, 32)
+	for j in 12:
+		var a := TAU * j / 12.0
+		var long := j % 3 == 0
+		Steam.box(clk, Vector3(0.05 if long else 0.03, 0.16 if long else 0.1, 0.02), Vector3(sin(a) * 0.62, cos(a) * 0.62, -0.1), k.dark).rotation.z = -a
+	var hand_m := Node3D.new()
+	hand_m.position = Vector3(0, 0, -0.12)
+	clk.add_child(hand_m)
+	Steam.box(hand_m, Vector3(0.05, 0.6, 0.02), Vector3(0, 0.27, 0), k.dark)
+	var hand_h := Node3D.new()
+	hand_h.position = Vector3(0, 0, -0.13)
+	clk.add_child(hand_h)
+	Steam.box(hand_h, Vector3(0.08, 0.4, 0.02), Vector3(0, 0.18, 0), k.dark)
+	Steam.sphere(clk, 0.06, Vector3(0, 0, -0.14), k.brass)
+	var halo := Node3D.new()
+	clk.add_child(halo)
+	for j2 in 8:
+		var a2 := TAU * j2 / 8.0
+		var gm := MeshInstance3D.new()
+		gm.mesh = Steam.gear_mesh(0.16, 0.05, 8)
+		gm.material_override = k.brass
+		gm.position = Vector3(sin(a2) * 1.02, cos(a2) * 1.02, 0.02)
+		gm.rotation.x = PI * 0.5
+		halo.add_child(gm)
+	var glow_ring := Steam.band(clk, 0.88, Vector3.ZERO, k.glow, 0.05)
+	glow_ring.rotation.x = PI * 0.5
+	# Pendulum hanging under the clock.
+	var pend := Node3D.new()
+	pend.position = Vector3(0, -0.8, -0.05)
+	clk.add_child(pend)
+	Steam.box(pend, Vector3(0.04, 0.8, 0.03), Vector3(0, -0.4, 0), k.brass)
+	var bob := _cyl_z(pend, 0.16, 0.05, Vector3(0, -0.85, 0), k.brass, 16)
+	bob.name = "Bob"
+	# Wind-up key.
+	var key := Node3D.new()
+	key.position = Vector3(0, 0, 0.12)
+	clk.add_child(key)
+	_cyl_z(key, 0.05, 0.3, Vector3(0, 0, 0.12), k.brass, 8)
+	Steam.box(key, Vector3(0.5, 0.16, 0.04), Vector3(0, 0, 0.3), k.brass)
+	_add(parts, clk, "Chest", Vector3(0, 0.35, -0.85), Basis(), {"anim": [
+		_anim(hand_m, "spin", {"speed": -1.2, "axis": Vector3.BACK}),
+		_anim(hand_h, "spin", {"speed": -0.1, "axis": Vector3.BACK}),
+		_anim(halo, "spin", {"speed": 0.5, "axis": Vector3.BACK}),
+		_anim(key, "spin", {"speed": 1.6, "axis": Vector3.BACK}),
+		_anim(pend, "flap", {"amp": 0.35, "speed": 3.2, "axis": Vector3.BACK})]})
+	# Escapement wheels on the forearms.
+	for side in [-1.0, 1.0]:
+		var w := _part(hero)
+		var wheel := Node3D.new()
+		w.add_child(wheel)
+		var gm2 := MeshInstance3D.new()
+		gm2.mesh = Steam.gear_mesh(0.3, 0.06, 12)
+		gm2.material_override = k.brass
+		wheel.add_child(gm2)
+		Steam.sphere(wheel, 0.07, Vector3.ZERO, k.glow)
+		wheel.rotation.z = PI * 0.5
+		var spinner := Node3D.new()
+		spinner.name = "PartSpin"
+		wheel.add_child(spinner)
+		gm2.reparent(spinner, false)
+		_add(parts, w, "Chest", Vector3(0.85 * side, -0.05, 0.25), Basis(), {"spin": spinner})
 
 
 # BELLOWS — foundry frame: a riveted furnace boiler on the back with a glowing firebox, a pumping

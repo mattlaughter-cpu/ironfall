@@ -610,9 +610,10 @@ func show_hero_select() -> void:
 	_button(net_row, "JOIN A FRIEND", func(): game.open_lobby(false), 18).custom_minimum_size = Vector2(240, 38)
 	_label(net_row, "(or pick a hero below to play solo against bots)", 15, C_DIM)
 	var h := GridContainer.new()
-	var cols := 5 if D.HERO_ORDER.size() > 12 else 4
+	var cols := 6 if D.HERO_ORDER.size() > 15 else (5 if D.HERO_ORDER.size() > 12 else 4)
+	var compact := cols >= 5
 	h.columns = cols
-	h.add_theme_constant_override("h_separation", 16)
+	h.add_theme_constant_override("h_separation", 10 if cols == 6 else 16)
 	h.add_theme_constant_override("v_separation", 16)
 	var hc := CenterContainer.new()
 	v.add_child(hc)
@@ -620,13 +621,13 @@ func show_hero_select() -> void:
 	for id in D.HERO_ORDER:
 		var spec: Dictionary = D.HEROES[id]
 		var card := _panel(h)
-		card.custom_minimum_size = Vector2(308, 210) if cols == 5 else Vector2(400, 248)
+		card.custom_minimum_size = Vector2(272, 210) if cols == 6 else (Vector2(308, 210) if cols == 5 else Vector2(400, 248))
 		var cv := VBoxContainer.new()
 		cv.add_theme_constant_override("separation", 4)
 		card.add_child(cv)
 		var nh := HBoxContainer.new()
 		cv.add_child(nh)
-		_label(nh, spec.name, 20 if cols == 5 else 24, C_GOLD).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_label(nh, spec.name, 20 if compact else 24, C_GOLD).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var loco: String = {"tracks": "TRACKED", "gyro": "HOVER"}.get(spec.get("chassis", ""), "HUMANOID" if spec.get("rig", "") == "robot" else "WALKER")
 		_label(nh, loco, 13, Color(0.6, 0.95, 0.85) if loco != "WALKER" else C_DIM)
 		_label(cv, spec.title + " · " + D.FRAMES[spec.frame].name, 14, C_DIM)
@@ -634,9 +635,9 @@ func show_hero_select() -> void:
 		var desc := RichTextLabel.new()
 		desc.bbcode_enabled = true
 		desc.fit_content = true
-		desc.custom_minimum_size = Vector2(250 if cols == 5 else 280, 0)
+		desc.custom_minimum_size = Vector2(222 if cols == 6 else (250 if cols == 5 else 280), 0)
 		desc.add_theme_font_override("normal_font", font)
-		desc.add_theme_font_size_override("normal_font_size", 13 if cols == 5 else 14)
+		desc.add_theme_font_size_override("normal_font_size", 13 if compact else 14)
 		var txt := ""
 		for s in ["Q", "W", "E", "R"]:
 			var a: Dictionary = spec.abilities[s]

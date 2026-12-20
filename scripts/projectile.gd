@@ -19,9 +19,9 @@ const SMOKE_SHADER := preload("res://shaders/smoke.gdshader")
 const FIRE_SHADER := preload("res://shaders/fire.gdshader")
 
 const HERO_STYLES := {"longbow": "rocket", "tesla": "tesla", "ironclad": "cannonball", "zephyr": "harpoon",
-	"salve": "syringe", "bellows": "slag", "deadeye": "tracer"}
+	"salve": "syringe", "bellows": "slag", "deadeye": "tracer", "rattler": "tracer"}
 ## Linear ability shots that reuse the hero's own round, scaled up. Everyone else fires a lance.
-const SKILL_STYLES := {"tesla": "tesla", "zephyr": "harpoon", "hound": "harpoon"}
+const SKILL_STYLES := {"tesla": "tesla", "zephyr": "harpoon", "hound": "harpoon", "rattler": "tracer", "tinker": "tracer"}
 const STYLES := ["bolt", "minion", "shell", "tesla", "cannonball", "harpoon", "syringe", "slag", "tracer", "rocket", "lance"]
 
 var game: Node

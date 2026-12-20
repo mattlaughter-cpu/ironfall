@@ -47,7 +47,9 @@ func _line(from: Vector3, to: Vector3, width: float, mat: Material, node: MeshIn
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 	node.global_position = (from + to) * 0.5
-	node.look_at(to, Vector3.UP)
+	if from.distance_squared_to(to) > 1e-4:
+		var dn := (to - from).normalized()
+		node.look_at(to, Vector3.UP if absf(dn.y) < 0.98 else Vector3.RIGHT)
 	node.scale = Vector3(width, width, maxf(from.distance_to(to), 0.01))
 	return node
 

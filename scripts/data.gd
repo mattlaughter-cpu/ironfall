@@ -302,9 +302,67 @@ const HEROES := {
 				"desc": "Opens the throttle and drives straight through. Everyone in the path is run down, and Dozer does not stop for the first one."},
 		},
 	},
+	# Gatling gunner: a spinning six-barrel cannon on the arm, a backpack ammo drum and a rack of
+	# cluster bombs. Sprays a lane, carpets an area in bomblets, and calls in a bombing zeppelin.
+	"rattler": {
+		"name": "RATTLER", "title": "Gatling Frame", "model": "Stan", "frame": "gunner",
+		"role": "Ranged gunner · bot / top", "melee": false,
+		"hp": 610.0, "hp_lvl": 96.0, "ad": 50.0, "ad_lvl": 3.1, "armor": 27.0, "armor_lvl": 3.6,
+		"as": 0.82, "as_lvl": 0.03, "range": 11.0, "speed": 9.0, "regen": 2.8,
+		"energy": 320.0, "energy_lvl": 44.0, "scale": 0.86, "windup": 0.18,
+		"anim_attack": "Punch", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Gatling Sweep", "kind": "gatling", "cd": [10, 9.5, 9, 8.5, 8], "cost": 50, "dmg": [8, 11, 14, 17, 20], "ad_ratio": 0.11, "bullets": [14, 15, 16, 17, 18], "range": 20.0, "width": 1.1, "spinup": 0.35, "duration": 1.3, "spread": 0.11,
+				"desc": "Spins the six barrels up, then hoses a stream of rounds down a line for over a second. Each round hits the first enemy in its path. Rattler slows down while firing."},
+			"W": {"name": "Cluster Bomb", "kind": "cluster", "cd": [12, 11, 10, 9, 8], "cost": 60, "dmg": [22, 30, 38, 46, 54], "ad_ratio": 0.16, "bomblets": [7, 8, 9, 10, 11], "range": 22.0, "radius": 5.0, "blast": 2.2, "slow": 0.25, "slow_time": 1.0,
+				"desc": "Lobs a canister that bursts over the target and scatters a ring of blinking mini bombs. Each one bounces and explodes; enemies caught by several take several hits."},
+			"E": {"name": "Hot Barrels", "kind": "haste", "cd": [15, 14, 13, 12, 11], "cost": 40, "move": [0.12, 0.14, 0.16, 0.18, 0.2], "as_bonus": [0.4, 0.5, 0.6, 0.7, 0.8], "duration": 4.0,
+				"desc": "Dumps coolant and runs the barrels hot: much faster attacks and a burst of speed."},
+			"R": {"name": "Carpet Bomb", "kind": "airstrike", "cd": [110, 95, 80], "cost": 100, "dmg": [40, 60, 80], "ad_ratio": 0.22, "range": 34.0, "canisters": [6, 7, 8], "bomblets": 5, "radius": 3.8, "blast": 2.2,
+				"desc": "Calls in a bombing zeppelin that roars down a long line from behind Rattler, dropping cluster canisters all the way. Each canister bursts into a spray of mini bombs."},
+		},
+	},
+	# Combat engineer: builds steam turrets and a heavy cannon emplacement, patches up allies.
+	"tinker": {
+		"name": "TINKER", "title": "Engineer Frame", "model": "Mike", "frame": "engineer",
+		"role": "Ranged engineer · support / mid", "melee": false,
+		"hp": 570.0, "hp_lvl": 90.0, "ad": 52.0, "ad_lvl": 3.0, "armor": 25.0, "armor_lvl": 3.5,
+		"as": 0.66, "as_lvl": 0.02, "range": 11.5, "speed": 9.1, "regen": 2.6,
+		"energy": 380.0, "energy_lvl": 52.0, "scale": 0.8,
+		"anim_attack": "Shoot", "anim_run": "Run_Holding",
+		"abilities": {
+			"Q": {"name": "Rivet Gun", "kind": "skillshot", "cd": [7, 6.5, 6, 5.5, 5], "cost": 45, "dmg": [65, 105, 145, 185, 225], "ad_ratio": 0.5, "ap_ratio": 0.4, "range": 22.0, "width": 1.5, "speed": 62.0, "pierce": true, "explode": 0.0,
+				"desc": "Fires a white-hot rivet that punches through every enemy in a line."},
+			"W": {"name": "Steam Turret", "kind": "turret", "cd": [14, 13, 12, 11, 10], "cost": 70, "dmg": [18, 26, 34, 42, 50], "ap_ratio": 0.2, "range": 10.0, "duration": [8, 9, 10, 11, 12], "rate": 0.55, "reach": 12.0, "max": 2,
+				"desc": "Bolts down a little steam turret that rattles away at the nearest enemy for several seconds. Up to two at once."},
+			"E": {"name": "Patch Up", "kind": "mend", "cd": [10, 9.5, 9, 8.5, 8], "cost": 50, "heal": [80, 120, 160, 200, 240], "ap_ratio": 0.45, "range": 14.0,
+				"desc": "Throws a repair kit at an ally (or himself) that welds plating back on."},
+			"R": {"name": "Big Bertha", "kind": "turret", "big": true, "cd": [100, 85, 70], "cost": 100, "dmg": [80, 120, 160], "ap_ratio": 0.4, "range": 12.0, "duration": [10, 11, 12], "rate": 1.5, "reach": 20.0, "splash": 3.5,
+				"desc": "Drops a heavy siege cannon emplacement that lobs explosive shells at enemies in a wide radius until it runs out of steam."},
+		},
+	},
+	# Clockwork mage: winds time back, throws a whirling balance wheel and stops the clock.
+	"chrono": {
+		"name": "CHRONO", "title": "Clockwork Frame", "model": "Leela", "frame": "clockwork",
+		"role": "Ranged mage · mid", "melee": false,
+		"hp": 545.0, "hp_lvl": 86.0, "ad": 48.0, "ad_lvl": 2.8, "armor": 22.0, "armor_lvl": 3.2,
+		"as": 0.64, "as_lvl": 0.015, "range": 12.0, "speed": 9.3, "regen": 2.4,
+		"energy": 420.0, "energy_lvl": 58.0, "scale": 0.9,
+		"anim_attack": "Shoot", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Balance Wheel", "kind": "pendulum", "cd": [7, 6.5, 6, 5.5, 5], "cost": 50, "dmg": [55, 85, 115, 145, 175], "ap_ratio": 0.5, "range": 18.0, "width": 2.6, "speed": 30.0,
+				"desc": "Hurls a whirling brass balance wheel that flies out and swings back. It cuts every enemy it passes, on the way out and again on the way back."},
+			"W": {"name": "Rewind", "kind": "rewind", "cd": [20, 18.5, 17, 15.5, 14], "cost": 60, "restore": [0.4, 0.5, 0.6, 0.7, 0.8], "window": 3.0,
+				"desc": "Winds the mainspring back: Chrono snaps to where he was three seconds ago, sheds slows, and gets back part of the health he lost since."},
+			"E": {"name": "Slow Time", "kind": "field", "cd": [13, 12, 11, 10, 9], "cost": 65, "dmg": [25, 40, 55, 70, 85], "ap_ratio": 0.2, "range": 20.0, "radius": 6.0, "duration": 3.0, "slow": 0.4,
+				"desc": "Drags time to a crawl in an area. Enemies inside are heavily slowed and take damage."},
+			"R": {"name": "Stop the Clock", "kind": "timestop", "cd": [110, 95, 80], "cost": 110, "dmg": [150, 225, 300], "ap_ratio": 0.65, "range": 24.0, "radius": [6.5, 7.25, 8.0], "delay": 0.7, "stun": [1.5, 1.75, 2.0],
+				"desc": "A giant clock face winds up on the ground, then time stops: every enemy inside is frozen. When the clock starts again, all the damage lands at once."},
+		},
+	},
 }
 
-const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "dozer", "zephyr", "deadeye", "hound", "ronin", "salve", "lodestone", "bellows", "icebox"]
+const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "dozer", "zephyr", "deadeye", "hound", "ronin", "salve", "lodestone", "bellows", "icebox", "rattler", "tinker", "chrono"]
 
 ## Platform frames decide which upgrade lines can be mounted. Hybrid frames take two families.
 const FRAMES := {
@@ -321,6 +379,9 @@ const FRAMES := {
 	"bulwark":   {"name": "Bulwark platform",   "families": ["plating", "melee", "servo", "core"]},
 	"cryo":      {"name": "Cryo platform",      "families": ["energy", "plating", "mobility", "core"]},
 	"foundry":   {"name": "Foundry platform",   "families": ["melee", "energy", "plating", "core"]},
+	"gunner":    {"name": "Gunner platform",    "families": ["ballistic", "servo", "plating", "core"]},
+	"engineer":  {"name": "Engineer platform",  "families": ["energy", "ballistic", "plating", "core"]},
+	"clockwork": {"name": "Clockwork platform", "families": ["energy", "mobility", "servo", "core"]},
 }
 
 ## Platform upgrades (items). "from" is the lower tier it upgrades from: owning it discounts the price.
@@ -395,6 +456,9 @@ const RECOMMENDED := {
 	"longbow": ["ball1", "servo1", "ball2", "mob2", "ball3"],
 	"tesla": ["energy1", "energy2c", "mob2", "core2", "energy3c"],
 	"icebox": ["energy1", "plate1", "energy2c", "mob2", "core2", "energy3c"],
+	"rattler": ["ball1", "servo1", "ball2b", "plate2", "servo2", "ball3b"],
+	"tinker": ["energy1", "plate1", "energy2c", "ball1", "core2", "energy3c"],
+	"chrono": ["energy1", "mob1", "energy2c", "mob2", "core2", "energy3c"],
 	"ironclad": ["plate1", "ball1", "plate2b", "ball2b", "core2b"],
 	"dozer": ["plate1", "melee1", "plate2c", "melee2d", "core2b", "melee3d"],
 	"zephyr": ["energy1", "mob1", "energy2c", "mob2", "energy3c"],

@@ -258,6 +258,27 @@ func _stage_ability(scene: String) -> void:
 	cam.zoom = 0.75
 	p.bot = null
 	p.stop()
+	# New heroes: generic staging. --abshot=<slot>:<delay> casts that slot toward an enemy 11 m away;
+	# --abdist=<m> moves the enemy.
+	if scene.contains(":"):
+		var bits := scene.split(":")
+		var dist := 11.0
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--abdist="):
+				dist = float(a.trim_prefix("--abdist="))
+		p.global_position = origin
+		e.global_position = origin + fwd * dist
+		p.facing = atan2(fwd.x, fwd.z)
+		var tgt: Vector3 = e.global_position
+		for a2 in OS.get_cmdline_user_args():
+			if a2.begins_with("--abhp="):
+				p.hp = p.max_hp * float(a2.trim_prefix("--abhp="))
+		p.cast(bits[0], tgt, e)
+		cam.look_at_point(origin + fwd * dist * 0.55)
+		for a3 in OS.get_cmdline_user_args():
+			if a3.begins_with("--abzoom="):
+				cam.zoom = float(a3.trim_prefix("--abzoom="))
+		return
 	match scene:
 		"snipe":
 			p.global_position = origin
@@ -361,8 +382,8 @@ func _sim_report() -> void:
 # Setup
 # ---------------------------------------------------------------------------------------------
 
-const HERO_POOLS := {"top": ["vanguard", "ironclad", "dozer", "hound", "ronin", "lodestone", "bellows"], "jungle": ["razor", "hound", "ronin", "dozer"], "mid": ["tesla", "zephyr", "deadeye", "bellows", "icebox"], "bot": ["longbow", "deadeye"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone", "icebox"]}
-const HERO_ROLE := {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "dozer": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid", "icebox": "mid"}
+const HERO_POOLS := {"top": ["vanguard", "ironclad", "dozer", "hound", "ronin", "lodestone", "bellows", "rattler"], "jungle": ["razor", "hound", "ronin", "dozer"], "mid": ["tesla", "zephyr", "deadeye", "bellows", "icebox", "chrono", "tinker"], "bot": ["longbow", "deadeye", "rattler"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone", "icebox", "tinker"]}
+const HERO_ROLE := {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "dozer": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid", "icebox": "mid", "rattler": "bot", "tinker": "support", "chrono": "mid"}
 
 
 func start_match(hero_id: String) -> void:
@@ -607,7 +628,10 @@ func _process(delta: float) -> void:
 	if _abshot != "" and not has_meta("abshot") and time > 0.6:
 		set_meta("abshot", true)
 		_stage_ability(_abshot)
-		_shot_at = time + 0.35 if _abshot == "snipe" else (time + 0.14 if _abshot == "hook" else (time + 1.8 if _abshot == "oil" else (time + 0.5 if _abshot == "flame" else (time + 0.8 if _abshot == "ice" else (time + 1.0 if _abshot == "berg" else (time + 1.7 if _abshot == "bergboom" else time + 1.0))))))
+		if _abshot.contains(":"):
+			_shot_at = time + float(_abshot.split(":")[1])
+		else:
+			_shot_at = time + 0.35 if _abshot == "snipe" else (time + 0.14 if _abshot == "hook" else (time + 1.8 if _abshot == "oil" else (time + 0.5 if _abshot == "flame" else (time + 0.8 if _abshot == "ice" else (time + 1.0 if _abshot == "berg" else (time + 1.7 if _abshot == "bergboom" else time + 1.0))))))
 	if _rig_shot and player != null and not has_meta("rigshot") and time > 0.4:
 		set_meta("rigshot", true)
 		var spot := Vector3(0, 0, 18)
@@ -1119,6 +1143,12 @@ func _attack_sound(src, pos: Vector3) -> void:
 				sfx.at("tesla", pos, -4.0)
 				sfx.at("zap", pos, -12.0, 1.3)
 			"icebox": sfx.at("cryo_shot", pos, -4.0)
+			"rattler":
+				sfx.at("rifle", pos, -5.0, 1.25)
+				sfx.at("cannon", pos, -16.0, 2.0)
+			"chrono":
+				sfx.at("beam", pos, -6.0, 1.35)
+				sfx.at("bell", pos, -20.0, 2.0)
 			"ironclad": sfx.at("cannon", pos, -5.0, 1.1)
 			"zephyr": sfx.at("harpoon", pos, -6.0, 1.15)
 			"deadeye":
@@ -1176,6 +1206,208 @@ func spawn_skillshot(hero, dir: Vector3, rng: float, width: float, speed: float,
 	if hero.model:
 		hero.model.rotation.y = hero.facing
 	return p
+
+
+# --- Rattler, Tinker, Chrono -------------------------------------------------------------------
+
+## Cluster Bomb: a canister lobbed from `from` bursts over `to` into `n` blinking bomblets that
+## scatter round it, bounce once and blow.
+func cluster_bomb(hero, from: Vector3, to: Vector3, radius: float, n: int, dmg: float, blast: float, slow: float, slow_t: float) -> void:
+	var col: Color = D.TEAM_COLORS[hero.team]
+	var dist := Vector2(to.x - from.x, to.z - from.z).length()
+	var t_fly := clampf(dist / 24.0, 0.35, 0.95)
+	var burst := Vector3(to.x, 3.4, to.z)
+	var can: Node3D = fx.make_canister(col)
+	can.global_position = from
+	sfx.at("cannon", from, -7.0, 1.6)
+	sfx.at("steam", from, -10.0, 1.5)
+	var hump := 2.5 + dist * 0.14
+	var tw := create_tween()
+	tw.tween_method(func(t: float):
+		if not is_instance_valid(can):
+			return
+		var p := from.lerp(burst, t)
+		p.y += 4.0 * hump * t * (1.0 - t)
+		can.global_position = p
+		can.rotation.x += 0.3, 0.0, 1.0, t_fly)
+	tw.tween_callback(func():
+		if is_instance_valid(can):
+			can.queue_free()
+		cluster_burst(hero, burst, to, radius, n, dmg, blast, slow, slow_t))
+
+
+## The airburst: bomblets spread over a sunflower pattern (even coverage, no clumps) seeded from
+## the target point, so host and clients see the same pattern.
+func cluster_burst(hero, burst_pos: Vector3, center: Vector3, radius: float, n: int, dmg: float, blast: float, slow: float, slow_t: float) -> void:
+	fx.cluster_pop(burst_pos)
+	if hero == player or (is_instance_valid(player) and player.global_position.distance_to(center) < 16.0):
+		shake(0.08)
+	var r := RandomNumberGenerator.new()
+	r.seed = hash(Vector2i(int(round(center.x * 4.0)), int(round(center.z * 4.0))))
+	var a0 := r.randf() * TAU
+	for i in n:
+		var rr := radius * sqrt((float(i) + 0.5) / float(n)) * r.randf_range(0.85, 1.1)
+		var ang := a0 + float(i) * 2.3999632 + r.randf_range(-0.2, 0.2)
+		var drop := {
+			"land": Vector3(center.x + cos(ang) * rr, 0.0, center.z + sin(ang) * rr),
+			"fly": r.randf_range(0.3, 0.5),
+			"hop": r.randf_range(0.14, 0.24),
+		}
+		drop["fuse"] = float(drop.fly) + float(drop.hop) + r.randf_range(0.0, 0.2)
+		fx.bomblet(burst_pos, drop.land, drop.fly, drop.hop, drop.fuse)
+		fx.telegraph(drop.land, blast, drop.fuse, Color(1.0, 0.22, 0.12))
+		get_tree().create_timer(drop.fuse).timeout.connect(func():
+			var land: Vector3 = drop.land
+			fx.mini_blast(land, blast)
+			if not is_instance_valid(hero):
+				return
+			for o in enemies_near(hero, land, blast):
+				deal_damage(hero, o, dmg * (0.5 if o.kind == Unit.Kind.STRUCTURE else 1.0), Unit.DmgType.PHYSICAL, true)
+				if slow > 0.0 and o.kind != Unit.Kind.STRUCTURE:
+					o.apply_slow(slow, slow_t))
+
+
+## Carpet Bomb: a zeppelin roars in from behind the hero along `dir` and drops cluster canisters
+## evenly down the line.
+func airstrike(hero, origin: Vector3, dir: Vector3, length: float, canisters: int, bomblets: int, radius: float, dmg: float, blast: float) -> void:
+	var col: Color = D.TEAM_COLORS[hero.team]
+	var height := 15.0
+	var speed := 17.0
+	var start := Vector3(origin.x, 0, origin.z) - dir * 16.0
+	var end := Vector3(origin.x, 0, origin.z) + dir * (length + 16.0)
+	var total := start.distance_to(end) / speed
+	var ship: Node3D = fx.make_zeppelin(col)
+	ship.global_position = start + Vector3(0, height, 0)
+	ship.global_basis = Basis.looking_at(dir, Vector3.UP)
+	var tw := create_tween()
+	tw.tween_property(ship, "global_position", end + Vector3(0, height + 2.0, 0), total)
+	tw.tween_callback(ship.queue_free)
+	sfx.at("field", origin, 0.0, 0.35)
+	sfx.at("steam", origin, -2.0, 0.45)
+	hud_say_bomb(hero)
+	for i in canisters:
+		var drop := {
+			"p": Vector3(origin.x, 0, origin.z) + dir * (length * (float(i) + 0.5) / float(canisters)),
+		}
+		var t_drop: float = start.distance_to(drop.p) / speed - 0.35
+		fx.telegraph(drop.p, radius, t_drop + 1.6, Color(1.0, 0.3, 0.15))
+		get_tree().create_timer(maxf(0.05, t_drop)).timeout.connect(func():
+			var p: Vector3 = drop.p
+			var can: Node3D = fx.make_canister(col)
+			var top := p + Vector3(0, height - 1.2, 0)
+			can.global_position = top
+			can.rotation.x = PI * 0.5
+			sfx.at("rocket", p, -8.0, 0.6)
+			var held := {"can": can, "p": p}
+			var tw2 := create_tween()
+			tw2.tween_property(can, "global_position", p + Vector3(0, 3.3, 0), 0.55).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+			tw2.tween_callback(func():
+				var c: Node3D = held.can
+				if is_instance_valid(c):
+					c.queue_free()
+				if is_instance_valid(hero):
+					cluster_burst(hero, held.p + Vector3(0, 3.3, 0), held.p, radius, bomblets, dmg, blast, 0.2, 0.8)))
+
+
+func hud_say_bomb(hero) -> void:
+	if hud and is_instance_valid(player) and hero.team != player.team:
+		hud.toast("Incoming zeppelin!")
+
+
+## Tinker's turrets: a little steam gun (or Big Bertha) that shoots the nearest enemy (heroes
+## first) every `rate` seconds until it runs out of steam.
+func deploy_turret(hero, pos: Vector3, big: bool, dur: float, dmg: float, rate: float, reach: float, splash: float, max_n: int) -> void:
+	var col: Color = D.TEAM_COLORS[hero.team]
+	var key := "turrets_big" if big else "turrets"
+	var list: Array = (hero.get_meta(key, []) as Array).filter(func(x): return is_instance_valid(x))
+	while list.size() >= maxi(1, max_n):
+		var old: Node3D = list.pop_front()
+		fx.turret_expire(old)
+	var t: Node3D = fx.make_turret(big, col)
+	t.global_position = Vector3(pos.x, 0, pos.z)
+	if is_instance_valid(hero):
+		t.rotation.y = hero.facing
+	fx.turret_drop(t, big)
+	list.append(t)
+	hero.set_meta(key, list)
+	var timer := Timer.new()
+	timer.wait_time = rate
+	timer.autostart = true
+	t.add_child(timer)
+	timer.timeout.connect(func():
+		if not is_instance_valid(t) or not is_instance_valid(hero) or over:
+			return
+		var best = null
+		var bd := INF
+		for o in enemies_near(hero, t.global_position, reach):
+			if o.kind == Unit.Kind.STRUCTURE:
+				continue
+			var d := Vector2(o.global_position.x - t.global_position.x, o.global_position.z - t.global_position.z).length()
+			if o.kind == Unit.Kind.HERO:
+				d -= 4.0
+			if d < bd:
+				bd = d
+				best = o
+		if best == null:
+			return
+		var head: Node3D = t.get_meta("head")
+		var tp: Vector3 = best.global_position
+		head.global_rotation.y = atan2(tp.x - t.global_position.x, tp.z - t.global_position.z)
+		var muzzle: Vector3 = (t.get_meta("muzzle") as Node3D).global_position
+		if big:
+			var fly := 0.75
+			fx.mortar_shell(muzzle, tp, fly)
+			sfx.at("cannon", muzzle, -2.0, 0.75)
+			fx.muzzle(muzzle, Color(1.0, 0.7, 0.3))
+			var tgt_pos := tp
+			get_tree().create_timer(fly).timeout.connect(func():
+				fx.explosion(tgt_pos + Vector3(0, 0.4, 0), 2.2, col)
+				if is_instance_valid(player) and player.global_position.distance_to(tgt_pos) < 14.0:
+					shake(0.1)
+				if not is_instance_valid(hero):
+					return
+				for o in enemies_near(hero, tgt_pos, splash):
+					if o.kind != Unit.Kind.STRUCTURE:
+						deal_damage(hero, o, dmg, Unit.DmgType.MAGIC, true))
+		else:
+			fx.turret_shot(muzzle, best.global_position + Vector3(0, best.height * 0.5, 0), col)
+			sfx.at("rifle", muzzle, -10.0, 1.5)
+			deal_damage(hero, best, dmg, Unit.DmgType.MAGIC, true))
+	var wt := weakref(t)
+	get_tree().create_timer(dur).timeout.connect(func():
+		var tt = wt.get_ref()
+		if tt != null:
+			fx.turret_expire(tt))
+
+
+## Stop the Clock: a clock face winds up on the ground; when it strikes, every enemy inside is
+## frozen in time, and when time restarts all the damage lands at once.
+func time_stop(hero, pos: Vector3, radius: float, delay: float, stun: float, dmg: float) -> void:
+	fx.clock_face(pos, radius, delay, stun)
+	sfx.at("charge", pos, -2.0, 0.55)
+	sfx.at("field", pos, -6.0, 0.6)
+	get_tree().create_timer(delay).timeout.connect(func():
+		sfx.at("bell", pos, 2.0, 0.5)
+		sfx.at("glitch", pos, -4.0, 0.7)
+		if is_instance_valid(player) and player.global_position.distance_to(pos) < radius + 12.0:
+			shake(0.12)
+		if not is_instance_valid(hero):
+			return
+		var caught: Array = []
+		for o in enemies_near(hero, pos, radius):
+			if o.kind == Unit.Kind.STRUCTURE:
+				continue
+			o.apply_stun(stun)
+			fx.stasis(o, stun)
+			caught.append(o)
+		get_tree().create_timer(stun).timeout.connect(func():
+			sfx.at("glass", pos, 0.0, 0.7)
+			sfx.at("bell", pos, -4.0, 0.75)
+			fx.shockwave(pos, radius, Color(1.0, 0.8, 0.35))
+			for o in caught:
+				if is_instance_valid(o) and o.alive and is_instance_valid(hero):
+					deal_damage(hero, o, dmg, Unit.DmgType.MAGIC, true)
+					fx.slash(o.global_position + Vector3(0, o.height * 0.45, 0), Color(1.0, 0.85, 0.4))))
 
 
 func artillery_barrage(hero, pos: Vector3, radius: float, shells: int, dmg: float, delay: float) -> void:
@@ -1547,8 +1779,12 @@ func on_ability_cast(h, slot: String) -> void:
 		"clamps":
 			sfx.at("latch", p, -2.0, 0.7)
 			sfx.at("clang", p, -6.0, 1.3)
-		"snipe", "oil", "voltaic", "hook", "jammer", "breach":
-			pass   # hazards.gd plays these at the right moments
+		"snipe", "oil", "voltaic", "hook", "jammer", "breach", "gatling", "cluster", "airstrike", "turret", "timestop":
+			pass   # hazards.gd / fx.gd play these at the right moments
+		"pendulum":
+			sfx.at("metal", p, -6.0, 1.4)
+		"rewind":
+			pass
 		_:
 			sfx.at("steam", p, -6.0)
 

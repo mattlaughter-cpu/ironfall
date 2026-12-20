@@ -788,3 +788,570 @@ func beam_line(from: Vector3, to: Vector3, col: Color, width: float, t: float) -
 	tw.tween_property(m, "albedo_color:a", 0.0, t)
 	tw.tween_callback(mi.queue_free)
 	_flash_light(to, col, 3.0, 7.0, t)
+
+
+# =============================================================================================
+# RATTLER, TINKER, CHRONO
+# =============================================================================================
+
+const Steam = preload("res://scripts/steam.gd")
+const Vic = preload("res://scripts/victorian.gd")
+
+var _casing_mesh: CylinderMesh
+var _bomb_mat: StandardMaterial3D
+
+
+## Self-lit glow material. Lit (not unshaded) so the emission can go past white and bloom.
+func _unshaded(col: Color, energy: float = 2.0, alpha: float = 1.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(col.r * 0.3, col.g * 0.3, col.b * 0.3, alpha)
+	m.roughness = 1.0
+	m.disable_receive_shadows = true
+	if alpha < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.emission_enabled = true
+	m.emission = col
+	m.emission_energy_multiplier = energy
+	return m
+
+
+## Blink a light / glow node on and off for as long as it lives (tween bound to the node).
+func _blinker(n: Node3D, period: float, speed_up: float = 0.0) -> void:
+	var tw := n.create_tween().set_loops()
+	tw.tween_property(n, "visible", false, period * 0.5)
+	tw.tween_property(n, "visible", true, period * 0.5)
+	if speed_up > 0.0:
+		# The fuse blinks faster and faster.
+		n.create_tween().tween_method(func(v: float): tw.set_speed_scale(v), 1.0, 1.0 + speed_up, maxf(0.1, period * 4.0))
+
+
+# --- Rattler -------------------------------------------------------------------------------------
+
+## Barrels whine up to speed, blaze for `dur`, then spin down venting steam.
+func gatling_spinup(hero, spin: float, dur: float) -> void:
+	_snd("charge", hero.global_position, -4.0, 1.8)
+	_snd("steam", hero.global_position, -10.0, 1.6)
+	var tw := create_tween()
+	tw.tween_method(func(v: float):
+		if is_instance_valid(hero):
+			hero.set_meta("spin_boost", v), 1.0, 9.0, spin).set_ease(Tween.EASE_IN)
+	tw.tween_interval(dur)
+	tw.tween_callback(func():
+		if is_instance_valid(hero):
+			_snd("steam", hero.global_position, -4.0, 1.1)
+			var tip: Vector3 = hero.global_position + Vector3(sin(hero.facing), 0, cos(hero.facing)) * 2.2 + Vector3(0, 1.6, 0)
+			_burst(tip, _smoke_mesh, 8, 1.4, Vector2(0.5, 1.6), 40, Color(0.9, 0.9, 0.9, 0.45), Color(0.8, 0.8, 0.8, 0), Vector2(0.3, 0.6), Vector3(0, 1.5, 0), 0.3))
+	tw.tween_method(func(v: float):
+		if is_instance_valid(hero):
+			hero.set_meta("spin_boost", v), 9.0, 1.0, 0.8).set_ease(Tween.EASE_OUT)
+
+
+## One round of the gatling stream: a white-hot streak racing down the line and a star-shaped
+## muzzle flash that strobes with every shot.
+var _streak_mesh: BoxMesh
+var _flash_mesh: QuadMesh
+
+func gatling_streak(from: Vector3, dir: Vector3, rng: float, i: int) -> void:
+	if _streak_mesh == null:
+		_streak_mesh = BoxMesh.new()
+		_streak_mesh.size = Vector3(0.16, 0.16, 5.5)
+		_streak_mesh.material = _unshaded(Color(1.0, 0.78, 0.4), 12.0)
+		_flash_mesh = QuadMesh.new()
+		_flash_mesh.size = Vector2(2.6, 2.6)
+		var fm := _unshaded(Color(1.0, 0.8, 0.4), 6.0, 0.9)
+		fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_flash_mesh.material = fm
+	for k in 2:
+		var d := dir.rotated(Vector3.UP, (0.035 if k == 0 else -0.03) * (1.0 + float(i % 3)))
+		var st := MeshInstance3D.new()
+		st.mesh = _streak_mesh
+		st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(st)
+		st.global_position = from + d * (2.0 + k * 1.5)
+		st.look_at(st.global_position + d, Vector3.UP)
+		var held := {"n": st, "far": from + d * maxf(4.0, rng - 2.0 - k * 2.0)}
+		var tw := st.create_tween()
+		tw.tween_property(st, "global_position", held.far, rng / 120.0)
+		tw.tween_callback(func():
+			var far: Vector3 = held.far
+			var n: Node3D = held.n
+			var g := Vector3(far.x, 0.2, far.z)
+			_burst(g, _spark_mesh, 5, 0.3, Vector2(3, 7), 50, Color(1, 0.85, 0.5, 1), Color(1, 0.4, 0.1, 0), Vector2(0.4, 0.8), Vector3(0, -14, 0))
+			_burst(g, _smoke_mesh, 2, 0.8, Vector2(0.5, 1.5), 40, Color(0.45, 0.4, 0.35, 0.5), Color(0.4, 0.38, 0.35, 0), Vector2(0.3, 0.6), Vector3(0, 0.5, 0), 0.2)
+			if is_instance_valid(n):
+				n.queue_free())
+	if i % 3 == 0:
+		_flash_light(from, Color(1.0, 0.7, 0.35), 5.0, 9.0, 0.08)
+	var fl := MeshInstance3D.new()
+	fl.mesh = _flash_mesh
+	fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(fl)
+	fl.global_position = from + dir * 0.3
+	fl.rotation.z = float(i) * 0.9
+	fl.scale = Vector3.ONE * (0.8 + 0.5 * float(i % 3) / 2.0)
+	var tw2 := fl.create_tween()
+	tw2.tween_property(fl, "scale", Vector3.ONE * 0.2, 0.06)
+	tw2.tween_callback(fl.queue_free)
+
+
+## A brass shell casing flicked out of the breech.
+func shell_casing(hero, dir: Vector3) -> void:
+	if _casing_mesh == null:
+		_casing_mesh = CylinderMesh.new()
+		_casing_mesh.top_radius = 0.045
+		_casing_mesh.bottom_radius = 0.045
+		_casing_mesh.height = 0.16
+		_casing_mesh.radial_segments = 6
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.metallic = 0.9
+		m.roughness = 0.3
+		m.emission_enabled = true
+		m.emission = Color(0.5, 0.3, 0.05)
+		_casing_mesh.material = m
+	var side := dir.cross(Vector3.UP).normalized()
+	var pos: Vector3 = hero.global_position + Vector3(0, 1.4, 0) + side * 0.9 + dir * 0.4
+	var p := _burst(pos, _casing_mesh, 2, 0.9, Vector2(3.5, 6.0), 30, Color(1.0, 0.78, 0.35, 1), Color(0.8, 0.55, 0.2, 1), Vector2(1, 1), Vector3(0, -22, 0), 0.05)
+	(p.process_material as ParticleProcessMaterial).direction = (Vector3.UP * 1.2 + side).normalized()
+	(p.process_material as ParticleProcessMaterial).angular_velocity_min = -900
+	(p.process_material as ParticleProcessMaterial).angular_velocity_max = 900
+
+
+## The cluster canister: a finned brass bomb with a blinking red fuse lamp.
+func make_canister(col: Color) -> Node3D:
+	var n := Node3D.new()
+	add_child(n)
+	var brass := Steam.brass(1.0)
+	var iron := Steam.iron(1.0)
+	Steam.cyl(n, 0.3, 0.8, Vector3.ZERO, brass, 12)
+	Steam.cyl(n, 0.3, 0.32, Vector3(0, 0.56, 0), iron, 12, 0.05)
+	Steam.cyl(n, 0.32, 0.08, Vector3(0, 0.18, 0), iron, 12)
+	Steam.cyl(n, 0.32, 0.08, Vector3(0, -0.2, 0), Steam.metal(col.darkened(0.2), 0.0, 0.3, 0.0, 0.4), 12)
+	for k in 4:
+		var f := Steam.box(n, Vector3(0.04, 0.36, 0.34), Vector3(0, -0.5, 0), iron)
+		f.rotation.y = PI * 0.5 * k
+		f.position = Vector3(cos(PI * 0.5 * k) * 0.22, -0.5, sin(PI * 0.5 * k) * 0.22)
+	var lamp := Steam.sphere(n, 0.09, Vector3(0, 0.78, 0), _unshaded(Color(1.0, 0.15, 0.1), 6.0))
+	_blinker(lamp, 0.16)
+	var tr := _burst(Vector3.ZERO, _smoke_mesh, 14, 0.6, Vector2(0.1, 0.4), 20, Color(0.8, 0.78, 0.75, 0.35), Color(0.6, 0.6, 0.6, 0), Vector2(0.15, 0.35), Vector3.ZERO, 0.1)
+	tr.one_shot = false
+	tr.explosiveness = 0.0
+	tr.local_coords = false
+	remove_child(tr)
+	n.add_child(tr)
+	tr.position = Vector3(0, -0.6, 0)
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return n
+
+
+## The airburst over the target: a sharp flash, a puff and a crack.
+func cluster_pop(pos: Vector3) -> void:
+	_snd("explode", pos, -5.0, 1.45)
+	_snd("cannon", pos, -9.0, 1.9)
+	_burst(pos, _spark_mesh, 26, 0.5, Vector2(6, 14), 180, Color(1, 0.95, 0.7, 1), Color(1, 0.35, 0.1, 0), Vector2(0.6, 1.2), Vector3(0, -12, 0), 0.3)
+	_burst(pos, _smoke_mesh, 6, 1.4, Vector2(1, 3), 180, Color(0.3, 0.28, 0.26, 0.6), Color(0.4, 0.38, 0.36, 0), Vector2(0.4, 0.9), Vector3(0, 0.6, 0), 0.4)
+	_flash_light(pos, Color(1.0, 0.7, 0.35), 6.0, 12.0, 0.2)
+
+
+## One bomblet: flies from the airburst to `land`, bounces once and sits blinking (faster and
+## faster) until it goes off at `fuse`.
+func bomblet(from: Vector3, land: Vector3, fly: float, hop: float, fuse: float) -> void:
+	if _bomb_mat == null:
+		_bomb_mat = StandardMaterial3D.new()
+		_bomb_mat.albedo_color = Color(0.08, 0.075, 0.07)
+		_bomb_mat.metallic = 0.7
+		_bomb_mat.roughness = 0.45
+	var n := Node3D.new()
+	add_child(n)
+	var body := Steam.sphere(n, 0.2, Vector3.ZERO, _bomb_mat)
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	Steam.cyl(n, 0.07, 0.12, Vector3(0, 0.22, 0), Steam.brass(), 6)
+	var lamp := Steam.sphere(n, 0.08, Vector3(0, 0.3, 0), _unshaded(Color(1.0, 0.12, 0.08), 8.0))
+	lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_blinker(lamp, 0.18, 3.0)
+	var trail := _burst(Vector3.ZERO, _spark_mesh, 10, 0.25, Vector2(0.2, 0.8), 30, Color(1, 0.6, 0.2, 1), Color(1, 0.3, 0.1, 0), Vector2(0.3, 0.6), Vector3.ZERO, 0.05)
+	trail.one_shot = false
+	trail.explosiveness = 0.0
+	trail.local_coords = false
+	remove_child(trail)
+	n.add_child(trail)
+	n.global_position = from
+	var ground := land + Vector3(0, 0.2, 0)
+	var tw := n.create_tween()
+	tw.tween_method(func(t: float):
+		var p := from.lerp(ground, t)
+		p.y += 1.4 * 4.0 * t * (1.0 - t)
+		n.global_position = p
+		n.rotation.z += 0.4, 0.0, 1.0, fly)
+	tw.tween_callback(func(): trail.emitting = false)
+	tw.tween_property(n, "global_position", ground + Vector3(0, 0.55, 0), hop * 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(n, "global_position", ground, hop * 0.5).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_interval(maxf(0.0, fuse - fly - hop))
+	tw.tween_callback(n.queue_free)
+
+
+func mini_blast(pos: Vector3, blast: float) -> void:
+	explosion(pos + Vector3(0, 0.3, 0), 1.0, Color(1.0, 0.5, 0.2))
+	shockwave(pos, blast, Color(1.0, 0.45, 0.15))
+
+
+## Bombing zeppelin (nose at -Z): a riveted canvas envelope with brass hoops and a team stripe,
+## an iron gondola with lit windows, tail fins, twin pusher propellers and a red bomb-bay lamp.
+func make_zeppelin(col: Color) -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	var canvas := StandardMaterial3D.new()
+	canvas.albedo_color = Color(0.72, 0.66, 0.55)
+	canvas.roughness = 0.85
+	var brass := Steam.brass(1.0)
+	var iron := Steam.iron(1.0)
+	var env := Steam.sphere(root, 1.0, Vector3.ZERO, canvas)
+	env.scale = Vector3(2.4, 2.4, 7.0)
+	for z in [-4.2, -1.5, 1.5, 4.2]:
+		var rr := 2.4 * sqrt(maxf(0.05, 1.0 - (z / 7.0) * (z / 7.0)))
+		var hoop := Steam.cyl(root, rr + 0.04, 0.18, Vector3(0, 0, z), brass, 24)
+		hoop.rotation.x = PI * 0.5
+	var stripe := Steam.cyl(root, 2.42, 1.4, Vector3(0, 0, 0), Steam.metal(col.darkened(0.15), 0.0, 0.3, 0.0, 0.45), 24)
+	stripe.rotation.x = PI * 0.5
+	stripe.scale = Vector3(1, 1, 1)
+	for k in 4:
+		var fin := Steam.box(root, Vector3(0.12, 2.2, 2.4), Vector3.ZERO, Steam.metal(col.darkened(0.3), 0.0, 0.4, 0.0, 0.5))
+		fin.rotation.z = PI * 0.5 * k
+		fin.position = Vector3(cos(PI * 0.5 * k + PI * 0.5) * 1.6, sin(PI * 0.5 * k + PI * 0.5) * 1.6, 6.0)
+		fin.rotation = Vector3(0, 0, PI * 0.5 * k)
+	var gond := Steam.box(root, Vector3(1.3, 1.0, 4.2), Vector3(0, -3.0, 0.4), iron)
+	for z2 in [-1.2, -0.4, 0.4, 1.2]:
+		for sx in [-1, 1]:
+			Steam.box(root, Vector3(0.05, 0.32, 0.45), Vector3(0.66 * sx, -2.9, z2 + 0.4), _unshaded(Color(1.0, 0.72, 0.35), 3.0))
+	for z3 in [-1.2, 1.6]:
+		Steam.box(root, Vector3(0.12, 0.9, 0.12), Vector3(0.5, -2.15, z3), iron)
+		Steam.box(root, Vector3(0.12, 0.9, 0.12), Vector3(-0.5, -2.15, z3), iron)
+	var lamp := Steam.sphere(root, 0.22, Vector3(0, -3.55, 0.6), _unshaded(Color(1.0, 0.15, 0.1), 8.0))
+	_blinker(lamp, 0.4)
+	for sx2 in [-1.0, 1.0]:
+		var hub := Node3D.new()
+		hub.position = Vector3(1.4 * sx2, -2.6, 2.8)
+		root.add_child(hub)
+		Steam.cyl(hub, 0.25, 0.7, Vector3(0, 0, 0), brass, 10).rotation.x = PI * 0.5
+		var prop := Node3D.new()
+		prop.position = Vector3(0, 0, 0.45)
+		hub.add_child(prop)
+		for b in 3:
+			var bl := Steam.box(prop, Vector3(0.18, 1.5, 0.06), Vector3.ZERO, iron)
+			bl.rotation.z = TAU * b / 3.0
+		var pt := prop.create_tween().set_loops()
+		pt.tween_property(prop, "rotation:z", TAU, 0.18).as_relative()
+		var sm := Steam.steam(hub, Vector3(0, 0.3, 0.2), 0.6, 0.25)
+		sm.local_coords = false
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.6, 0.35)
+	l.light_energy = 2.0
+	l.omni_range = 10.0
+	l.position = Vector3(0, -3.6, 0.5)
+	root.add_child(l)
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	root.scale = Vector3.ONE * 1.15
+	return root
+
+
+# --- Tinker ---------------------------------------------------------------------------------------
+
+## A turret: meta "head" (yaws toward the target) and "muzzle" (shot origin).
+func make_turret(big: bool, col: Color) -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	var brass := Steam.brass(1.0)
+	var iron := Steam.iron(1.0)
+	var copper := Steam.copper()
+	var team := Steam.metal(col.darkened(0.2), 0.0, 0.3, 0.0, 0.45)
+	var head := Node3D.new()
+	root.add_child(head)
+	var muzzle := Node3D.new()
+	head.add_child(muzzle)
+	if not big:
+		for k in 3:
+			var a := TAU * k / 3.0
+			var leg := Steam.box(root, Vector3(0.12, 1.3, 0.12), Vector3(cos(a) * 0.45, 0.55, sin(a) * 0.45), iron)
+			leg.rotation = Vector3(sin(a) * 0.45, 0, -cos(a) * 0.45)
+		Steam.cyl(root, 0.42, 0.25, Vector3(0, 1.15, 0), brass, 14)
+		head.position = Vector3(0, 1.45, 0)
+		Steam.box(head, Vector3(0.6, 0.45, 0.8), Vector3(0, 0.05, 0), iron)
+		Steam.box(head, Vector3(0.62, 0.12, 0.82), Vector3(0, 0.3, 0), team)
+		var bar := Steam.cyl(head, 0.09, 1.2, Vector3(0, 0.08, 0.85), Steam.steel_mat(), 10)
+		bar.rotation.x = PI * 0.5
+		var ring := Steam.cyl(head, 0.13, 0.14, Vector3(0, 0.08, 1.42), brass, 10)
+		ring.rotation.x = PI * 0.5
+		var tank := Steam.cyl(head, 0.22, 0.6, Vector3(0, 0.05, -0.55), copper, 12)
+		tank.rotation.x = PI * 0.5
+		var lamp := Steam.sphere(head, 0.08, Vector3(0, 0.42, -0.2), _unshaded(col, 5.0))
+		_blinker(lamp, 0.8)
+		muzzle.position = Vector3(0, 0.08, 1.55)
+		Steam.steam(head, Vector3(0, 0.4, -0.75), 0.35, 0.15)
+	else:
+		# Big Bertha: a siege mortar on a two-wheeled carriage with its own little boiler.
+		Steam.box(root, Vector3(1.6, 0.35, 2.6), Vector3(0, 0.5, 0), iron)
+		for sx in [-1.0, 1.0]:
+			var wh := Vic.spoked_wheel(root, Vector3(0.95 * sx, 0.85, -0.3), 0.85, Steam.metal(Color(0.25, 0.14, 0.07), 0.0, 0.5, 0.0, 0.7), 10)
+			wh.rotation.y = 0.0
+		head.position = Vector3(0, 1.0, 0)
+		Steam.box(head, Vector3(1.0, 0.7, 1.2), Vector3(0, 0.3, -0.2), iron)
+		var pitch := Node3D.new()
+		pitch.position = Vector3(0, 0.7, 0)
+		pitch.rotation.x = -0.6
+		head.add_child(pitch)
+		var barrel := Steam.cyl(pitch, 0.42, 3.0, Vector3(0, 0, 1.2), Steam.metal(Color(0.12, 0.11, 0.1), 0.0, 0.6, 1.0, 0.55), 18, 0.36)
+		barrel.rotation.x = PI * 0.5
+		for z in [0.2, 1.0, 1.9]:
+			var bnd := Steam.cyl(pitch, 0.46, 0.14, Vector3(0, 0, z), brass, 18)
+			bnd.rotation.x = PI * 0.5
+		var mz := Steam.cyl(pitch, 0.5, 0.3, Vector3(0, 0, 2.7), brass, 18)
+		mz.rotation.x = PI * 0.5
+		var br := Steam.sphere(pitch, 0.55, Vector3(0, 0, -0.35), iron)
+		br.scale = Vector3(1, 1, 0.8)
+		var boiler := Steam.cyl(root, 0.4, 1.0, Vector3(0, 1.0, -1.25), copper, 14)
+		Steam.chimney(root, Vector3(0, 1.5, -1.25), 1.0, 0.14, 0.8)
+		var pen := Steam.box(root, Vector3(0.04, 0.6, 0.9), Vector3(0.7, 2.5, -1.25), team)
+		pen.rotation.y = 0.2
+		Steam.cyl(root, 0.03, 2.2, Vector3(0.7, 1.6, -1.6), iron, 6)
+		muzzle.position = Vector3(0, 0.7, 0) + Basis(Vector3.RIGHT, -0.6) * Vector3(0, 0, 2.9)
+		var lamp2 := Steam.sphere(head, 0.1, Vector3(0.45, 0.75, -0.6), _unshaded(col, 5.0))
+		_blinker(lamp2, 1.0)
+	root.set_meta("head", head)
+	root.set_meta("muzzle", muzzle)
+	root.scale = Vector3.ONE * (1.25 if big else 1.45)
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return root
+
+
+func turret_drop(t: Node3D, big: bool) -> void:
+	var to := t.global_position
+	t.global_position = to + Vector3(0, 9.0, 0)
+	var tw := t.create_tween()
+	tw.tween_property(t, "global_position", to, 0.28).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	tw.tween_callback(func():
+		_snd("metal", to, -2.0 if big else -6.0, 0.6 if big else 0.9)
+		_snd("latch", to, -4.0, 0.8)
+		_burst(to + Vector3(0, 0.3, 0), _smoke_mesh, 12 if big else 7, 1.2, Vector2(2, 5), 85, Color(0.45, 0.4, 0.35, 0.6), Color(0.4, 0.38, 0.35, 0), Vector2(0.5, 1.1), Vector3(0, 0.4, 0), 0.6)
+		shockwave(to, 3.5 if big else 2.0, Color(1.0, 0.75, 0.35)))
+
+
+func turret_shot(from: Vector3, to: Vector3, col: Color) -> void:
+	beam_line(from, to, Color(1.0, 0.75, 0.35), 0.07, 0.07)
+	_burst(from, _spark_mesh, 5, 0.18, Vector2(3, 6), 30, Color(1, 1, 0.8, 1), Color(col.r, col.g, col.b, 0), Vector2(0.6, 1.0), Vector3.ZERO)
+	_burst(to, _spark_mesh, 6, 0.3, Vector2(3, 7), 120, Color(1, 0.9, 0.6, 1), Color(1, 0.4, 0.1, 0), Vector2(0.4, 0.8), Vector3(0, -10, 0))
+
+
+## A heavy shell lobbed high from Big Bertha, trailing smoke.
+func mortar_shell(from: Vector3, to: Vector3, fly: float) -> void:
+	var n := Node3D.new()
+	add_child(n)
+	Steam.sphere(n, 0.28, Vector3.ZERO, Steam.iron())
+	var tr := _burst(Vector3.ZERO, _smoke_mesh, 20, 0.8, Vector2(0.1, 0.4), 20, Color(0.7, 0.68, 0.65, 0.5), Color(0.6, 0.6, 0.6, 0), Vector2(0.2, 0.5), Vector3.ZERO, 0.1)
+	tr.one_shot = false
+	tr.explosiveness = 0.0
+	tr.local_coords = false
+	remove_child(tr)
+	n.add_child(tr)
+	n.global_position = from
+	var h := 5.0 + from.distance_to(to) * 0.25
+	var tw := n.create_tween()
+	tw.tween_method(func(t: float):
+		var p := from.lerp(to, t)
+		p.y += 4.0 * h * t * (1.0 - t)
+		n.global_position = p, 0.0, 1.0, fly)
+	tw.tween_callback(n.queue_free)
+
+
+func turret_expire(t: Node3D) -> void:
+	if not is_instance_valid(t):
+		return
+	var p := t.global_position
+	_snd("steam", p, -6.0, 0.9)
+	explosion(p + Vector3(0, 0.8, 0), 0.9, Color(1.0, 0.6, 0.3))
+	_burst(p + Vector3(0, 1.0, 0), _smoke_mesh, 8, 1.6, Vector2(1, 3), 60, Color(0.85, 0.85, 0.85, 0.5), Color(0.8, 0.8, 0.8, 0), Vector2(0.5, 1.0), Vector3(0, 1.5, 0), 0.4)
+	t.queue_free()
+
+
+# --- Chrono ---------------------------------------------------------------------------------------
+
+## The balance wheel: a whirling brass escapement wheel with a glowing rim.
+func make_balance_wheel(pos: Vector3, col: Color) -> Node3D:
+	var n := Node3D.new()
+	add_child(n)
+	n.global_position = pos
+	n.scale = Vector3.ONE * 1.35
+	var spin := Node3D.new()
+	n.add_child(spin)
+	var g := MeshInstance3D.new()
+	g.mesh = Steam.gear_mesh(1.0, 0.16, 16)
+	g.material_override = Steam.brass(1.0)
+	spin.add_child(g)
+	var rim := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 1.12
+	tor.outer_radius = 1.22
+	tor.rings = 32
+	rim.mesh = tor
+	rim.material_override = _unshaded(Color(1.0, 0.8, 0.35).lerp(col, 0.25), 4.0)
+	spin.add_child(rim)
+	var hub := Steam.sphere(spin, 0.2, Vector3.ZERO, _unshaded(col, 5.0))
+	hub.scale = Vector3(1, 0.6, 1)
+	var tw := spin.create_tween().set_loops()
+	tw.tween_property(spin, "rotation:y", TAU, 0.22).as_relative()
+	var tr := _burst(Vector3.ZERO, _spark_mesh, 24, 0.35, Vector2(0.5, 2.0), 180, Color(1, 0.85, 0.5, 1), Color(1, 0.6, 0.2, 0), Vector2(0.4, 0.8), Vector3.ZERO, 1.0)
+	tr.one_shot = false
+	tr.explosiveness = 0.0
+	tr.local_coords = false
+	remove_child(tr)
+	n.add_child(tr)
+	_snd("blade", pos, -2.0, 0.6)
+	_snd("field", pos, -8.0, 1.6)
+	return n
+
+
+## Rewind: golden afterimages along the path walked back, and a ring at each end.
+func rewind_trail(hero, hist: Array, pick: Dictionary, col: Color) -> void:
+	var gold := Color(1.0, 0.8, 0.35)
+	var from: Vector3 = hero.global_position
+	var to: Vector3 = pick.pos
+	_snd("glitch", from, -2.0, 0.75)
+	_snd("charge", to, -6.0, 0.45)
+	_snd("bell", to, -6.0, 1.3)
+	var start := hist.find(pick)
+	var pts: Array = []
+	for i in range(maxi(start, 0), hist.size(), 2):
+		pts.append(hist[i].pos)
+	pts.append(from)
+	for i in pts.size():
+		var p: Vector3 = pts[i]
+		var ghost := MeshInstance3D.new()
+		var cap := CapsuleMesh.new()
+		cap.radius = 0.7
+		cap.height = 2.8
+		ghost.mesh = cap
+		var m := _unshaded(gold, 2.5, 0.35)
+		ghost.material_override = m
+		ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ghost)
+		ghost.global_position = p + Vector3(0, 1.4, 0)
+		var tw := ghost.create_tween()
+		tw.tween_interval(0.04 * float(pts.size() - i))
+		tw.tween_property(m, "albedo_color:a", 0.0, 0.5)
+		tw.tween_callback(ghost.queue_free)
+		if i > 0 and (pts[i - 1] as Vector3).distance_to(p) > 0.2:
+			beam_line(pts[i - 1] + Vector3(0, 1.4, 0), p + Vector3(0, 1.4, 0), gold, 0.08, 0.6)
+	shockwave(from, 3.0, gold)
+	shockwave(to, 3.5, gold)
+	blink(to, gold)
+
+
+## Stop the Clock: a great clock face on the ground. The hands race round while it winds up for
+## `delay`, then freeze at twelve while time is stopped for `stun`, then it shatters.
+func clock_face(pos: Vector3, radius: float, delay: float, stun: float) -> void:
+	var gold := Color(1.0, 0.78, 0.32)
+	var root := Node3D.new()
+	add_child(root)
+	root.global_position = Vector3(pos.x, 0.12, pos.z)
+	var face := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = radius
+	disc.bottom_radius = radius
+	disc.height = 0.02
+	disc.radial_segments = 48
+	face.mesh = disc
+	var fm := _unshaded(Color(0.95, 0.85, 0.6), 0.15, 0.2)
+	face.material_override = fm
+	face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(face)
+	var rim := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = radius - 0.25
+	tor.outer_radius = radius
+	tor.rings = 64
+	rim.mesh = tor
+	var rm := _unshaded(gold, 4.0)
+	rim.material_override = rm
+	root.add_child(rim)
+	var tick_m := _unshaded(gold, 3.0)
+	for k in 12:
+		var a := TAU * k / 12.0
+		var long := k % 3 == 0
+		var tk := Steam.box(root, Vector3(0.18 if long else 0.1, 0.05, radius * (0.16 if long else 0.1)), Vector3(sin(a), 0.03, cos(a)) * radius * (0.82 if long else 0.86), tick_m)
+		tk.rotation.y = a
+	for k2 in 3:   # little gears turning round the rim
+		var a2 := TAU * k2 / 3.0 + 0.5
+		var gm := MeshInstance3D.new()
+		gm.mesh = Steam.gear_mesh(0.7, 0.12, 12)
+		gm.material_override = Steam.brass(1.0)
+		root.add_child(gm)
+		gm.position = Vector3(sin(a2), 0.1, cos(a2)) * (radius + 0.6)
+		var gt := gm.create_tween().set_loops()
+		gt.tween_property(gm, "rotation:y", TAU * (1.0 if k2 % 2 == 0 else -1.0), 1.2).as_relative()
+	var hands: Array = []
+	for hk in 2:
+		var pivot := Node3D.new()
+		root.add_child(pivot)
+		var L := radius * (0.82 if hk == 0 else 0.55)
+		Steam.box(pivot, Vector3(0.22 if hk == 0 else 0.34, 0.06, L), Vector3(0, 0.08 + hk * 0.02, L * 0.5), tick_m)
+		hands.append(pivot)
+	Steam.sphere(root, 0.35, Vector3(0, 0.1, 0), _unshaded(gold, 5.0))
+	var spin_t := create_tween()
+	spin_t.set_parallel(true)
+	spin_t.tween_property(hands[0], "rotation:y", -TAU * 6.0, delay).set_ease(Tween.EASE_OUT)
+	spin_t.tween_property(hands[1], "rotation:y", -TAU * 1.5, delay).set_ease(Tween.EASE_OUT)
+	var tw := create_tween()
+	tw.tween_interval(delay)
+	tw.tween_callback(func():
+		fm.albedo_color = Color(0.4, 0.33, 0.18, 0.35)
+		fm.emission_energy_multiplier = 0.35
+		rm.emission_energy_multiplier = 7.0
+		_flash_light(pos + Vector3(0, 2.0, 0), gold, 8.0, radius * 2.5, 0.5)
+		_burst(pos + Vector3(0, 0.5, 0), _spark_mesh, 50, 1.0, Vector2(2, 6), 180, Color(1, 0.9, 0.6, 1), Color(1, 0.7, 0.3, 0), Vector2(0.5, 1.2), Vector3(0, 2, 0), radius * 0.8))
+	tw.tween_interval(stun)
+	tw.tween_callback(func():
+		_burst(pos + Vector3(0, 0.6, 0), _spark_mesh, 70, 0.8, Vector2(6, 14), 90, Color(1, 0.95, 0.7, 1), Color(1, 0.6, 0.2, 0), Vector2(0.6, 1.3), Vector3(0, -10, 0), radius * 0.7))
+	tw.tween_property(fm, "albedo_color:a", 0.0, 0.35)
+	tw.parallel().tween_property(root, "scale", Vector3(1.15, 1, 1.15), 0.35)
+	tw.tween_callback(root.queue_free)
+
+
+## A unit frozen in time: a gold glass bubble with two gear rings orbiting it.
+func stasis(unit, dur: float) -> void:
+	if not is_instance_valid(unit):
+		return
+	var root := Node3D.new()
+	unit.add_child(root)
+	var h := maxf(unit.height, 2.6)
+	root.position = Vector3(0, h * 0.5, 0)
+	var bub := MeshInstance3D.new()
+	var sp := SphereMesh.new()
+	sp.radius = maxf(unit.radius * 1.4, h * 0.6)
+	sp.height = sp.radius * 2.0
+	bub.mesh = sp
+	var m := _unshaded(Color(1.0, 0.8, 0.4), 0.6, 0.18)
+	bub.material_override = m
+	bub.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(bub)
+	for k in 2:
+		var ring := MeshInstance3D.new()
+		var tor := TorusMesh.new()
+		tor.inner_radius = sp.radius * 1.05
+		tor.outer_radius = sp.radius * 1.12
+		tor.rings = 48
+		ring.mesh = tor
+		ring.material_override = _unshaded(Color(1.0, 0.75, 0.3), 4.0)
+		ring.rotation = Vector3(0.6 if k == 0 else -0.5, 0, 0.3 if k == 0 else -0.4)
+		root.add_child(ring)
+		var tw2 := ring.create_tween().set_loops()
+		tw2.tween_property(ring, "rotation:y", TAU * (1.0 if k == 0 else -1.0), 2.0).as_relative()
+	root.scale = Vector3(0.3, 0.3, 0.3)
+	var tw := root.create_tween()
+	tw.tween_property(root, "scale", Vector3.ONE, 0.15)
+	tw.tween_interval(maxf(0.1, dur - 0.3))
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.15)
+	tw.tween_callback(root.queue_free)

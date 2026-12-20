@@ -15,6 +15,8 @@ const AIM := {
 	"voltaic": "self", "clamps": "self", "breach": "unit",
 	"whirlwind": "direction",
 	"mend": "ally", "mend_field": "point", "panacea": "point", "gravity": "self", "cone": "direction", "icebeam": "direction", "iceberg": "point",
+	"gatling": "direction", "cluster": "point", "airstrike": "direction", "turret": "point",
+	"pendulum": "direction", "rewind": "self", "timestop": "point",
 }
 
 
@@ -345,6 +347,126 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 							g.fx.frost_hit(o.global_position + Vector3(0, 1.0, 0)))
 			hero._anim_state = ""
 			hero._play(hero._attack, 0.05, 1.3)
+			return true
+		"gatling":
+			# Gatling Sweep: spin the barrels up, then hose a stream of rounds down the line. Each round
+			# is a real projectile that stops on the first enemy; a little wobble sprays the lane.
+			var dir := _dir(hero, point)
+			var n := int(hero.ability_value(slot, "bullets", 14))
+			var spin := float(a.get("spinup", 0.35))
+			var dur := float(a.get("duration", 1.3))
+			var per := dmg(hero, slot)
+			var spread := float(a.get("spread", 0.1))
+			var rng := float(a.range)
+			var w := float(a.get("width", 1.1))
+			hero.apply_slow(0.4, spin + dur)
+			hero.facing = atan2(dir.x, dir.z)
+			g.fx.gatling_spinup(hero, spin, dur)
+			for i in n:
+				var t := spin + dur * float(i) / float(n)
+				g.get_tree().create_timer(t).timeout.connect(func():
+					if not is_instance_valid(hero) or not hero.alive:
+						return
+					var wob := sin(float(i) * 1.9) * spread * 0.6 + (fmod(float(i) * 0.618, 1.0) - 0.5) * spread
+					var d2 := dir.rotated(Vector3.UP, wob)
+					var pr = g.spawn_skillshot(hero, d2, rng, w, 105.0, per, false, 0.0, Unit.DmgType.PHYSICAL)
+					if pr != null:
+						pr.global_position += Vector3(0, -0.35, 0) + d2.cross(Vector3.UP) * 0.55
+						g.fx.gatling_streak(pr.global_position, d2, rng, i)
+					g.fx.shell_casing(hero, d2)
+					if i % 2 == 0:
+						hero._play(hero._attack, 0.02, 2.4)
+					if hero == g.player:
+						g.shake(0.05))
+			hero._anim_state = ""
+			return true
+		"cluster":
+			var to := _clamp_point(hero, point, float(a.range))
+			g.cluster_bomb(hero, hero.global_position + Vector3(0, 2.6, 0), to, float(a.radius), int(hero.ability_value(slot, "bomblets", 8)), dmg(hero, slot), float(a.get("blast", 2.2)), float(a.get("slow", 0.0)), float(a.get("slow_time", 0.0)))
+			hero._anim_state = ""
+			hero._play(hero._attack, 0.05, 1.3)
+			return true
+		"airstrike":
+			var dir := _dir(hero, point)
+			g.airstrike(hero, hero.global_position, dir, float(a.range), int(hero.ability_value(slot, "canisters", 6)), int(a.get("bomblets", 5)), float(a.get("radius", 3.8)), dmg(hero, slot), float(a.get("blast", 2.2)))
+			return true
+		"turret":
+			var to := _clamp_point(hero, point, float(a.range))
+			g.deploy_turret(hero, to, bool(a.get("big", false)), float(hero.ability_value(slot, "duration", 8.0)), dmg(hero, slot), float(a.get("rate", 0.6)), float(a.get("reach", 12.0)), float(a.get("splash", 0.0)), int(a.get("max", 1)))
+			hero._anim_state = ""
+			hero._play(hero._attack, 0.05, 1.2)
+			return true
+		"pendulum":
+			# Balance Wheel: a spinning brass wheel flies out to full range and swings back to Chrono,
+			# cutting each enemy once on the way out and once on the way back.
+			var dir := _dir(hero, point)
+			var rng := float(a.range)
+			var w := float(a.get("width", 2.6))
+			var spd := float(a.get("speed", 30.0))
+			var dmg_v := dmg(hero, slot)
+			var wheel: Node3D = g.fx.make_balance_wheel(hero.global_position + Vector3(0, 1.8, 0), col)
+			var st := {"out": {}, "back": {}, "w": wheel}
+			var origin: Vector3 = hero.global_position
+			var t_out := rng / spd
+			var tw: Tween = g.create_tween()
+			var step := func(t: float, leg: String):
+				if not is_instance_valid(st.w):
+					return
+				var wh: Node3D = st.w
+				var home: Vector3 = hero.global_position if is_instance_valid(hero) else origin
+				var far := origin + dir * rng
+				var pos: Vector3 = origin.lerp(far, ease(t, -1.6)) if leg == "out" else far.lerp(home, ease(t, 1.6))
+				wh.global_position = Vector3(pos.x, 1.8, pos.z)
+				if not is_instance_valid(hero):
+					return
+				var hit: Dictionary = st[leg]
+				for o in g.enemies_near(hero, wh.global_position, w):
+					if hit.has(o):
+						continue
+					hit[o] = true
+					g.deal_damage(hero, o, dmg_v, Unit.DmgType.MAGIC, true)
+					g.fx.slash(o.global_position + Vector3(0, o.height * 0.4, 0), Color(1.0, 0.8, 0.35))
+			tw.tween_method(func(t): step.call(t, "out"), 0.0, 1.0, t_out)
+			tw.tween_interval(0.08)
+			tw.tween_method(func(t): step.call(t, "back"), 0.0, 1.0, t_out * 0.9)
+			tw.tween_callback(func():
+				if is_instance_valid(st.w):
+					g.fx.blink(st.w.global_position, Color(1.0, 0.8, 0.35))
+					st.w.queue_free())
+			hero._anim_state = ""
+			hero._play(hero._attack, 0.05, 1.5)
+			return true
+		"rewind":
+			# Rewind: snap back to where Chrono stood `window` seconds ago, shed slows and stuns, and
+			# get back part of the health lost since then.
+			var hist: Array = hero.get_meta("rewind_hist", [])
+			if hist.is_empty():
+				return false
+			var window := float(a.get("window", 3.0))
+			var now := Time.get_ticks_msec() / 1000.0
+			var pick: Dictionary = hist[0]
+			for e in hist:
+				if now - float(e.t) <= window:
+					pick = e
+					break
+			var from: Vector3 = hero.global_position
+			var to: Vector3 = pick.pos
+			g.fx.rewind_trail(hero, hist, pick, col)
+			hero.dash = null
+			hero.global_position = Vector3(to.x, from.y, to.z)
+			hero.stop()
+			hero.slows.clear()
+			hero.stun_t = 0.0
+			var lost: float = float(pick.hp) - float(hero.hp)
+			if lost > 0.0:
+				g.heal(hero, hero, lost * float(hero.ability_value(slot, "restore", 0.5)))
+			hero.set_meta("rewind_hist", [])
+			return true
+		"timestop":
+			var to := _clamp_point(hero, point, float(a.range))
+			g.time_stop(hero, to, float(hero.ability_value(slot, "radius", 7.0)), float(a.get("delay", 0.7)), float(hero.ability_value(slot, "stun", 1.5)), dmg(hero, slot))
+			hero._anim_state = ""
+			hero._play(hero._attack, 0.05, 1.0)
 			return true
 		"iceberg":
 			# Glacier Drift: a huge slow chunk of ice. It shatters at the target point, or the moment it
