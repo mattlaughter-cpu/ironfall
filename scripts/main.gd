@@ -3,6 +3,7 @@ extends Node3D
 ## rewards gold/xp, tracks vision, and routes player input.
 
 const D = preload("res://scripts/data.gd")
+const Kits = preload("res://scripts/kits.gd")
 const Env = preload("res://scripts/world_env.gd")
 const MapScript = preload("res://scripts/map.gd")
 const Unit = preload("res://scripts/unit.gd")
@@ -626,6 +627,21 @@ func _process(delta: float) -> void:
 				mm.global_position = spot + Vector3(ent[1], 0, 1)
 				mm.move_speed = 0.0
 				mm.attack_range = 0.0
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--campitch="):
+				cam.pitch_deg = float(a.trim_prefix("--campitch="))
+				cam.lift = 2.2
+			if a.begins_with("--kittier="):
+				# Kit preview: give the player one item of that tier in every family its frame takes.
+				var kt := int(a.trim_prefix("--kittier="))
+				for fam in D.FRAMES[player.spec.frame].families:
+					for id in D.ITEM_ORDER:
+						var it: Dictionary = D.ITEMS[id]
+						if it.family == fam and int(it.tier) == kt:
+							player.items.append(id)
+							player.mount_hardware(id)
+							break
+				player.recompute()
 		player.dash = null
 		player.hp = player.max_hp
 		player.global_position = spot
@@ -1848,3 +1864,7 @@ func _net_drive(delta: float) -> void:
 			player.cast("Q", e.global_position, e)
 	if _drive_n == 3:
 		player.start_recall()
+
+
+func _exit_tree() -> void:
+	Kits.clear()

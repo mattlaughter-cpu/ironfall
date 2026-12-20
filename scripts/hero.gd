@@ -5,6 +5,7 @@ const Abilities = preload("res://scripts/abilities.gd")
 const Steam = preload("res://scripts/steam.gd")
 const MECH_SHADER := preload("res://shaders/mech_steam.gdshader")
 const Parts = preload("res://scripts/platform_parts.gd")
+const Kits = preload("res://scripts/kits.gd")
 const Hardware = preload("res://scripts/hardware.gd")
 const Chassis = preload("res://scripts/chassis.gd")
 const RobotRig = preload("res://scripts/robot_rig.gd")
@@ -95,7 +96,7 @@ func _build_robot() -> void:
 	add_child(model)
 	rig = RobotRig.new(self, model)
 	skeleton = rig.skeleton
-	parts = Parts.build(self)
+	parts = Kits.build(self) if Kits.has_kit(self) else Parts.build(self)
 	collect_flash_meshes()
 	exhaust = Node3D.new()
 	add_child(exhaust)
@@ -147,7 +148,7 @@ func _build_model() -> void:
 		skeleton = sks[0]
 		if spec.has("chassis"):
 			chassis = Chassis.new(model, spec.chassis, team, self)
-		parts = Parts.build(self)
+		parts = Kits.build(self) if Kits.has_kit(self) else Parts.build(self)
 		_hide_offhand()
 	collect_flash_meshes()
 	# Steam exhaust venting from the mech's back; puffs harder while moving.
@@ -398,6 +399,7 @@ func cast_visual(slot: String, point: Vector3, unit = null) -> void:
 		Abilities.recast(self, slot)
 	else:
 		Abilities.cast(self, slot, point, unit)
+	_kick = 1.0
 	game.on_ability_cast(self, slot)
 
 
@@ -507,6 +509,11 @@ func mount_hardware(item_id: String) -> void:
 	var fam: String = it.family
 	if fam == "consumable" or skeleton == null:
 		return
+	if Kits.handles(self, fam):
+		# This platform's own kit grows instead of getting a generic bolt-on.
+		if Kits.refresh(self) and visible and game.get("fx"):
+			game.fx.blink(global_position + Vector3(0, height * 0.4, 0), Color(1.0, 0.75, 0.4))
+		return
 	_unmount(fam)
 	var dev := Hardware.build(fam, int(it.tier), team)
 	dev.top_level = true
@@ -538,6 +545,7 @@ func _unmount(fam: String) -> void:
 
 
 func _sync_hardware() -> void:
+	Kits.refresh(self, false)
 	var fams := {}
 	for id in items:
 		fams[D.ITEMS[id].family] = true
@@ -708,6 +716,8 @@ func _sounds(delta: float) -> void:
 
 
 ## Bolt-on platform parts follow a skeleton bone (position) and the hero's facing (rotation).
+var _kick := 0.0   # 1 on the frame a shot or ability fires: kicks recoil parts back
+
 func update_parts(delta: float) -> void:
 	if skeleton == null or parts.is_empty():
 		return
@@ -723,9 +733,11 @@ func update_parts(delta: float) -> void:
 			continue
 		var bone_pos: Vector3 = (skeleton.global_transform * skeleton.get_bone_global_pose(bi)).origin
 		n.global_transform = Transform3D(yaw * p.basis, bone_pos + yaw * (p.offset * _model_scale / 0.6))
-		n.scale = Vector3.ONE * (_model_scale / 0.6)
+		n.scale = Vector3.ONE * (_model_scale / 0.6) * float(p.get("kscale", 1.0))
 		if p.has("spin"):
 			(p.spin as Node3D).rotate_object_local(Vector3.UP, delta * 6.0)
+		if p.has("anim"):
+			Kits.animate(p, delta, _part_t, _kick)
 		if p.has("arcs"):
 			var flick := int(_part_t * 14.0)
 			for k in p.arcs.size():
@@ -738,6 +750,8 @@ func update_parts(delta: float) -> void:
 				arc.position = (tip + end) * 0.5
 				arc.basis = Basis.looking_at((end - tip).normalized(), Vector3.UP if absf((end - tip).normalized().y) < 0.95 else Vector3.RIGHT)
 				arc.scale = Vector3(1, 1, (end - tip).length())
+	if delta > 0.0:
+		_kick = 0.0
 
 
 func tick(delta: float) -> void:
@@ -965,6 +979,7 @@ func unlock_offhand() -> void:
 ## once the second sword is out each swing lands a quick follow-up hit.
 func _release_attack(t) -> void:
 	super._release_attack(t)
+	_kick = 1.0
 	if not spec.get("cleave", false):
 		return
 	var arc := deg_to_rad(lerpf(100.0, 170.0, clampf((level - 1) / 17.0, 0.0, 1.0)))

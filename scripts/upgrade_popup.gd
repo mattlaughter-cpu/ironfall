@@ -3,6 +3,7 @@ extends PanelContainer
 ## the new hardware morphs onto it, plus the item name. ~2.8 s, then it fades away.
 
 const D = preload("res://scripts/data.gd")
+const Kits = preload("res://scripts/kits.gd")
 const Hardware = preload("res://scripts/hardware.gd")
 const Steam = preload("res://scripts/steam.gd")
 
@@ -114,7 +115,26 @@ func show_item(hero, item_id: String) -> void:
 			c.queue_free()
 	var sk: Skeleton3D = _mech.find_children("*", "Skeleton3D", true, false)[0] if _mech else null
 	var sc: float = hero._model_scale / 0.6
-	if sk and it.family != "consumable":
+	if sk and Kits.handles(hero, it.family):
+		# Platforms with their own kit: show the upgraded piece(s) of that slot on the copy.
+		var first := true
+		for e in Kits.pieces(String(hero.hero_id), hero.team, it.family, int(it.tier)):
+			var bi2 := sk.find_bone(e.bone)
+			var bp: Vector3 = (sk.global_transform * sk.get_bone_global_rest(bi2)).origin if bi2 >= 0 else Vector3(0, hero.height * 0.7, 0)
+			var node: Node3D = e.node
+			node.name = "HW_kit"
+			world.add_child(node)
+			node.global_transform = Transform3D(e.basis, bp + e.offset * sc)
+			node.scale = Vector3.ONE * sc * float(e.kscale)
+			Hardware.assemble(node, 1.8, 0.5)
+			if first:
+				first = false
+				_focus = node.global_position
+				var horiz := Vector3(e.offset.x, 0, e.offset.z)
+				_cam_dir = ((horiz.normalized() if horiz.length() > 0.2 else Vector3(0, 0, 1)) + Vector3(0.45, 0.35, 0.6)).normalized()
+				_cam_dist = 3.4 * sc
+				_sparks(node.global_position)
+	elif sk and it.family != "consumable":
 		var m := Hardware.mount_for(it.family, sk)
 		var bi := sk.find_bone(m[0])
 		if bi < 0 and hero.BONE_ALIAS.has(m[0]):

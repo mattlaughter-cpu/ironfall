@@ -46,6 +46,34 @@ Up to 10 people can play: one hosts, the rest connect by IP address. Everyone ne
 
 How it works: the host runs the whole match, and friends send their clicks and key presses to it. The host sends back where everything is (15 times a second) plus what happened (attacks, spells, deaths, waves), and each friend's game replays that, so it needs no extra setup beyond the address. Because there is no local prediction, a friend's hero reacts after one round trip to the host (about a tenth of a second on a good connection).
 
+## Platform kits (Blender)
+
+Bellows and Icebox wear kits modelled in Blender, not built from primitives at runtime. Each kit
+slot belongs to one shop family and comes in four tiers. Buying or upgrading an item of that
+family swaps the slot for the next tier with the assembly animation, and selling drops it back.
+The purchase popup shows the new piece.
+
+| Hero | Slot (family) | Tier 0 to tier 3 |
+|---|---|---|
+| Bellows | Boiler (core) | riveted boiler, then steam dome and safety valve, then superheater coil and twin stacks, then side drums, triple stacks with spark arresters and a spinning flyball governor |
+| Bellows | Fuel plant (energy) | pumping bellows, then fuel tank with sight glass, then second tank and working hand pump, then pressurised oil sphere with swinging hoses |
+| Bellows | Flame lance (melee) | finned lance with pilot flame, then igniter cage, then twin barrels and bayonet, then rotary three-barrel flamer with heat shield |
+| Bellows | Armour (plating) | chest heat shield and shoulder caps, then pauldrons and nameplate, then firebrick apron and swinging chains, then furnace grille and shoulder stacks |
+| Icebox | Coolant plant (core) | glass coolant tank with turning coil, then pumping compressor, then twin tanks and radiator, then triple-tank plant with condenser fan |
+| Icebox | Ray emitter (energy) | frosted emitter with crystal, then focusing rings, then cooling coil and capacitor jars, then orbiting crystal array |
+| Icebox | Armour (plating) | shoulder vents, then rime-crusted chest plate, then pauldrons with swaying icicles, then ice collar |
+| Icebox | Cryo jets (mobility) | single jet, then skates under the feet, then twin jets, then turbine jets |
+
+Moving parts are animated in `scripts/kits.gd`: spinning fans, governors and barrels, pumping pistons,
+flickering flames, recoil that kicks barrels back when a shot or ability fires, and a pendulum
+model for hanging chains, hoses and icicles that lag behind the mech's real acceleration as it
+walks, starts, stops and turns.
+
+To change a kit, edit `tools/kits/<hero>.py` (shared helpers in `tools/kits/kitlib.py`), then run
+`blender -b --python tools/kits/<hero>.py -- --preview out.png` (writes `assets/kits/<hero>.glb`
+and an optional Cycles preview grid) and `godot --headless --path . --import`. Mount points and
+which family drives which slot are in `scripts/kits.gd` (`KITS`).
+
 ## Controls
 
 | Input | Action |

@@ -660,7 +660,8 @@ func on_match_started() -> void:
 	_set_ingame_visible(true)
 	portrait_name.text = game.player.display_name
 	refresh()
-	announce("Welcome to Ironfall")
+	if not "--rigshot" in OS.get_cmdline_user_args():
+		announce("Welcome to Ironfall")
 
 
 func _set_ingame_visible(v: bool) -> void:

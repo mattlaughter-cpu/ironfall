@@ -146,16 +146,20 @@ func _update_cutaway() -> void:
 	RenderingServer.global_shader_parameter_set("cutaway_radius", 0.13 / zoom)
 
 
+var pitch_deg := PITCH_DEG   # debug staging (--campitch) lowers it for close-up model shots
+var lift := 0.0              # raises the look-at point (low-angle shots aim at the chest, not the feet)
+
 func _apply(delta: float) -> void:
-	var pitch := deg_to_rad(PITCH_DEG)
+	var pitch := deg_to_rad(pitch_deg)
 	var d := DIST * zoom
-	var pos := focus + Vector3(0, sin(pitch) * d, cos(pitch) * d)
+	var f := focus + Vector3(0, lift, 0)
+	var pos := f + Vector3(0, sin(pitch) * d, cos(pitch) * d)
 	var off := Vector3.ZERO
 	if _shake > 0.0:
 		off = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * 0.6
 		_shake = maxf(0.0, _shake - delta * 2.5)
 	camera.global_position = pos + off
-	camera.look_at(focus + off * 0.5, Vector3.UP)
+	camera.look_at(f + off * 0.5, Vector3.UP)
 
 
 func _unhandled_input(event: InputEvent) -> void:
