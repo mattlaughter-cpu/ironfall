@@ -795,35 +795,194 @@ func _road_mat(seed_value: float) -> ShaderMaterial:
 	return m
 
 
+## Cut a polyline to the parts outside both base walls. Roads stop at the wall, they do not run
+## on into the courtyard. Original vertices are kept so junction waypoints survive.
+func _clip_outside_walls(pts: Array, r: float) -> Array:
+	var centers: Array = [base_center(D.TEAM_BLUE), base_center(D.TEAM_RED)]
+	var runs: Array = []
+	var cur: Array = []
+	for s in pts.size() - 1:
+		var a: Vector3 = pts[s]
+		var b: Vector3 = pts[s + 1]
+		var ts: Array = [0.0, 1.0]
+		var d := b - a
+		d.y = 0.0
+		for c in centers:
+			var f: Vector3 = a - c
+			f.y = 0.0
+			var qa := d.dot(d)
+			var qb := 2.0 * f.dot(d)
+			var qc := f.dot(f) - r * r
+			var disc := qb * qb - 4.0 * qa * qc
+			if qa > 0.0001 and disc > 0.0:
+				var sq := sqrt(disc)
+				for t in [(-qb - sq) / (2.0 * qa), (-qb + sq) / (2.0 * qa)]:
+					if t > 0.0001 and t < 0.9999:
+						ts.append(t)
+		ts.sort()
+		for k in ts.size() - 1:
+			var t0: float = ts[k]
+			var t1: float = ts[k + 1]
+			if t1 - t0 < 0.0001:
+				continue
+			var pa: Vector3 = a.lerp(b, t0)
+			var pb: Vector3 = a.lerp(b, t1)
+			var mid: Vector3 = a.lerp(b, (t0 + t1) * 0.5)
+			var inside := false
+			for c in centers:
+				if Vector2(mid.x - c.x, mid.z - c.z).length() < r:
+					inside = true
+			if inside:
+				if cur.size() >= 2:
+					runs.append(cur)
+				cur = []
+			else:
+				if cur.is_empty():
+					cur.append(pa)
+				cur.append(pb)
+	if cur.size() >= 2:
+		runs.append(cur)
+	return runs
+
+
+## A road section as one mitred ribbon: no overlapping rectangles, so bends are clean.
+## UV.x across 0..1, UV.y metres along from the section start.
+func _ribbon(pts: Array, width: float, y: float, mat: Material) -> MeshInstance3D:
+	var n := pts.size()
+	var left: Array = []
+	var right: Array = []
+	var cum: Array = [0.0]
+	for i in n:
+		var d_in: Vector3 = Vector3.ZERO
+		var d_out: Vector3 = Vector3.ZERO
+		if i > 0:
+			d_in = (pts[i] - pts[i - 1]).normalized()
+		if i < n - 1:
+			d_out = (pts[i + 1] - pts[i]).normalized()
+		if i == 0:
+			d_in = d_out
+		if i == n - 1:
+			d_out = d_in
+		var n_in := Vector3(-d_in.z, 0, d_in.x)
+		var n_out := Vector3(-d_out.z, 0, d_out.x)
+		var m := (n_in + n_out).normalized()
+		var k := width * 0.5 / maxf(m.dot(n_in), 0.35)
+		left.append(pts[i] - m * k)
+		right.append(pts[i] + m * k)
+		if i > 0:
+			cum.append(float(cum[i - 1]) + pts[i].distance_to(pts[i - 1]))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	for i in n - 1:
+		var v: Array = [left[i], right[i], right[i + 1], left[i + 1]]
+		var uv: Array = [Vector2(0, cum[i]), Vector2(1, cum[i]), Vector2(1, cum[i + 1]), Vector2(0, cum[i + 1])]
+		for idx in [0, 2, 1, 0, 3, 2]:
+			st.set_uv(uv[idx])
+			st.add_vertex(v[idx] + Vector3(0, y, 0))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	if mat is ShaderMaterial:
+		(mat as ShaderMaterial).set_shader_parameter("road_length", float(cum[n - 1]))
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+
+## Split a run where a lane waypoint sits on a straight line: those are side-street joins, so the
+## rails and kerbs end cleanly there instead of crossing the mouth of the street.
+func _split_at_junctions(run: Array) -> Array:
+	var out: Array = []
+	var cur: Array = [run[0]]
+	for i in range(1, run.size() - 1):
+		cur.append(run[i])
+		var d0: Vector3 = (run[i] - run[i - 1]).normalized()
+		var d1: Vector3 = (run[i + 1] - run[i]).normalized()
+		if d0.dot(d1) > 0.999:
+			out.append(cur)
+			cur = [run[i]]
+	cur.append(run[run.size() - 1])
+	out.append(cur)
+	return out
+
+
 func _roads() -> void:
 	var w := D.ROAD_WIDTH
+	var wall_r := WALL_R - 0.9
 	var i := 0
 	for lane_name in lanes:
-		var pts: Array = lanes[lane_name]
-		for s in pts.size() - 2:  # last waypoint is inside the enemy base, roads end at the plaza
-			_strip(pts[s], pts[s + 1], w, 0.04, _road_mat(float(i) * 3.7), w * 0.5)
-			_curbs(pts[s], pts[s + 1], w)
-			i += 1
-		# Final stretch into the red base plaza.
-		_strip(pts[pts.size() - 2], pts[pts.size() - 1], w, 0.04, _road_mat(float(i) * 3.7), 0.0)
-	# Blue side: the lane starts inside the base, extend the first segment back to the plaza.
-	for lane_name in lanes:
-		var p0: Vector3 = lanes[lane_name][0]
-		_strip(Vector3(-96, 0, 96), p0, w, 0.035, _road_mat(9.1), 0.0)
+		var runs: Array = _clip_outside_walls(lanes[lane_name], wall_r)
+		for run in runs:
+			var subs: Array = _split_at_junctions(run)
+			for si in subs.size():
+				var sub: Array = subs[si]
+				_ribbon(sub, w, 0.04, _road_mat(float(i) * 3.7))
+				i += 1
+				_section_curbs(sub, w, si == 0, si == subs.size() - 1)
 	# Crumbling side streets through the jungle, linking lanes to the canal crossings.
-	# Back-alleys rather than paved roads: ragged cobbles fading into the rubble.
+	# Back-alleys rather than paved roads: ragged cobbles fading into the rubble. They stop at the
+	# base wall too, and sit just under the lane so the overlap never z-fights.
 	for s in streets:
-		var am := ShaderMaterial.new()
-		am.shader = ALLEY_SHADER
-		am.set_shader_parameter("seed", rng.randf() * 50.0)
-		Tex.apply(am, "cob", "cobblestone_floor_04")
-		Tex.apply(am, "mud", "brown_mud_rocks_01")
-		_strip(s[0], s[1], 9.0, 0.04, am, 3.0)
+		var runs2: Array = _clip_outside_walls([s[0], s[1]], wall_r)
+		for run2 in runs2:
+			var a: Vector3 = run2[0]
+			var b: Vector3 = run2[run2.size() - 1]
+			var dir := (b - a).normalized()
+			var orig_a := a.distance_to(s[0]) < 0.05 or a.distance_to(s[1]) < 0.05
+			var orig_b := b.distance_to(s[0]) < 0.05 or b.distance_to(s[1]) < 0.05
+			if orig_a:
+				a -= dir * 3.0
+			if orig_b:
+				b += dir * 3.0
+			var am := ShaderMaterial.new()
+			am.shader = ALLEY_SHADER
+			am.set_shader_parameter("seed", rng.randf() * 50.0)
+			Tex.apply(am, "cob", "cobblestone_floor_04")
+			Tex.apply(am, "mud", "brown_mud_rocks_01")
+			_strip(a, b, 9.0, 0.035, am, 0.0)
 
 
 var _curb_mat: StandardMaterial3D
 
-func _curbs(a: Vector3, b: Vector3, w: float) -> void:
+## Kerbstones for one mitred section. Inner side of a bend stops where the two kerb lines meet, the
+## outer side runs on to the mitre point, so a bend has no gap and no pile-up.
+func _section_curbs(sub: Array, w: float, first: bool, last: bool) -> void:
+	var half := w * 0.5 + 0.3
+	for j in sub.size() - 1:
+		var a: Vector3 = sub[j]
+		var b: Vector3 = sub[j + 1]
+		var dir := (b - a).normalized()
+		# insets per side [-side, +side] at the start and end of this segment
+		var ins0: Array = [0.5, 0.5]
+		var ins1: Array = [0.5, 0.5]
+		if j == 0:
+			var e := 0.5 if first else w * 0.65
+			ins0 = [e, e]
+		else:
+			ins0 = _corner_insets(sub[j - 1], a, b, half)
+		if j == sub.size() - 2:
+			var e2 := 0.5 if last else w * 0.65
+			ins1 = [e2, e2]
+		else:
+			ins1 = _corner_insets(a, b, sub[j + 2], half)
+		_curbs(a, b, w, ins0, ins1)
+
+
+## Per-side inset at a bend: +tan(turn/2)*half on the inner side, -that on the outer side.
+func _corner_insets(p0: Vector3, v: Vector3, p1: Vector3, half: float) -> Array:
+	var d0 := (v - p0).normalized()
+	var d1 := (p1 - v).normalized()
+	var n0 := Vector3(-d0.z, 0, d0.x)
+	var turn := acos(clampf(d0.dot(d1), -1.0, 1.0))
+	var k := tan(turn * 0.5) * half
+	var inner_pos := d1.dot(n0) > 0.0     # bend toward +side: +side is the inner side
+	var inner := k + 0.15
+	var outer := -k + 0.15
+	return [outer, inner] if inner_pos else [inner, outer]
+
+
+func _curbs(a: Vector3, b: Vector3, w: float, ins0: Array, ins1: Array) -> void:
 	if _curb_mat == null:
 		# Dressed sandstone kerbstones (world triplanar so every block shows different grain).
 		_curb_mat = StandardMaterial3D.new()
@@ -844,16 +1003,16 @@ func _curbs(a: Vector3, b: Vector3, w: float) -> void:
 	box.size = Vector3(0.6, 0.28, 2.0)
 	mm.mesh = box
 	var xfs: Array[Transform3D] = []
-	var t := w * 0.65
-	while t < length - w * 0.65:
-		for sgn in [-1.0, 1.0]:
-			if rng.randf() < 0.18:
-				continue  # broken curb
-			var p: Vector3 = a + dir * t + side * sgn * (w * 0.5 + 0.3)
-			var basis := Basis.looking_at(dir, Vector3.UP).rotated(Vector3.UP, rng.randf_range(-0.06, 0.06))
-			basis = basis.rotated(dir, rng.randf_range(-0.05, 0.05))
-			xfs.append(Transform3D(basis, p + Vector3(0, 0.1 + rng.randf_range(-0.08, 0.04), 0)))
-		t += 2.05
+	for si in 2:
+		var sgn := -1.0 if si == 0 else 1.0
+		var t: float = float(ins0[si])
+		while t < length - float(ins1[si]):
+			if rng.randf() >= 0.18:   # else: broken kerb
+				var p: Vector3 = a + dir * t + side * sgn * (w * 0.5 + 0.3)
+				var basis := Basis.looking_at(dir, Vector3.UP).rotated(Vector3.UP, rng.randf_range(-0.06, 0.06))
+				basis = basis.rotated(dir, rng.randf_range(-0.05, 0.05))
+				xfs.append(Transform3D(basis, p + Vector3(0, 0.1 + rng.randf_range(-0.08, 0.04), 0)))
+			t += 2.05
 	mm.instance_count = xfs.size()
 	for k in xfs.size():
 		mm.set_instance_transform(k, xfs[k])
