@@ -17,8 +17,8 @@ uniform sampler2D mud_arm : hint_default_white, filter_linear_mipmap_anisotropic
 uniform float road_width = 11.0;
 uniform float road_length = 80.0;
 uniform float seed = 0.0;
-uniform float sett_scale = 3.0;   // metres per texture tile
-uniform vec3 sett_tint : source_color = vec3(0.78, 0.72, 0.64);
+uniform float sett_scale = 2.6;   // metres per texture tile
+uniform vec3 sett_tint : source_color = vec3(0.52, 0.42, 0.34);
 
 varying vec3 wpos;
 
@@ -51,13 +51,13 @@ void fragment() {
 	tn = normalize(mix(tn, wtn, jn));
 	// Large-scale tone drift so long straights don't read as one repeated photo.
 	float macro = fbm(p * 0.045);
-	alb *= 0.78 + macro * 0.40;
-	alb = mix(alb, desaturate(alb, 0.55) * vec3(1.0, 0.95, 0.88), 0.18);
+	alb *= 0.72 + macro * 0.32;
+	alb = mix(alb, alb * vec3(1.08, 0.92, 0.78), 0.22);
 
 	// Mud and grit washed onto the shoulders and into patches.
 	float shoulder = smoothstep(0.16, 0.0, min(across, 1.0 - across));
 	float mud_n = fbm(p * 0.09 + seed * 2.0);
-	float mud = clamp(smoothstep(0.55, 0.7, mud_n) + shoulder * smoothstep(0.25, 0.6, fbm(p * 0.35)), 0.0, 1.0);
+	float mud = clamp(smoothstep(0.62, 0.78, mud_n) + shoulder * smoothstep(0.35, 0.7, fbm(p * 0.35)), 0.0, 0.65);
 	// Mud fills the joints before it covers the stones (low AO = joint).
 	mud = smoothstep(0.0, 1.0, clamp(mud * 1.4 - arm.r * 0.5 + 0.1, 0.0, 1.0));
 	vec2 muv = p / 3.2;
@@ -164,19 +164,20 @@ void fragment() {
 	float joints = 1.0 - arm.r;
 	// Damp joints darken but stay matte; only standing water (pool) turns glossy, and only where
 	// the normal is already flat, so wet setts don't sparkle in the moonlight.
-	float damp = smoothstep(0.55, 0.62, wet_n + joints * 0.2) * (1.0 - shoulder * 0.5);
-	float pool = smoothstep(0.66, 0.74, wet_n + crater * 0.2);
-	alb *= mix(1.0, 0.62, damp);
-	alb *= mix(1.0, 0.62, pool);
-	tn = flatten_n(tn, pool + damp * 0.15);
-	float gloss = pool * pool;
+	float damp = smoothstep(0.42, 0.58, wet_n + joints * 0.25) * (1.0 - shoulder * 0.35);
+	float pool = smoothstep(0.58, 0.70, wet_n + crater * 0.15);
+	alb *= mix(1.0, 0.55, damp);
+	alb *= mix(1.0, 0.58, pool);
+	alb = mix(alb, alb * vec3(1.12, 0.85, 0.58), pool * 0.4);
+	tn = flatten_n(tn, pool + damp * 0.2);
+	float gloss = pool * pool * 0.85;
 
 	vec3 nw = perturb(vec3(0.0, 1.0, 0.0), wpos, suv, tn);
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
 	ALBEDO = alb;
 	AO = arm.r;
 	AO_LIGHT_AFFECT = 0.35;
-	float r = mix(mix(arm.g, 0.92, scorch * 0.5) - damp * 0.12, 0.2, gloss) - rail * 0.45;
+	float r = mix(mix(arm.g, 0.92, scorch * 0.5) - damp * 0.12, 0.26, gloss) - rail * 0.45;
 	if (rough_over >= 0.0) {
 		r = rough_over;
 	}

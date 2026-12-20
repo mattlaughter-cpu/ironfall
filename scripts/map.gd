@@ -790,7 +790,7 @@ func _road_mat(seed_value: float) -> ShaderMaterial:
 	m.set_shader_parameter("seed", seed_value)
 	m.set_shader_parameter("road_width", D.ROAD_WIDTH)
 	m.set_shader_parameter("road_length", 80.0)
-	Tex.apply(m, "sett", "cobblestone_floor_08")
+	Tex.apply(m, "sett", "cobblestone_floor_04")
 	Tex.apply(m, "mud", "brown_mud_rocks_01")
 	return m
 
@@ -816,7 +816,7 @@ func _roads() -> void:
 		var am := ShaderMaterial.new()
 		am.shader = ALLEY_SHADER
 		am.set_shader_parameter("seed", rng.randf() * 50.0)
-		Tex.apply(am, "cob", "cobblestone_floor_08")
+		Tex.apply(am, "cob", "cobblestone_floor_04")
 		Tex.apply(am, "mud", "brown_mud_rocks_01")
 		_strip(s[0], s[1], 9.0, 0.04, am, 3.0)
 

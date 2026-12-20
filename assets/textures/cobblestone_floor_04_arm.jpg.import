@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://co0rmk8tn8lf7"
-path.s3tc="res://.godot/imported/cobblestone_05_arm.jpg-5b7e381eeb41f9a3b11faf63a46c7ae3.s3tc.ctex"
+uid="uid://vx5n6u81klyq"
+path.s3tc="res://.godot/imported/cobblestone_floor_04_arm.jpg-ed7d929969c3a80a954691959a20ebcd.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/textures/cobblestone_05_arm.jpg"
-dest_files=["res://.godot/imported/cobblestone_05_arm.jpg-5b7e381eeb41f9a3b11faf63a46c7ae3.s3tc.ctex"]
+source_file="res://assets/textures/cobblestone_floor_04_arm.jpg"
+dest_files=["res://.godot/imported/cobblestone_floor_04_arm.jpg-ed7d929969c3a80a954691959a20ebcd.s3tc.ctex"]
 
 [params]
 
