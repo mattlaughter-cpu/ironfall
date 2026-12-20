@@ -1371,7 +1371,8 @@ func _bases() -> void:
 		# Hardware bay: a roofless garage beside the pad where mechs are fitted with new gear.
 		var garage = Garage.new()
 		add_child(garage)
-		garage.setup(self, team, Vector3(-85.0, 0.0, 105.6) if team == D.TEAM_BLUE else Vector3(85.0, 0.0, -105.6), 0.0 if team == D.TEAM_BLUE else PI)
+		var gs := -1.0 if team == D.TEAM_BLUE else 1.0
+		garage.setup(self, team, f + Vector3(15.0 * gs, 0.0, 2.0 * gs), -PI * 0.5 * -gs)
 
 
 # ---------------------------------------------------------------------------------------------
