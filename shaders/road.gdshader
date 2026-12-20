@@ -17,8 +17,8 @@ uniform sampler2D mud_arm : hint_default_white, filter_linear_mipmap_anisotropic
 uniform float road_width = 11.0;
 uniform float road_length = 80.0;
 uniform float seed = 0.0;
-uniform float sett_scale = 2.6;   // metres per texture tile
-uniform vec3 sett_tint : source_color = vec3(0.52, 0.42, 0.34);
+uniform float sett_scale = 2.2;   // metres per texture tile — small enough to read as cobbles
+uniform vec3 sett_tint : source_color = vec3(0.78, 0.70, 0.60);
 
 varying vec3 wpos;
 
@@ -30,38 +30,25 @@ void fragment() {
 	vec2 p = wpos.xz;
 	float across = UV.x;
 	float along = UV.y;
-	// Road-space coordinates so the setts run square to the road on every lane angle.
 	vec2 rp = vec2(across * road_width, along + seed * 13.0);
-	vec2 suv = rp / sett_scale;
+	// One world-space cobble grid so T-junctions and overlapping strips share the same stones
+	// (a "connector" — no UV seam). Rails/kerbs still follow the strip.
+	vec2 suv = p / sett_scale;
 	float m = tile_mask(suv);
 	vec3 alb = tex_var(sett_alb, suv, m).rgb * sett_tint;
 	vec3 arm = tex_var(sett_arm, suv, m).rgb;
 	vec3 tn = nrm_var(sett_nor, suv, m);
-	// At T-junctions two strips overlap. Blend cobbles to world-space so both planes match,
-	// and fade strip-aligned details (rails, kerbs) so they don't T-bone.
 	float end_d = min(along, max(road_length - along, 0.0));
 	float jn = 1.0 - smoothstep(2.8, 6.5, end_d);
-	vec2 wuv = p / sett_scale;
-	float wm = tile_mask(wuv);
-	vec3 walb = tex_var(sett_alb, wuv, wm).rgb * sett_tint;
-	vec3 warm = tex_var(sett_arm, wuv, wm).rgb;
-	vec3 wtn = nrm_var(sett_nor, wuv, wm);
-	alb = mix(alb, walb, jn);
-	arm = mix(arm, warm, jn);
-	tn = normalize(mix(tn, wtn, jn));
-	// Large-scale tone drift so long straights don't read as one repeated photo.
-	float macro = fbm(p * 0.045);
-	alb *= 0.72 + macro * 0.32;
-	alb = mix(alb, alb * vec3(1.08, 0.92, 0.78), 0.22);
+	float macro = fbm(p * 0.04);
+	alb *= 0.88 + macro * 0.18;
+	alb = mix(alb, alb * vec3(1.04, 0.96, 0.88), 0.12);
 
-	// Mud and grit washed onto the shoulders and into patches.
-	float shoulder = smoothstep(0.16, 0.0, min(across, 1.0 - across));
-	float mud_n = fbm(p * 0.09 + seed * 2.0);
-	float mud = clamp(smoothstep(0.62, 0.78, mud_n) + shoulder * smoothstep(0.35, 0.7, fbm(p * 0.35)), 0.0, 0.65);
-	// Mud fills the joints before it covers the stones (low AO = joint).
-	mud = smoothstep(0.0, 1.0, clamp(mud * 1.4 - arm.r * 0.5 + 0.1, 0.0, 1.0));
+	// Grit only on the shoulders — never a smear across the carriageway.
+	float shoulder = smoothstep(0.14, 0.0, min(across, 1.0 - across));
+	float mud = shoulder * smoothstep(0.45, 0.75, fbm(p * 0.28)) * 0.45;
 	vec2 muv = p / 3.2;
-	vec3 malb = texture(mud_alb, muv).rgb * vec3(0.72, 0.66, 0.6);
+	vec3 malb = texture(mud_alb, muv).rgb * vec3(0.62, 0.56, 0.5);
 	vec3 marm = texture(mud_arm, muv).rgb;
 	vec3 mtn = texture(mud_nor, muv).rgb * 2.0 - 1.0;
 	alb = mix(alb, malb, mud);
@@ -153,24 +140,15 @@ void fragment() {
 		mud *= 1.0 - cover;
 	}
 
-	// Shell scorch and craters.
-	float scorch = smoothstep(0.62, 0.86, fbm(p * 0.04 + 21.0 + seed));
-	alb = mix(alb, alb * vec3(0.18, 0.17, 0.16), scorch * 0.75);
-	float crater = smoothstep(0.74, 0.79, fbm(p * 0.11 + seed * 5.0));
-	alb = mix(alb, alb * vec3(0.3, 0.28, 0.27), crater * 0.8);
+	// Light wear only — a big scorch/pool patch reads as a smear, not cobbles.
+	float scorch = smoothstep(0.78, 0.92, fbm(p * 0.05 + 21.0));
+	alb = mix(alb, alb * vec3(0.55, 0.52, 0.48), scorch * 0.35);
 
-	// Rain: puddles settle in the joints first, then spread over the setts in hollows.
-	float wet_n = fbm(p * 0.16 + seed * 3.0 + 50.0);
+	// Damp grout only. No standing-water planes (those become giant sky-SSR blobs).
 	float joints = 1.0 - arm.r;
-	// Damp joints darken but stay matte; only standing water (pool) turns glossy, and only where
-	// the normal is already flat, so wet setts don't sparkle in the moonlight.
-	float damp = smoothstep(0.42, 0.58, wet_n + joints * 0.25) * (1.0 - shoulder * 0.35);
-	float pool = smoothstep(0.58, 0.70, wet_n + crater * 0.15);
-	alb *= mix(1.0, 0.55, damp);
-	alb *= mix(1.0, 0.58, pool);
-	alb = mix(alb, alb * vec3(1.12, 0.85, 0.58), pool * 0.4);
-	tn = flatten_n(tn, pool + damp * 0.2);
-	float gloss = pool * pool * 0.85;
+	float damp = smoothstep(0.55, 0.85, joints) * 0.35 * (1.0 - shoulder);
+	alb *= mix(1.0, 0.82, damp);
+	float gloss = 0.0;
 
 	vec3 nw = perturb(vec3(0.0, 1.0, 0.0), wpos, suv, tn);
 	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);

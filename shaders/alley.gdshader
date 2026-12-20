@@ -28,13 +28,12 @@ void fragment() {
 	if (edge > 0.35 + rag) {
 		discard;
 	}
-	vec2 cuv = p / 2.6;
+	vec2 cuv = p / 2.2;
 	float m = tile_mask(cuv);
-	vec3 alb = tex_var(cob_alb, cuv, m).rgb * vec3(0.52, 0.42, 0.34);
+	vec3 alb = tex_var(cob_alb, cuv, m).rgb * vec3(0.78, 0.70, 0.60);
 	vec3 arm = tex_var(cob_arm, cuv, m).rgb;
 	vec3 tn = nrm_var(cob_nor, cuv, m);
-	alb = desaturate(alb, 0.12) * (0.72 + 0.32 * fbm(p * 0.045));
-	alb = mix(alb, alb * vec3(1.08, 0.92, 0.78), 0.2);
+	alb *= 0.88 + 0.18 * fbm(p * 0.04);
 
 	// Grit and mud drifted over the stones, heavier toward the ragged edges, joints first.
 	float grit = smoothstep(0.55, 0.8, fbm(p * 0.5 + seed * 2.0) + edge * 0.45);
