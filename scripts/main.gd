@@ -163,6 +163,8 @@ func _ready() -> void:
 			_zoom = float(a.trim_prefix("--zoom="))
 		elif a.begins_with("--abshot="):
 			_abshot = a.trim_prefix("--abshot=")
+		elif a.begins_with("--aim="):
+			_aim_shot = a.trim_prefix("--aim=")
 		elif a == "--rigshot":
 			_rig_shot = true
 		elif a == "--supertest":
@@ -229,6 +231,8 @@ var _struct_hp := -1.0
 var _buy_test := ""
 var _scrap_test := -1.0   # debug: periodic scrap pops over nearby units (screenshots)
 var _abshot := ""      # debug: stage one Deadeye/Hound ability for a screenshot
+var debug_aim_at := Vector3.INF
+var _aim_shot := ""
 var _rig_shot := false
 var _rig_aim := false
 var _rig_yaw := 1.45
@@ -641,6 +645,22 @@ func _process(delta: float) -> void:
 		player.global_position = gates.gates[0].pos
 		player.stop()
 		cam.look_at_point(gates.gates[0].pos)
+	if _aim_shot != "" and player != null and time > 0.5:
+		var fwd := Vector3(-1, 0, 1).normalized()
+		var origin := Vector3(-30, 0, 30)
+		player.bot = null
+		player.global_position = origin
+		player.stop()
+		player.facing = atan2(fwd.x, fwd.z)
+		debug_aim_at = origin + fwd * 16.0
+		if not has_meta("aimshot"):
+			set_meta("aimshot", true)
+			if player.skill_points < 1:
+				player.skill_points += 1
+			player.rank_up(_aim_shot)
+		aiming_slot = _aim_shot
+		hud.show_aim(_aim_shot)
+		cam.look_at_point(origin + fwd * 8.0)
 	if _abshot != "" and not has_meta("abshot") and time > 0.6:
 		set_meta("abshot", true)
 		_stage_ability(_abshot)

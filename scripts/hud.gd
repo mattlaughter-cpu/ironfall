@@ -6,6 +6,8 @@ const D = preload("res://scripts/data.gd")
 const Unit = preload("res://scripts/unit.gd")
 const Abilities = preload("res://scripts/abilities.gd")
 const RING_SHADER := preload("res://shaders/ring.gdshader")
+const SHOT_SHADER := preload("res://shaders/aim_shot.gdshader")
+const CONE_SHADER := preload("res://shaders/aim_cone.gdshader")
 
 const C_PANEL := Color(0.085, 0.06, 0.04, 0.93)
 const C_EDGE := Color(0.82, 0.62, 0.32, 0.75)
@@ -65,7 +67,10 @@ var buff_label: Label
 var aim_range: MeshInstance3D
 var aim_area: MeshInstance3D
 var aim_line: MeshInstance3D
+var aim_cone: MeshInstance3D
 var _aim_slot := ""
+var _aim_shot_mat: ShaderMaterial
+var _aim_cone_mat: ShaderMaterial
 var _announce_t := 0.0
 var _toast_t := 0.0
 var _mm_vp: SubViewport
@@ -558,22 +563,30 @@ func _build_menu() -> void:
 
 
 func _build_aim() -> void:
-	aim_range = _ring_mesh(Color(0.6, 0.85, 1.0, 0.55), 0.02, 0.0)
-	aim_area = _ring_mesh(Color(1.0, 0.85, 0.4, 0.8), 0.06, 0.18)
-	aim_line = MeshInstance3D.new()
-	var b := BoxMesh.new()
-	b.size = Vector3(1, 0.05, 1)
-	aim_line.mesh = b
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.6, 0.85, 1.0, 0.28)
-	m.no_depth_test = true
-	aim_line.material_override = m
-	aim_line.top_level = true
-	for n in [aim_range, aim_area, aim_line]:
+	aim_range = _ring_mesh(Color(0.75, 0.82, 0.9, 0.42), 0.012, 0.0)
+	aim_range.material_override.set_shader_parameter("dash", 18.0)
+	aim_area = _ring_mesh(Color(1.0, 0.78, 0.32, 0.9), 0.045, 0.10)
+	aim_line = _ground_quad(SHOT_SHADER)
+	_aim_shot_mat = aim_line.material_override
+	aim_cone = _ground_quad(CONE_SHADER)
+	_aim_cone_mat = aim_cone.material_override
+	for n in [aim_range, aim_area, aim_line, aim_cone]:
 		n.visible = false
 		game.add_child.call_deferred(n)
+
+
+func _ground_quad(sh: Shader) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.orientation = PlaneMesh.FACE_Y
+	q.size = Vector2(1, 1)
+	mi.mesh = q
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.top_level = true
+	return mi
 
 
 func _ring_mesh(col: Color, thick: float, fill: float) -> MeshInstance3D:
@@ -971,6 +984,8 @@ func show_aim(slot: String) -> void:
 		aim_range.visible = false
 		aim_area.visible = false
 		aim_line.visible = false
+		if aim_cone:
+			aim_cone.visible = false
 
 
 func _update_aim() -> void:
@@ -978,32 +993,89 @@ func _update_aim() -> void:
 		return
 	var p = game.player
 	var a: Dictionary = p.ability(_aim_slot)
+	var kind: String = str(a.get("kind", ""))
 	var aim: String = Abilities.aim_type(p, _aim_slot)
 	var rng := float(p.ability_value(_aim_slot, "range", p.ability_value(_aim_slot, "radius", 5.0)))
-	var pos: Vector3 = p.global_position + Vector3(0, 0.25, 0)
-	aim_range.visible = true
-	aim_range.global_position = pos
-	aim_range.scale = Vector3(rng, 1, rng)
-	var mp: Vector3 = game.ground_point(get_viewport().get_mouse_position())
-	var dir = mp - p.global_position
+	var origin: Vector3 = p.global_position + Vector3(0, 0.07, 0)
+	var mp: Vector3
+	if game.debug_aim_at != Vector3.INF:
+		mp = game.debug_aim_at
+	else:
+		mp = game.ground_point(get_viewport().get_mouse_position())
+	var dir: Vector3 = mp - p.global_position
 	dir.y = 0
-	aim_line.visible = aim == "direction"
-	aim_area.visible = aim == "point" or aim == "unit" or (aim == "self" and a.has("radius"))
+	if dir.length() < 0.08:
+		dir = Vector3(sin(p.facing), 0, cos(p.facing))
+	var col: Color = SLOT_COLORS.get(_aim_slot, Color(0.6, 0.85, 1.0))
+	var show_range := aim != "direction" and aim != "self"
+	aim_range.visible = show_range
+	if show_range:
+		aim_range.global_position = origin
+		aim_range.scale = Vector3(rng, 1, rng)
+		aim_range.material_override.set_shader_parameter("color", Color(col.r, col.g, col.b, 0.38))
+	aim_line.visible = false
+	aim_area.visible = false
+	if aim_cone:
+		aim_cone.visible = false
 	if aim == "direction":
-		var w := float(a.get("width", 2.0))
-		var d = dir.normalized() if dir.length() > 0.1 else Vector3.FORWARD
-		aim_line.global_position = pos + d * rng * 0.5
-		aim_line.global_basis = Basis.looking_at(d, Vector3.UP).scaled(Vector3(w * 2.0, 1, rng))
-	elif aim == "point" or aim == "unit":
-		var target = p.global_position + (dir if dir.length() <= rng else dir.normalized() * rng)
-		var rad := float(p.ability_value(game.aiming_slot, "radius", 2.0) if typeof(a.get("radius")) == TYPE_ARRAY else a.get("radius", 2.0))
-		aim_area.global_position = target + Vector3(0, 0.25, 0)
+		if kind == "cone":
+			_place_cone(origin, dir, rng, deg_to_rad(float(p.ability_value(_aim_slot, "angle", 40.0))), col)
+		else:
+			var w := float(p.ability_value(_aim_slot, "width", p.ability_value(_aim_slot, "radius", 1.4)))
+			if kind == "dash_strike":
+				w = float(p.ability_value(_aim_slot, "radius", 2.4))
+			_place_shot(origin, dir, maxf(w, 0.9), rng, col, false)
+	elif aim == "point" or aim == "unit" or aim == "ally":
+		var reach := minf(dir.length(), rng)
+		var target: Vector3 = p.global_position + dir.normalized() * reach
+		var rad := float(p.ability_value(_aim_slot, "radius", 2.0 if aim == "point" else 1.15))
+		if aim == "unit" or aim == "ally":
+			rad = 1.35
+		aim_area.visible = true
+		aim_area.global_position = target + Vector3(0, 0.08, 0)
 		aim_area.scale = Vector3(rad, 1, rad)
+		aim_area.material_override.set_shader_parameter("color", Color(col.r, col.g, col.b, 0.9))
+		# Hairline from the caster to the landing, not a slab.
+		_place_shot(origin, dir, 0.55, maxf(reach, 0.4), col, true)
 	elif aim == "self":
-		var rad2 := float(p.ability_value(_aim_slot, "radius", 2.0))
-		aim_area.global_position = pos
-		aim_area.scale = Vector3(rad2, 1, rad2)
-		aim_range.visible = false
+		var rad2 := float(p.ability_value(_aim_slot, "radius", 0.0))
+		if rad2 > 0.4:
+			aim_area.visible = true
+			aim_area.global_position = origin
+			aim_area.scale = Vector3(rad2, 1, rad2)
+			aim_area.material_override.set_shader_parameter("color", Color(col.r, col.g, col.b, 0.85))
+
+
+func _place_shot(origin: Vector3, dir: Vector3, width: float, length: float, col: Color, thin: bool) -> void:
+	var d := dir.normalized()
+	aim_line.visible = true
+	aim_line.global_position = origin + d * (length * 0.5)
+	var tip: Vector3 = origin + d * length
+	if tip.distance_to(aim_line.global_position) < 0.05:
+		aim_line.visible = false
+		return
+	aim_line.look_at(tip, Vector3.UP)
+	aim_line.scale = Vector3(width, 1, length)
+	if _aim_shot_mat:
+		_aim_shot_mat.set_shader_parameter("color", Color(col.r, col.g, col.b, 0.92 if not thin else 0.7))
+		_aim_shot_mat.set_shader_parameter("thin", 1.0 if thin else 0.0)
+		_aim_shot_mat.set_shader_parameter("chevrons", 0.0 if thin else 1.0)
+		_aim_shot_mat.set_shader_parameter("tip", 0.0 if thin else 1.0)
+		_aim_shot_mat.set_shader_parameter("fill", 0.07 if not thin else 0.0)
+
+
+func _place_cone(origin: Vector3, dir: Vector3, length: float, half: float, col: Color) -> void:
+	if aim_cone == null:
+		return
+	var d := dir.normalized()
+	aim_cone.visible = true
+	aim_cone.global_position = origin
+	var tip: Vector3 = origin + d * length
+	aim_cone.look_at(tip, Vector3.UP)
+	aim_cone.scale = Vector3(length * 2.0, 1, length * 2.0)
+	if _aim_cone_mat:
+		_aim_cone_mat.set_shader_parameter("color", Color(col.r, col.g, col.b, 0.92))
+		_aim_cone_mat.set_shader_parameter("half_angle", half)
 
 
 # ---------------------------------------------------------------------------------------------
