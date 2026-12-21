@@ -33,6 +33,7 @@ var gate_timer_label: Label
 var toast_label: Label
 var feed: VBoxContainer
 var bottom: Control
+var portrait_img: TextureRect
 var portrait_name: Label
 var level_label: Label
 var xp_bar: ProgressBar
@@ -61,6 +62,7 @@ var _score_clock: Label
 var _score_blue: VBoxContainer
 var _score_red: VBoxContainer
 var select_screen: Control
+var _hero_scroll: ScrollContainer
 var over_screen: Control
 var menu: Control
 var pause_label: Label
@@ -171,6 +173,24 @@ func _label(parent: Node, text: String, size: int = 16, col: Color = C_TEXT) -> 
 	return l
 
 
+func hero_portrait(id: String) -> Texture2D:
+	if id == "":
+		return null
+	var p := "res://assets/ui/portraits/%s.png" % id
+	return load(p) if ResourceLoader.exists(p) else null
+
+
+func _hero_icon(parent: Node, id: String, size: Vector2, cover := true) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = hero_portrait(id)
+	t.custom_minimum_size = size
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED if cover else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(t)
+	return t
+
+
 func _bar(parent: Control, col: Color, h: float) -> ProgressBar:
 	var b := ProgressBar.new()
 	b.show_percentage = false
@@ -257,7 +277,14 @@ func _build_bottom() -> void:
 	var left := VBoxContainer.new()
 	left.custom_minimum_size = Vector2(190, 0)
 	h.add_child(left)
-	portrait_name = _label(left, "—", 22, C_GOLD)
+	var p_row := HBoxContainer.new()
+	p_row.add_theme_constant_override("separation", 8)
+	left.add_child(p_row)
+	portrait_img = _hero_icon(p_row, "", Vector2(56, 56))
+	var p_names := VBoxContainer.new()
+	p_names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	p_row.add_child(p_names)
+	portrait_name = _label(p_names, "—", 22, C_GOLD)
 	level_label = _label(left, "Level 1", 16)
 	xp_bar = _bar(left, Color(0.6, 0.4, 1.0), 6)
 	stats_label = _label(left, "", 13, C_DIM)
@@ -451,7 +478,7 @@ func _score_column(parent: Control, team: int) -> VBoxContainer:
 	var pad := Control.new()
 	pad.custom_minimum_size = Vector2(10, 0)
 	heads.add_child(pad)
-	for spec in [["HERO", 150], ["LV", 36], ["KDA", 78], ["CS", 40], ["SCRAP", 64]]:
+	for spec in [["", 44], ["HERO", 128], ["LV", 36], ["KDA", 78], ["CS", 40], ["SCRAP", 64]]:
 		var title_text: String = spec[0]
 		var title_w: float = spec[1]
 		var hl := _label(heads, title_text, 12, C_DIM)
@@ -500,8 +527,9 @@ func _score_row(h) -> PanelContainer:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 4)
 	row.add_child(line)
+	_hero_icon(line, h.hero_id, Vector2(40, 40))
 	var name := _label(line, h.display_name, 15, C_GOLD if mine else C_TEXT)
-	name.custom_minimum_size = Vector2(150, 0)
+	name.custom_minimum_size = Vector2(128, 0)
 	name.clip_text = true
 	var lv := _label(line, str(h.level), 14, C_TEXT)
 	lv.custom_minimum_size = Vector2(36, 0)
@@ -679,15 +707,22 @@ func show_hero_select() -> void:
 	select_screen = ColorRect.new()
 	(select_screen as ColorRect).color = Color(0.02, 0.02, 0.03, 0.55)
 	select_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
+	select_screen.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(select_screen)
+	var pad := MarginContainer.new()
+	pad.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right"]:
+		pad.add_theme_constant_override("margin_" + side, 36)
+	pad.add_theme_constant_override("margin_top", 18)
+	pad.add_theme_constant_override("margin_bottom", 16)
+	select_screen.add_child(pad)
 	var v := VBoxContainer.new()
-	_anchor(v, Control.PRESET_CENTER, Vector2(-830, -520))
-	v.custom_minimum_size = Vector2(1660, 0)
-	v.add_theme_constant_override("separation", 14)
-	select_screen.add_child(v)
-	var t := _label(v, "IRONFALL", 58, C_GOLD)
+	v.add_theme_constant_override("separation", 10)
+	v.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pad.add_child(v)
+	var t := _label(v, "IRONFALL", 52, C_GOLD)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var st := _label(v, "5v5 · three old tramways through a shattered steam city · choose your engine", 20, C_DIM)
+	var st := _label(v, "5v5 · three old tramways through a shattered steam city · choose your engine", 18, C_DIM)
 	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var net_row := HBoxContainer.new()
 	net_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -697,22 +732,58 @@ func show_hero_select() -> void:
 	_button(net_row, "HOST ONLINE GAME", func(): game.open_lobby(true), 18).custom_minimum_size = Vector2(240, 38)
 	_button(net_row, "JOIN A FRIEND", func(): game.open_lobby(false), 18).custom_minimum_size = Vector2(240, 38)
 	_label(net_row, "(or pick a hero below to play solo against bots)", 15, C_DIM)
+	var browse := HBoxContainer.new()
+	browse.add_theme_constant_override("separation", 8)
+	browse.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	browse.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_child(browse)
+	_hero_scroll = ScrollContainer.new()
+	_hero_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hero_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_hero_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_hero_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	browse.add_child(_hero_scroll)
 	var h := GridContainer.new()
 	var cols := 6 if D.HERO_ORDER.size() > 15 else (5 if D.HERO_ORDER.size() > 12 else 4)
 	var compact := cols >= 5
 	h.columns = cols
 	h.add_theme_constant_override("h_separation", 10 if cols == 6 else 16)
 	h.add_theme_constant_override("v_separation", 8)
-	var hc := CenterContainer.new()
-	v.add_child(hc)
-	hc.add_child(h)
+	h.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hero_scroll.add_child(h)
+	var nav := VBoxContainer.new()
+	nav.add_theme_constant_override("separation", 6)
+	nav.custom_minimum_size = Vector2(42, 0)
+	nav.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	browse.add_child(nav)
+	var up := _button(nav, "▲", func(): _page_heroes(-1), 18)
+	up.custom_minimum_size = Vector2(42, 42)
+	up.tooltip_text = "Previous row"
+	var rail := Control.new()
+	rail.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rail.custom_minimum_size = Vector2(22, 80)
+	nav.add_child(rail)
+	var bar: VScrollBar = _hero_scroll.get_v_scroll_bar()
+	bar.get_parent().remove_child(bar)
+	rail.add_child(bar)
+	bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bar.offset_left = 2
+	bar.offset_right = 0
+	bar.offset_top = 0
+	bar.offset_bottom = 0
+	bar.visible = true
+	_style_vscroll(bar)
+	var dn := _button(nav, "▼", func(): _page_heroes(1), 18)
+	dn.custom_minimum_size = Vector2(42, 42)
+	dn.tooltip_text = "Next row"
 	for id in D.HERO_ORDER:
 		var spec: Dictionary = D.HEROES[id]
 		var card := _panel(h)
-		card.custom_minimum_size = Vector2(272, 210) if cols == 6 else (Vector2(308, 210) if cols == 5 else Vector2(400, 248))
+		card.custom_minimum_size = Vector2(272, 318) if cols == 6 else (Vector2(308, 328) if cols == 5 else Vector2(400, 372))
 		var cv := VBoxContainer.new()
 		cv.add_theme_constant_override("separation", 2)
 		card.add_child(cv)
+		_hero_icon(cv, id, Vector2(0, 118 if compact else 140), false).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var nh := HBoxContainer.new()
 		cv.add_child(nh)
 		_label(nh, spec.name, 20 if compact else 24, C_GOLD).size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -741,14 +812,44 @@ func show_hero_select() -> void:
 
 
 func _pick(id: String) -> void:
+	_hero_scroll = null
 	select_screen.queue_free()
 	select_screen = null
 	game.start_match(id)
 
 
+func _page_heroes(dir: int) -> void:
+	if _hero_scroll == null:
+		return
+	var step := 326
+	_hero_scroll.scroll_vertical = clampi(_hero_scroll.scroll_vertical + dir * step, 0, _hero_scroll.get_v_scroll_bar().max_value as int)
+
+
+func _style_vscroll(s: VScrollBar) -> void:
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.03, 0.02, 0.015, 0.95)
+	track.border_color = Color(0.45, 0.32, 0.15)
+	track.set_border_width_all(1)
+	track.set_corner_radius_all(4)
+	track.content_margin_left = 3
+	track.content_margin_right = 3
+	var grab := StyleBoxFlat.new()
+	grab.bg_color = Color(0.78, 0.55, 0.24)
+	grab.set_corner_radius_all(4)
+	var grab_hi := grab.duplicate()
+	grab_hi.bg_color = C_GOLD
+	s.add_theme_stylebox_override("scroll", track)
+	s.add_theme_stylebox_override("grabber", grab)
+	s.add_theme_stylebox_override("grabber_highlight", grab_hi)
+	s.add_theme_stylebox_override("grabber_pressed", grab_hi)
+	s.custom_minimum_size.x = 18
+
+
 func on_match_started() -> void:
 	_set_ingame_visible(true)
 	portrait_name.text = game.player.display_name
+	if portrait_img:
+		portrait_img.texture = hero_portrait(game.player.hero_id)
 	refresh()
 	if not "--rigshot" in OS.get_cmdline_user_args():
 		announce("Welcome to Ironfall")

@@ -97,7 +97,11 @@ func _build() -> void:
 	var sel := 0
 	for i in D.HERO_ORDER.size():
 		var id: String = D.HERO_ORDER[i]
-		_hero_pick.add_item("%s  (%s)" % [D.HEROES[id].name, D.HEROES[id].title], i)
+		var tex: Texture2D = hud.hero_portrait(id)
+		if tex:
+			_hero_pick.add_icon_item(tex, "%s  (%s)" % [D.HEROES[id].name, D.HEROES[id].title], i)
+		else:
+			_hero_pick.add_item("%s  (%s)" % [D.HEROES[id].name, D.HEROES[id].title], i)
 		if id == net.my_hero:
 			sel = i
 	_hero_pick.select(sel)
