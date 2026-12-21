@@ -6,6 +6,7 @@ const D = preload("res://scripts/data.gd")
 const FIRE_SHADER := preload("res://shaders/fire.gdshader")
 const SMOKE_SHADER := preload("res://shaders/smoke.gdshader")
 const RING_SHADER := preload("res://shaders/ring.gdshader")
+const GEAR_SHADER := preload("res://shaders/gear_ring.gdshader")
 
 var game: Node
 var _spark_mesh: QuadMesh
@@ -354,6 +355,45 @@ func explosion(pos: Vector3, size: float, col: Color) -> void:
 	_flash_light(pos + Vector3(0, 1, 0), Color(1.0, 0.6, 0.3).lerp(col, 0.3), 4.0 * size, 6.0 + size * 3.0, 0.35)
 
 
+## A field ticking: a quick expanding ring and a rising wisp.
+func field_pulse(pos: Vector3, radius: float, col: Color) -> void:
+	_ring_expand(pos, radius, Color(col.r, col.g, col.b, 0.7), 0.1, 0.05, 0.4)
+	_burst(pos + Vector3(0, 0.4, 0), _spark_mesh, 8, 0.6, Vector2(1, 3), 60, col.lightened(0.3), Color(col.r, col.g, col.b, 0), Vector2(0.4, 0.8), Vector3(0, 2, 0), radius * 0.2)
+
+
+## Lightning strike point: a bright flash and forked sparks.
+## Healing: a rising column of green motes and a soft ring under the target.
+## Gravity well: rings collapse inward toward the centre with a swirl of sparks.
+func gravity_well(pos: Vector3, radius: float, col: Color, dur: float) -> void:
+	for i in 3:
+		var r := _gear_ring(pos, radius * (1.0 - i * 0.22), Color(col.r, col.g, col.b, 0.8), 0.1, 0.0)
+		r.scale = Vector3.ONE
+		var st := {"n": r}
+		var tw := create_tween()
+		tw.tween_interval(i * 0.12)
+		tw.set_parallel(true)
+		tw.tween_property(r, "scale", Vector3(0.05, 1, 0.05), dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_method(func(k: float):
+			var n = st.n
+			if is_instance_valid(n):
+				n.rotation.y = k * (3.0 if i % 2 == 0 else -3.0), 0.0, 1.0, dur)
+		tw.chain().tween_callback(func():
+			if is_instance_valid(st.n):
+				st.n.queue_free())
+	_burst(pos + Vector3(0, 0.5, 0), _spark_mesh, 20, dur, Vector2(1, 2), 180, col.lightened(0.3), Color(col.r, col.g, col.b, 0), Vector2(0.4, 0.9), Vector3(0, 1, 0), radius * 0.4)
+
+
+func heal_bloom(unit, col: Color) -> void:
+	var p: Vector3 = unit.global_position + Vector3(0, 0.4, 0)
+	_ring_expand(p, 2.4, Color(col.r, col.g, col.b, 0.8), 0.14, 0.08, 0.5)
+	_burst(p, _spark_mesh, 16, 0.8, Vector2(1, 3), 50, col.lightened(0.3), Color(col.r, col.g, col.b, 0), Vector2(0.5, 1.0), Vector3(0, 4, 0), 0.5)
+
+
+func arc_burst(pos: Vector3, col: Color) -> void:
+	_burst(pos, _spark_mesh, 14, 0.35, Vector2(4, 10), 180, Color(0.9, 0.95, 1, 1), Color(col.r, col.g, col.b, 0), Vector2(0.5, 1.1), Vector3.ZERO, 0.4)
+	_flash_light(pos, col, 5.0, 6.0, 0.12)
+
+
 func melee_hit(pos: Vector3, col: Color) -> void:
 	_snd("hit_light", pos, -12.0)
 	_burst(pos, _spark_mesh, 10, 0.35, Vector2(5, 10), 80, Color(1, 0.95, 0.7, 1), Color(col.r, col.g, col.b, 0), Vector2(0.5, 1.0), Vector3(0, -15, 0))
@@ -498,23 +538,56 @@ func debris_burst(pos: Vector3, radius: float, n: int) -> void:
 				st.n.queue_free())
 
 
+## Ground slam: a brass gear-toothed ring that expands, a second thinner ring chasing it,
+## a puff of dust and a handful of sparks kicked off the cobbles.
 func shockwave(pos: Vector3, radius: float, col: Color) -> void:
-	var r := _ground_ring(pos, radius, Color(col.r, col.g, col.b, 1.0), 0.25, 0.15)
+	_ring_expand(pos, radius, col, 0.22, 0.12, 0.32)
+	_ring_expand(pos, radius * 0.72, col.lightened(0.25), 0.12, 0.0, 0.45)
+	_burst(pos + Vector3(0, 0.3, 0), _smoke_mesh, 10, 1.2, Vector2(4, 8) * sqrt(radius / 5.0), 85, Color(0.35, 0.32, 0.3, 0.6), Color(0.35, 0.32, 0.3, 0), Vector2(0.5, 1.0), Vector3(0, 0.5, 0), radius * 0.3)
+	_burst(pos + Vector3(0, 0.4, 0), _spark_mesh, 12, 0.6, Vector2(3, 8), 80, Color(1, 0.85, 0.5, 1), Color(col.r, col.g, col.b, 0), Vector2(0.4, 0.8), Vector3(0, 1.5, 0))
+
+
+func _ring_expand(pos: Vector3, radius: float, col: Color, thickness: float, fill: float, dur: float) -> void:
+	var r := _gear_ring(pos, radius, col, thickness, fill)
 	r.scale = Vector3(0.1, 1, 0.1)
 	var m: ShaderMaterial = r.material_override
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(r, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_method(func(a): m.set_shader_parameter("color", Color(col.r, col.g, col.b, a)), 1.0, 0.0, 0.45)
+	tw.tween_property(r, "scale", Vector3.ONE, dur * 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(a): m.set_shader_parameter("color", Color(col.r, col.g, col.b, a)), 1.0, 0.0, dur)
 	tw.chain().tween_callback(r.queue_free)
-	_burst(pos + Vector3(0, 0.3, 0), _smoke_mesh, 10, 1.2, Vector2(4, 8) * sqrt(radius / 5.0), 85, Color(0.35, 0.32, 0.3, 0.6), Color(0.35, 0.32, 0.3, 0), Vector2(0.5, 1.0), Vector3(0, 0.5, 0), radius * 0.3)
 
 
+## A flat additive ring with gear teeth, used for shockwaves and telegraphs.
+func _gear_ring(pos: Vector3, radius: float, col: Color, thickness: float = 0.1, fill: float = 0.0, pulse: float = 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.orientation = PlaneMesh.FACE_Y
+	q.size = Vector2(radius * 2, radius * 2)
+	mi.mesh = q
+	var m := ShaderMaterial.new()
+	m.shader = GEAR_SHADER
+	m.set_shader_parameter("color", col)
+	m.set_shader_parameter("thickness", thickness)
+	m.set_shader_parameter("fill", fill)
+	m.set_shader_parameter("pulse", pulse)
+	mi.material_override = m
+	mi.position = pos + Vector3(0, 0.2, 0)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mi
+
+
+## Incoming-strike warning: a pulsing gear ring with a faint fill that ticks faster as it runs out.
 func telegraph(pos: Vector3, radius: float, t: float, col: Color) -> void:
-	var r := _ground_ring(pos, radius, Color(col.r, col.g, col.b, 0.9), 0.06, 0.25)
-	var m: ShaderMaterial = r.material_override
-	m.set_shader_parameter("pulse", 0.4)
+	var r := _gear_ring(pos, radius, Color(col.r, col.g, col.b, 0.85), 0.09, 0.18, 0.6)
 	_life(r, t)
+	var st := {"n": r}
+	var tw := create_tween()
+	tw.tween_method(func(k: float):
+		var n = st.n
+		if is_instance_valid(n):
+			n.material_override.set_shader_parameter("color", Color(col.r, col.g, col.b, 0.45 + 0.5 * k)), 0.0, 1.0, t)
 
 
 func thruster_trail(hero, col: Color) -> void:
@@ -543,50 +616,111 @@ func thruster_trail(hero, col: Color) -> void:
 	_life(p, 0.8)
 
 
+## Shield: a glass dome with a brass equator ring and two slowly counter-rotating gear rings.
 func shield_bubble(hero, t: float, col: Color) -> void:
+	var root := Node3D.new()
+	root.position.y = 1.6
+	hero.add_child(root)
 	var mi := MeshInstance3D.new()
 	var s := SphereMesh.new()
-	s.radius = 2.2
-	s.height = 4.4
+	s.radius = 2.3
+	s.height = 4.6
+	s.radial_segments = 24
 	mi.mesh = s
 	var m := StandardMaterial3D.new()
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(col.r, col.g, col.b, 0.12)
+	m.albedo_color = Color(col.r, col.g, col.b, 0.22)
 	m.rim_enabled = true
+	m.rim = 0.85
+	m.rim_tint = 0.9
 	m.emission_enabled = true
 	m.emission = col
-	m.emission_energy_multiplier = 0.6
+	m.emission_energy_multiplier = 1.6
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mi.material_override = m
-	mi.position.y = 1.6
-	hero.add_child(mi)
+	root.add_child(mi)
+	Steam.band(root, 2.35, Vector3.ZERO, Steam.brass(1.0), 0.07)
+	for i in 2:
+		var gr := _gear_ring(Vector3.ZERO, 2.6, Color(col.r, col.g, col.b, 0.7), 0.16, 0.0)
+		gr.position.y = 0.2
+		gr.rotation.x = PI * 0.5
+		gr.rotation.z = i * 0.4
+		root.add_child(gr)
+		var sp := 0.8 if i == 0 else -0.5
+		var st := {"n": gr}
+		var tw2 := create_tween()
+		tw2.set_loops()
+		tw2.tween_method(func(k: float):
+			var n = st.n
+			if is_instance_valid(n):
+				n.rotation.y = k * sp, 0.0, TAU, 2.4)
+	_burst(hero.global_position + Vector3(0, 1.6, 0), _spark_mesh, 14, 0.5, Vector2(2, 5), 180, Color(1, 0.9, 0.6, 1), Color(col.r, col.g, col.b, 0), Vector2(0.4, 0.8), Vector3.ZERO, 0.4)
 	var tw := create_tween()
-	tw.tween_interval(maxf(0.0, t - 0.3))
-	tw.tween_property(m, "albedo_color:a", 0.0, 0.3)
-	tw.tween_callback(mi.queue_free)
+	tw.tween_interval(maxf(0.0, t - 0.4))
+	tw.tween_property(root, "scale", Vector3(1.15, 1.15, 1.15), 0.2)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.2)
+	tw.tween_callback(root.queue_free)
 
 
+## Speed buff: a spinning gear ring under the feet and streaks trailing behind.
 func haste(hero, t: float, col: Color) -> void:
+	var root := Node3D.new()
+	hero.add_child(root)
+	var gr := _gear_ring(Vector3.ZERO, 2.2, Color(col.r, col.g, col.b, 0.8), 0.2, 0.05)
+	gr.position.y = 0.15
+	root.add_child(gr)
+	var st := {"n": gr}
+	var tw2 := create_tween()
+	tw2.set_loops()
+	tw2.tween_method(func(k: float):
+		var n = st.n
+		if is_instance_valid(n):
+			n.rotation.y = k * TAU, 0.0, 1.0, 0.9)
 	var p := GPUParticles3D.new()
-	p.amount = 24
-	p.lifetime = 0.4
+	p.amount = 30
+	p.lifetime = 0.35
 	p.draw_pass_1 = _spark_mesh
 	var m := ParticleProcessMaterial.new()
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	m.emission_sphere_radius = 0.8
-	m.gravity = Vector3(0, 2, 0)
-	m.color = col.lightened(0.3)
+	m.emission_sphere_radius = 0.6
+	m.direction = Vector3(0, 1, 0)
+	m.spread = 20
+	m.initial_velocity_min = 1.0
+	m.initial_velocity_max = 3.0
+	m.gravity = Vector3.ZERO
+	m.scale_min = 0.4
+	m.scale_max = 0.9
+	var g := Gradient.new()
+	g.set_color(0, col.lightened(0.4))
+	g.set_color(1, Color(col.r, col.g, col.b, 0))
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	m.color_ramp = gt
 	p.process_material = m
 	p.local_coords = false
-	p.position.y = 1.0
-	hero.add_child(p)
-	_life(p, t)
+	p.position.y = 0.6
+	root.add_child(p)
+	_life(root, t)
 
 
+## Teleport puff: a column of steam, a collapsing gear ring and a flash.
 func blink(pos: Vector3, col: Color) -> void:
 	_snd("steam", pos, -7.0, 1.35)
-	_burst(pos + Vector3(0, 1.4, 0), _spark_mesh, 30, 0.5, Vector2(3, 8), 180, Color(1, 1, 1, 1), Color(col.r, col.g, col.b, 0), Vector2(0.8, 1.6), Vector3.ZERO, 0.8)
+	_burst(pos + Vector3(0, 1.4, 0), _spark_mesh, 24, 0.5, Vector2(3, 8), 180, Color(1, 1, 1, 1), Color(col.r, col.g, col.b, 0), Vector2(0.8, 1.6), Vector3.ZERO, 0.8)
+	_burst(pos + Vector3(0, 0.5, 0), _smoke_mesh, 10, 1.3, Vector2(1, 3), 40, Color(0.85, 0.85, 0.9, 0.6), Color(0.7, 0.7, 0.75, 0), Vector2(0.6, 1.2), Vector3(0, 3, 0), 0.5)
+	var r := _gear_ring(pos, 3.0, Color(col.r, col.g, col.b, 0.9), 0.2, 0.1)
+	var st := {"n": r}
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(r, "scale", Vector3(0.15, 1, 0.15), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_method(func(k: float):
+		var n = st.n
+		if is_instance_valid(n):
+			n.rotation.y = k * 4.0, 0.0, 1.0, 0.35)
+	tw.chain().tween_callback(func():
+		if is_instance_valid(st.n):
+			st.n.queue_free())
 	_flash_light(pos + Vector3(0, 1.5, 0), col, 5.0, 8.0, 0.25)
 
 
@@ -828,8 +962,10 @@ func beam_line(from: Vector3, to: Vector3, col: Color, width: float, t: float) -
 	mi.material_override = m
 	add_child(mi)
 	mi.global_position = (from + to) * 0.5
-	mi.look_at(to, Vector3.UP)
-	mi.scale = Vector3(1, 1, from.distance_to(to))
+	var d := to - from
+	if d.length() > 0.05:
+		mi.look_at(to, Vector3.UP)
+	mi.scale = Vector3(1, 1, maxf(d.length(), 0.05))
 	var tw := create_tween()
 	tw.tween_property(m, "albedo_color:a", 0.0, t)
 	tw.tween_callback(mi.queue_free)

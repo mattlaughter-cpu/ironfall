@@ -1570,6 +1570,7 @@ func chain_lightning(hero, first, dmg: float, bounces: int, brange: float) -> vo
 		hit[cur] = true
 		var to: Vector3 = cur.global_position + Vector3(0, cur.height * 0.6, 0)
 		fx.beam_line(from, to, col, 0.35, 0.35)
+		fx.arc_burst(to, col)
 		deal_damage(hero, cur, dmg * pow(0.85, i), Unit.DmgType.MAGIC, true)
 		from = to
 		var nxt = null

@@ -338,8 +338,10 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 				return false
 			var amt: float = float(hero.ability_value(slot, "heal", 80.0)) + hero.ap * float(a.get("ap_ratio", 0.0))
 			g.heal(hero, t, amt)
+			var green := Color(0.5, 1.0, 0.6)
 			if t != hero:
-				g.fx.beam_line(hero.global_position + Vector3(0, hero.height * 0.6, 0), t.global_position + Vector3(0, t.height * 0.6, 0), Color(0.5, 1.0, 0.6), 0.12, 0.35)
+				g.fx.beam_line(hero.global_position + Vector3(0, hero.height * 0.6, 0), t.global_position + Vector3(0, t.height * 0.6, 0), green, 0.14, 0.4)
+			g.fx.heal_bloom(t, green)
 			return true
 		"mend_field":
 			var to := _clamp_point(hero, point, float(a.range))
@@ -361,7 +363,7 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			var hold: float = float(hero.ability_value(slot, "root", 2.0))
 			var dmg_v := dmg(hero, slot)
 			g.fx.shockwave(hero.global_position, radg, col)
-			g.fx.telegraph(hero.global_position, radg, 0.6, col)
+			g.fx.gravity_well(hero.global_position, radg, col, 0.9)
 			if g.get("sfx"):
 				g.sfx.at("clang", hero.global_position, 1.0, 0.55)
 				g.sfx.at("field", hero.global_position, -2.0, 0.5)
