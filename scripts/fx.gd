@@ -781,35 +781,138 @@ func recall_start(hero) -> void:
 	if game and game.get("sfx"):
 		game.sfx.attach_loop(hero, "loop_recall", -6.0, "recall")
 		game.sfx.set_loop_level(hero, 1.0, "recall")
-	var col: Color = D.TEAM_COLORS[hero.team].lightened(0.3)
+	var col: Color = D.TEAM_COLORS[hero.team].lightened(0.25)
+	var brass := Color(1.0, 0.78, 0.38)
+	var root := Node3D.new()
+	root.name = "RecallChannel"
+	hero.add_child(root)
+	# Ground gear that fills as the channel completes.
+	var ring := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.orientation = PlaneMesh.FACE_Y
+	q.size = Vector2(5.4, 5.4)
+	ring.mesh = q
+	var rm := ShaderMaterial.new()
+	rm.shader = GEAR_SHADER
+	rm.set_shader_parameter("color", Color(col.r, col.g, col.b, 0.95))
+	rm.set_shader_parameter("thickness", 0.2)
+	rm.set_shader_parameter("fill", 0.06)
+	rm.set_shader_parameter("teeth", 1.0)
+	ring.material_override = rm
+	ring.position.y = 0.16
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+	var inner := MeshInstance3D.new()
+	var q2 := QuadMesh.new()
+	q2.orientation = PlaneMesh.FACE_Y
+	q2.size = Vector2(2.6, 2.6)
+	inner.mesh = q2
+	var im := ShaderMaterial.new()
+	im.shader = GEAR_SHADER
+	im.set_shader_parameter("color", Color(brass.r, brass.g, brass.b, 0.7))
+	im.set_shader_parameter("thickness", 0.28)
+	im.set_shader_parameter("fill", 0.12)
+	im.set_shader_parameter("teeth", 0.4)
+	inner.material_override = im
+	inner.position.y = 0.2
+	inner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(inner)
+	# A tapered column, brighter as it commits, not a flat tube.
 	var beam := MeshInstance3D.new()
-	var c := CylinderMesh.new()
-	c.top_radius = 1.4
-	c.bottom_radius = 1.4
-	c.height = 30.0
-	beam.mesh = c
-	var m := StandardMaterial3D.new()
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(col.r, col.g, col.b, 0.0)
-	m.emission_enabled = true
-	m.emission = col
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	beam.material_override = m
-	beam.position.y = 15.0
-	hero.add_child(beam)
-	var tw := create_tween()
-	tw.tween_property(m, "albedo_color:a", 0.35, 6.0)
-	_recall[hero] = beam
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.28
+	cyl.bottom_radius = 1.15
+	cyl.height = 16.0
+	cyl.radial_segments = 16
+	beam.mesh = cyl
+	var bm := StandardMaterial3D.new()
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.albedo_color = Color(col.r, col.g, col.b, 0.16)
+	bm.emission_enabled = true
+	bm.emission = col
+	bm.emission_energy_multiplier = 1.4
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam.material_override = bm
+	beam.position.y = 8.0
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(beam)
+	var bands: Array = []
+	for i in 3:
+		var band := MeshInstance3D.new()
+		var disc := CylinderMesh.new()
+		disc.top_radius = 0.85 + i * 0.28
+		disc.bottom_radius = disc.top_radius
+		disc.height = 0.05
+		disc.radial_segments = 20
+		band.mesh = disc
+		var dm := StandardMaterial3D.new()
+		dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		dm.albedo_color = Color(brass.r, brass.g, brass.b, 0.55)
+		dm.emission_enabled = true
+		dm.emission = brass
+		dm.emission_energy_multiplier = 1.6
+		band.material_override = dm
+		band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(band)
+		bands.append(band)
+	var light := OmniLight3D.new()
+	light.light_color = col
+	light.light_energy = 1.6
+	light.omni_range = 7.0
+	light.shadow_enabled = false
+	light.position.y = 2.2
+	root.add_child(light)
+	var tag := Label3D.new()
+	tag.text = "RECALLING"
+	tag.font_size = 42
+	tag.pixel_size = 0.006
+	tag.modulate = brass
+	tag.outline_modulate = Color(0.05, 0.03, 0.02, 0.9)
+	tag.outline_size = 10
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
+	tag.position = Vector3(0, 6.2, 0)
+	root.add_child(tag)
+	_recall[hero] = {"root": root, "ring": rm, "beam": bm, "inner": inner, "bands": bands, "light": light}
+
+
+func _process(delta: float) -> void:
+	var dead: Array = []
+	for hero in _recall:
+		if not is_instance_valid(hero) or hero.recall_t < 0.0:
+			dead.append(hero)
+			continue
+		var ch: Dictionary = _recall[hero]
+		var k := clampf(hero.recall_t / D.RECALL_TIME, 0.0, 1.0)
+		ch.ring.set_shader_parameter("fill", lerpf(0.05, 0.62, k))
+		var a := 0.12 + 0.22 * k + 0.05 * sin(hero.recall_t * 7.0)
+		var bc: Color = ch.beam.albedo_color
+		ch.beam.albedo_color = Color(bc.r, bc.g, bc.b, a)
+		ch.light.light_energy = 1.2 + 2.2 * k
+		ch.inner.rotation.y -= delta * 0.8
+		var bands: Array = ch.bands
+		for i in bands.size():
+			var band: MeshInstance3D = bands[i]
+			var u := fposmod(hero.recall_t * 0.55 + float(i) / 3.0, 1.0)
+			band.position.y = 0.4 + u * 7.5
+			band.rotation.y += delta * (1.4 if i % 2 == 0 else -1.1)
+			var dm := band.material_override as StandardMaterial3D
+			var c: Color = dm.albedo_color
+			dm.albedo_color = Color(c.r, c.g, c.b, lerpf(0.7, 0.05, u))
+	for hero in dead:
+		recall_cancel(hero)
 
 
 func recall_cancel(hero) -> void:
 	if game and game.get("sfx"):
 		game.sfx.detach_loop(hero, "recall")
 	if _recall.has(hero):
-		var b = _recall[hero]
-		if is_instance_valid(b):
-			b.queue_free()
+		var ch = _recall[hero]
+		var node = ch.root if ch is Dictionary else ch
+		if is_instance_valid(node):
+			node.queue_free()
 		_recall.erase(hero)
 
 

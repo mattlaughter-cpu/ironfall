@@ -65,6 +65,8 @@ var over_screen: Control
 var menu: Control
 var pause_label: Label
 var death_label: Label
+var recall_plate: RecallPlate
+var recall_button: Button
 var tooltip: PanelContainer
 var tooltip_label: RichTextLabel
 var buff_label: Label
@@ -322,17 +324,26 @@ func _build_bottom() -> void:
 	gold_label = _label(gh, "0", 22, C_GOLD)
 	gold_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_button(gh, "SHOP (P)", toggle_shop, 14)
-	_button(gh, "RECALL (B)", _recall_pressed, 14)
+	recall_button = _button(gh, "B   RECALL", _recall_pressed, 14)
+	recall_button.tooltip_text = "Channel for 6 seconds, then return to the pad. Moving, attacking or pressing B again cancels."
 	ward_button = _button(gh, "WARD (G)", func(): game.begin_ward_aim(), 14)
 	ward_button.tooltip_text = "Place a clockwork watch-lantern: reveals the area around it for 2½ min"
 	death_label = _label(root, "", 34, Color(1, 0.4, 0.35))
 	_anchor(death_label, Control.PRESET_CENTER, Vector2(-200, -80))
 	death_label.custom_minimum_size = Vector2(400, 0)
 	death_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	recall_plate = RecallPlate.new()
+	root.add_child(recall_plate)
+	_anchor(recall_plate, Control.PRESET_CENTER, Vector2(-150, -70))
+	recall_plate.visible = false
 
 
 func _recall_pressed() -> void:
-	if game.player:
+	if game.player == null:
+		return
+	if game.player.recall_t >= 0.0:
+		game.player.cancel_recall()
+	else:
 		game.player.start_recall()
 
 
@@ -843,10 +854,17 @@ func refresh() -> void:
 			b.text = "READY" if left <= 0.0 else ("%s %.0f" % [D.ITEMS[p.items[i]].name.substr(0, 6), left])
 	if not p.alive:
 		death_label.text = "RESPAWN IN %d" % int(ceil(p.respawn_t))
+		recall_plate.visible = false
 	elif p.recall_t >= 0.0:
-		death_label.text = "Recalling… %.1f" % (D.RECALL_TIME - p.recall_t)
+		death_label.text = ""
+		recall_plate.visible = true
+		recall_plate.remain = D.RECALL_TIME - p.recall_t
+		recall_plate.frac = clampf(p.recall_t / D.RECALL_TIME, 0.0, 1.0)
+		recall_button.text = "B   CANCEL"
 	else:
 		death_label.text = ""
+		recall_plate.visible = false
+		recall_button.text = "B   RECALL"
 	_update_buffs(p)
 	if shop.visible:
 		shop.update_gold()
@@ -1517,3 +1535,42 @@ class MinimapLayer extends Control:
 			g.cam.locked = false
 			g.cam.look_at_point(_mm_to_world(event.position))
 			accept_event()
+
+
+## The recall channel plate. Drawn, not a stock label, so it reads cleaner than the rest of the HUD.
+class RecallPlate extends Control:
+	var frac := 0.0
+	var remain := 6.0
+
+	func _ready() -> void:
+		custom_minimum_size = Vector2(300, 96)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(_delta: float) -> void:
+		if visible:
+			queue_redraw()
+
+	func _draw() -> void:
+		var font := ThemeDB.fallback_font
+		var r := Rect2(Vector2.ZERO, size)
+		draw_rect(r, Color(0.05, 0.035, 0.025, 0.9))
+		draw_rect(r, Color(0.86, 0.66, 0.32, 0.95), false, 2.0)
+		draw_rect(r.grow(-5.0), Color(0.55, 0.4, 0.18, 0.55), false, 1.0)
+		var title := "RECALLING"
+		var tw := 0.0
+		for i in title.length():
+			tw += font.get_char_size(title.unicode_at(i), 15).x + 3.0
+		var x := (size.x - tw) * 0.5
+		for i in title.length():
+			var ch := title.substr(i, 1)
+			draw_string(font, Vector2(x, 24), ch, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(1.0, 0.84, 0.42))
+			x += font.get_char_size(title.unicode_at(i), 15).x + 3.0
+		var num := "%.1f" % remain
+		draw_string(font, Vector2(0, 62), num, HORIZONTAL_ALIGNMENT_CENTER, size.x, 36, Color(0.98, 0.94, 0.86))
+		var track := Rect2(22, 74, size.x - 44, 7)
+		draw_rect(track, Color(0.12, 0.09, 0.06, 1.0))
+		var fill := Rect2(track.position, Vector2(track.size.x * frac, track.size.y))
+		draw_rect(fill, Color(1.0, 0.72, 0.28, 1.0))
+		if fill.size.x > 1.0:
+			draw_rect(Rect2(fill.position.x + fill.size.x - 2.0, track.position.y - 2.0, 2.0, track.size.y + 4.0), Color(1, 0.95, 0.8))
+		draw_string(font, Vector2(0, 94), "HOLD STILL", HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, Color(0.7, 0.62, 0.5))

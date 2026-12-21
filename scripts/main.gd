@@ -583,6 +583,11 @@ func _process(delta: float) -> void:
 		return
 	time += delta
 	_launch_cues()
+	if player != null and not has_meta("recallshot") and "--recallshot" in OS.get_cmdline_user_args() and time > 0.7:
+		set_meta("recallshot", true)
+		player.bot = null
+		player.stop()
+		player.start_recall()
 	if _scrap_test >= 0.0 and player != null and time >= _shot_at - 0.05:
 		# Debug: one scrap pop over the player and the nearest few units, just before the
 		# screenshot fires (it waits 0.6 s), so the shot catches them mid-animation.
@@ -2078,7 +2083,10 @@ func _unhandled_input(event: InputEvent) -> void:
 					net.send_cmd("stop", [])
 				player.stop()
 			KEY_B:
-				player.start_recall()
+				if player.recall_t >= 0.0:
+					player.cancel_recall()
+				else:
+					player.start_recall()
 			KEY_P:
 				hud.toggle_shop()
 			KEY_TAB:
