@@ -1170,20 +1170,20 @@ static func _foundry(hero, parts: Array, k: Dictionary) -> void:
 static func _forge(hero, parts: Array, k: Dictionary) -> void:
 	var leather := _std("leather", Color(0.26, 0.14, 0.07), 0.0, 0.7)
 	var ham := _part(hero)
-	Steam.cyl(ham, 0.11, 3.0, Vector3(0, 0.5, 0), k.dark, 10)                  # haft along local Y
-	for j in 5:
-		Steam.band(ham, 0.125, Vector3(0, -0.6 + j * 0.16, 0), leather, 0.09)
-	Steam.cyl(ham, 0.17, 0.12, Vector3(0, -0.98, 0), k.brass, 10)               # butt cap
-	Steam.box(ham, Vector3(1.05, 0.78, 0.78), Vector3(0, 2.0, 0), k.iron)        # head block
-	Steam.box(ham, Vector3(0.18, 0.84, 0.84), Vector3(0.6, 2.0, 0), k.brass)     # strike plates
-	Steam.box(ham, Vector3(0.18, 0.84, 0.84), Vector3(-0.6, 2.0, 0), k.brass)
-	Steam.box(ham, Vector3(0.06, 0.6, 0.6), Vector3(0.7, 2.0, 0), k.hot)         # glowing face
-	Steam.box(ham, Vector3(1.1, 0.12, 0.88), Vector3(0, 2.44, 0), k.enamel)      # team top plate
-	Steam.box(ham, Vector3(1.1, 0.1, 0.84), Vector3(0, 1.58, 0), k.dark)
+	Steam.cyl(ham, 0.11, 4.6, Vector3(0, 1.1, 0), k.dark, 10)                  # haft along local Y
+	for j in 7:
+		Steam.band(ham, 0.125, Vector3(0, -0.8 + j * 0.2, 0), leather, 0.09)
+	Steam.cyl(ham, 0.17, 0.12, Vector3(0, -1.18, 0), k.brass, 10)               # butt cap
+	Steam.box(ham, Vector3(1.05, 0.78, 0.78), Vector3(0, 3.1, 0), k.iron)        # head block
+	Steam.box(ham, Vector3(0.18, 0.84, 0.84), Vector3(0.6, 3.1, 0), k.brass)     # strike plates
+	Steam.box(ham, Vector3(0.18, 0.84, 0.84), Vector3(-0.6, 3.1, 0), k.brass)
+	Steam.box(ham, Vector3(0.06, 0.6, 0.6), Vector3(0.7, 3.1, 0), k.hot)         # glowing face
+	Steam.box(ham, Vector3(1.1, 0.12, 0.88), Vector3(0, 3.54, 0), k.enamel)      # team top plate
+	Steam.box(ham, Vector3(1.1, 0.1, 0.84), Vector3(0, 2.68, 0), k.dark)
 	for sx in [-0.3, 0.3]:
-		_rivet(ham, Vector3(sx, 2.0, 0.4), 0.05, k.brass)
-		_rivet(ham, Vector3(sx, 2.0, -0.4), 0.05, k.brass)
-	_add(parts, ham, "Chest", Vector3(-1.05, 0.0, -0.1), Basis(Vector3.RIGHT, -1.0) * Basis(Vector3.FORWARD, 0.3), {"swing": true, "kscale": 0.5})
+		_rivet(ham, Vector3(sx, 3.1, 0.4), 0.05, k.brass)
+		_rivet(ham, Vector3(sx, 3.1, -0.4), 0.05, k.brass)
+	_add(parts, ham, "Chest", Vector3(-1.05, 0.0, -0.1), Basis(Vector3.RIGHT, -1.0) * Basis(Vector3.FORWARD, 0.3), {"swing": true, "kscale": 0.58})
 	# Anvil and forge fire on the back.
 	var av := _part(hero)
 	Steam.box(av, Vector3(0.95, 0.3, 0.6), Vector3(0, -0.4, 0), k.iron)

@@ -94,25 +94,103 @@ static func _one(map_node, spec: Dictionary, brick, stone, roof, iron, brass) ->
 		# Default path is the cut: doors start open.
 		hinge.rotation.y = across + 1.85 * (1.0 if sgn2 < 0.0 else -1.0)
 		leaves.append(hinge)
-	# Capture ring on the cobbles.
+	# Capture zone: a soft glow pool on the cobbles (brighter at the rim), a column of light rising
+	# from it, and a brass emitter at the top of the beam that drips glowing motes back down it.
 	var ring := MeshInstance3D.new()
-	var disc := CylinderMesh.new()
-	disc.top_radius = ZONE
-	disc.bottom_radius = ZONE
-	disc.height = 0.04
-	disc.radial_segments = 48
-	ring.mesh = disc
-	var rm := StandardMaterial3D.new()
-	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	rm.albedo_color = Color(0.85, 0.7, 0.3, 0.22)
-	rm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var pool := QuadMesh.new()
+	pool.size = Vector2(ZONE * 2.0, ZONE * 2.0)
+	pool.orientation = PlaneMesh.FACE_Y
+	ring.mesh = pool
+	var rsh := Shader.new()
+	rsh.code = """shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
+uniform vec4 col : source_color = vec4(0.9, 0.75, 0.35, 0.3);
+void fragment() {
+	float d = length(UV - vec2(0.5)) * 2.0;
+	float edge = smoothstep(0.78, 0.97, d) * (1.0 - smoothstep(0.97, 1.0, d));
+	float body = (1.0 - smoothstep(0.0, 0.97, d)) * 0.35;
+	float a = (edge * 1.1 + body) * col.a;
+	ALBEDO = col.rgb * (1.0 + edge * 1.5);
+	ALPHA = clamp(a, 0.0, 1.0);
+}"""
+	var rm := ShaderMaterial.new()
+	rm.shader = rsh
 	ring.material_override = rm
-	ring.position = mid + Vector3(0, 0.06, 0)
+	ring.position = mid + Vector3(0, 0.07, 0)
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	group.add_child(ring)
-	var lamp := Steam.sphere(group, 0.28, mid + Vector3(0, 4.7, 0), Steam.glow(Color(0.9, 0.75, 0.35), 3.0))
+	var beam := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.75
+	cyl.bottom_radius = 2.1
+	cyl.height = 7.4
+	cyl.radial_segments = 20
+	cyl.cap_top = false
+	cyl.cap_bottom = false
+	beam.mesh = cyl
+	var bsh := Shader.new()
+	bsh.code = """shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never;
+uniform vec4 col : source_color = vec4(0.9, 0.75, 0.35, 0.3);
+varying float h;
+void vertex() { h = VERTEX.y / 7.4 + 0.5; }
+void fragment() {
+	float rim = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 1.6);
+	float fade = pow(h, 1.4);
+	float flicker = 0.85 + 0.15 * sin(TIME * 3.0 + h * 9.0);
+	ALBEDO = col.rgb * 1.4;
+	ALPHA = clamp((0.45 + rim * 0.9) * (0.25 + fade) * col.a * 2.4 * flicker, 0.0, 1.0);
+}"""
+	var bm := ShaderMaterial.new()
+	bm.shader = bsh
+	beam.material_override = bm
+	beam.position = mid + Vector3(0, 3.7, 0)
+	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	group.add_child(beam)
+	var lamp := Steam.sphere(group, 0.3, mid + Vector3(0, 7.5, 0), Steam.glow(Color(0.9, 0.75, 0.35), 4.0))
 	lamp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Emitter housing: brass cup under the orb, a collar, and a thin mast holding it over the road.
+	var cup := Steam.cyl(group, 0.5, 0.22, mid + Vector3(0, 7.15, 0), brass, 14, 0.28)
+	Steam.band(group, 0.52, mid + Vector3(0, 7.28, 0), brass, 0.06)
+	Steam.cyl(group, 0.05, 0.9, mid + Vector3(0, 6.7, 0), brass, 6)
+	var motes := GPUParticles3D.new()
+	motes.amount = 28
+	motes.lifetime = 3.4
+	motes.preprocess = 3.4
+	motes.local_coords = true
+	motes.position = mid + Vector3(0, 7.3, 0)
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.35
+	pm.direction = Vector3(0, -1, 0)
+	pm.spread = 14.0
+	pm.initial_velocity_min = 0.5
+	pm.initial_velocity_max = 1.6
+	pm.gravity = Vector3(0, -0.5, 0)
+	pm.scale_min = 0.5
+	pm.scale_max = 1.2
+	var sc := Curve.new()
+	sc.add_point(Vector2(0, 0.6))
+	sc.add_point(Vector2(0.3, 1.0))
+	sc.add_point(Vector2(1, 0.0))
+	var sct := CurveTexture.new()
+	sct.curve = sc
+	pm.scale_curve = sct
+	motes.process_material = pm
+	var sph := SphereMesh.new()
+	sph.radius = 0.09
+	sph.height = 0.18
+	sph.radial_segments = 6
+	sph.rings = 3
+	var mm := StandardMaterial3D.new()
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mm.albedo_color = Color(1.0, 0.85, 0.4)
+	mm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sph.material = mm
+	motes.draw_pass_1 = sph
+	group.add_child(motes)
 	# Door collider stays off so the short path bakes into the navmesh. Capture is control, not a lock.
 	var body := StaticBody3D.new()
 	body.collision_layer = 0
@@ -137,7 +215,7 @@ static func _one(map_node, spec: Dictionary, brick, stone, roof, iron, brass) ->
 	return {
 		"id": spec.id, "lane": spec.lane, "a": a, "b": b, "pos": mid, "along": along, "yaw": yaw, "across": across,
 		"state": "locked", "owner": -1, "prog": [0.0, 0.0],
-		"body": body, "link": link, "leaves": leaves, "lamp": lamp, "ring": ring, "group": group,
+		"body": body, "link": link, "leaves": leaves, "lamp": lamp, "ring": ring, "beam": beam, "motes": motes, "mote_mat": mm, "group": group,
 	}
 
 
@@ -315,8 +393,15 @@ func _paint() -> void:
 			a = 0.32
 		if lamp.material_override is StandardMaterial3D:
 			lamp.material_override.emission = col
-		if is_instance_valid(ring) and ring.material_override is StandardMaterial3D:
-			ring.material_override.albedo_color = Color(col.r, col.g, col.b, a)
+		if is_instance_valid(ring) and ring.material_override is ShaderMaterial:
+			(ring.material_override as ShaderMaterial).set_shader_parameter("col", Color(col.r, col.g, col.b, a * 1.6))
+		var bm2: MeshInstance3D = g.beam
+		if is_instance_valid(bm2) and bm2.material_override is ShaderMaterial:
+			var live: bool = g.state != "locked"
+			(bm2.material_override as ShaderMaterial).set_shader_parameter("col", Color(col.r, col.g, col.b, (maxf(a, 0.22) * 1.2) if live else 0.05))
+		if is_instance_valid(g.motes):
+			(g.motes as GPUParticles3D).emitting = g.state != "locked"
+			(g.mote_mat as StandardMaterial3D).albedo_color = Color(minf(1.0, col.r * 1.2 + 0.2), minf(1.0, col.g * 1.2 + 0.2), minf(1.0, col.b * 1.2 + 0.2))
 
 
 func nearest_contest(pos: Vector3, reach: float):

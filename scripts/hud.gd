@@ -25,6 +25,10 @@ var top_label: Label
 var clock_label: Label
 var announce_label: Label
 var capture_label: Label
+var capture_panel: PanelContainer
+var capture_status: Label
+var capture_bar: Control
+var _cap := {"p0": 0.0, "p1": 0.0, "edge": Color(0.9, 0.75, 0.35), "mine": 0}
 var gate_timer_label: Label
 var toast_label: Label
 var feed: VBoxContainer
@@ -529,10 +533,33 @@ func _build_messages() -> void:
 	_anchor(announce_label, Control.PRESET_CENTER_TOP, Vector2(-400, 110))
 	announce_label.custom_minimum_size = Vector2(800, 0)
 	announce_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	capture_label = _label(root, "", 22, C_GOLD)
-	_anchor(capture_label, Control.PRESET_CENTER_TOP, Vector2(-280, 168))
-	capture_label.custom_minimum_size = Vector2(560, 0)
+	# Gate capture card: a bordered brass-and-iron panel with a title, a two-sided tug-of-war meter
+	# (blue fills from the left, red from the right) and a status line.
+	capture_panel = PanelContainer.new()
+	capture_panel.visible = false
+	capture_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	capture_panel.custom_minimum_size = Vector2(380, 0)
+	capture_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	capture_panel.offset_left = -190
+	capture_panel.offset_right = 190
+	capture_panel.offset_top = 150
+	root.add_child(capture_panel)
+	var cm := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		cm.add_theme_constant_override("margin_" + side, 12 if side in ["left", "right"] else 8)
+	capture_panel.add_child(cm)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 5)
+	cm.add_child(cv)
+	capture_label = _label(cv, "", 22, C_GOLD)
 	capture_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	capture_bar = Control.new()
+	capture_bar.custom_minimum_size = Vector2(0, 20)
+	capture_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	capture_bar.draw.connect(_draw_capture_bar)
+	cv.add_child(capture_bar)
+	capture_status = _label(cv, "", 15, C_TEXT)
+	capture_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label = _label(root, "", 20, C_TEXT)
 	_anchor(toast_label, Control.PRESET_CENTER_BOTTOM, Vector2(-300, -210))
 	toast_label.custom_minimum_size = Vector2(600, 0)
@@ -906,16 +933,47 @@ func _update_capture() -> void:
 		return
 	var g = game.gates.nearest_contest(game.player.global_position, 16.0)
 	if g == null:
-		capture_label.text = ""
+		capture_panel.visible = false
 		return
 	var p0: float = float(g.prog[0])
 	var p1: float = float(g.prog[1])
 	var mine: int = game.player.team
 	var frac: float = p0 if mine == 0 else p1
-	var n := int(clampf(frac * 12.0, 0.0, 12.0))
-	var bar := "".lpad(n, "█") + "".lpad(12 - n, "·")
-	var who := "CONTESTED" if p0 > 0.02 and p1 > 0.02 else ("capturing" if frac > 0.02 else "stand here")
-	capture_label.text = "%s-lane gate  [%s]  %s" % [g.lane.to_upper(), bar, who]
+	var edge := Color(0.9, 0.75, 0.35)
+	if p0 > p1 and p0 > 0.02:
+		edge = D.TEAM_COLORS[0]
+	elif p1 > p0 and p1 > 0.02:
+		edge = D.TEAM_COLORS[1]
+	var who := "CONTESTED" if p0 > 0.02 and p1 > 0.02 else ("Capturing… %d%%" % int(frac * 100.0) if frac > 0.02 else "Stand in the light to capture")
+	capture_label.text = "%s-LANE GATE" % str(g.lane).to_upper()
+	capture_status.text = who
+	capture_status.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if who == "CONTESTED" else C_TEXT)
+	var sb := _style(Color(0.075, 0.055, 0.04, 0.92), edge, 8, 3)
+	sb.shadow_color = Color(edge.r, edge.g, edge.b, 0.35)
+	sb.shadow_size = 10
+	capture_panel.add_theme_stylebox_override("panel", sb)
+	_cap = {"p0": p0, "p1": p1, "edge": edge, "mine": mine}
+	capture_panel.visible = true
+	capture_bar.queue_redraw()
+
+
+func _draw_capture_bar() -> void:
+	var sz: Vector2 = capture_bar.size
+	var r := Rect2(Vector2.ZERO, sz)
+	capture_bar.draw_rect(r, Color(0.03, 0.025, 0.02, 1.0))
+	var half := sz.x * 0.5
+	var inner := Rect2(Vector2(2, 2), sz - Vector2(4, 4))
+	var w0: float = inner.size.x * 0.5 * clampf(float(_cap.p0), 0.0, 1.0)
+	var w1: float = inner.size.x * 0.5 * clampf(float(_cap.p1), 0.0, 1.0)
+	var c0: Color = D.TEAM_COLORS[0]
+	var c1: Color = D.TEAM_COLORS[1]
+	capture_bar.draw_rect(Rect2(inner.position, Vector2(w0, inner.size.y)), c0)
+	capture_bar.draw_rect(Rect2(inner.position + Vector2(inner.size.x - w1, 0), Vector2(w1, inner.size.y)), c1)
+	# Gloss highlight and a brass centre tick, then the outer border.
+	capture_bar.draw_rect(Rect2(inner.position, Vector2(w0, inner.size.y * 0.4)), Color(1, 1, 1, 0.18))
+	capture_bar.draw_rect(Rect2(inner.position + Vector2(inner.size.x - w1, 0), Vector2(w1, inner.size.y * 0.4)), Color(1, 1, 1, 0.18))
+	capture_bar.draw_rect(Rect2(Vector2(half - 1.5, 0), Vector2(3, sz.y)), Color(0.85, 0.65, 0.3))
+	capture_bar.draw_rect(r, Color(0.85, 0.65, 0.3, 0.9), false, 2.0)
 
 
 func _fmt_gate(g: Dictionary, now: float) -> String:

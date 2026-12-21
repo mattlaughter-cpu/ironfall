@@ -349,8 +349,8 @@ const HEROES := {
 		"name": "SLEDGE", "title": "Forge Frame", "model": "Stan", "frame": "forge",
 		"role": "Melee bruiser · top / jungle", "melee": true, "cleave": true, "hammer": true, "slim": 0.76,
 		"hp": 710.0, "hp_lvl": 110.0, "ad": 66.0, "ad_lvl": 3.8, "armor": 33.0, "armor_lvl": 4.1,
-		"as": 0.62, "as_lvl": 0.016, "range": 3.4, "speed": 8.4, "regen": 3.3,
-		"energy": 290.0, "energy_lvl": 38.0, "scale": 0.86,
+		"as": 0.62, "as_lvl": 0.016, "range": 4.4, "speed": 8.4, "regen": 3.3,
+		"energy": 290.0, "energy_lvl": 38.0, "scale": 1.02,
 		"anim_attack": "Punch", "anim_run": "Run",
 		"abilities": {
 			"Q": {"name": "Haymaker", "kind": "dash_strike", "cd": [9, 8.5, 8, 7.5, 7], "cost": 45, "dmg": [75, 120, 165, 210, 260], "ad_ratio": 0.9, "range": 10.0, "radius": 3.6, "stun": 0.7,
