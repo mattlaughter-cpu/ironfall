@@ -15,6 +15,7 @@ const BUILDS := {
 	"icebox": ["energy1", "plate1", "repair", "energy2c", "mob1", "plate2", "mob2", "energy3c", "core2"],
 	"tesla": ["energy1", "plate1", "repair", "energy2c", "mob1", "plate2", "mob2", "energy3c", "core2"],
 	"ironclad": ["plate1", "ball1", "repair", "plate2b", "core1", "ball2b", "core2b", "plate3b", "ball3b"],
+	"sledge": ["plate1", "melee1", "repair", "melee2d", "plate2c", "core1", "melee3d", "core2b", "plate3c"],
 	"dozer": ["plate1", "melee1", "repair", "melee2d", "plate2c", "core1", "melee3d", "core2b", "plate3c"],
 	"zephyr": ["energy1", "mob1", "repair", "energy2c", "ball1", "mob2", "ball2b", "energy3c", "mob3"],
 	"ronin": ["melee1", "servo1", "repair", "melee2d", "mob1", "servo2", "mob2", "melee3d", "core2"],
@@ -256,7 +257,7 @@ func _use_abilities(e) -> void:
 					h.cast(slot, lead, e)
 					return
 			"point":
-				if kind == "blink" or kind == "anchor_blink":
+				if kind == "blink" or kind == "anchor_blink" or kind == "ward_warp":
 					continue  # saved for escapes
 				if dist <= rng:
 					h.cast(slot, lead, e)

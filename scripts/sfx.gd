@@ -6,9 +6,8 @@ extends Node
 ## hover platforms. Buses: Master > Music / Effects / Ambience.
 
 const SFX_DIR := "res://assets/audio/sfx/"
-## Playlist: shuffled, each track plays through once and the next starts (no hard loop).
+## Playlist: the two Duel on the Rim tracks, played back to back on a loop (V1, V2, V1, ...).
 const TRACKS := [
-	"res://assets/audio/music/theme_dusk.ogg",
 	"res://assets/audio/music/duel_on_the_rim_v1.ogg",
 	"res://assets/audio/music/duel_on_the_rim_v2.ogg",
 ]
@@ -77,7 +76,6 @@ func _ready() -> void:
 	add_child(music)
 	music.finished.connect(_next_track)
 	_order = range(TRACKS.size())
-	_order.shuffle()
 	music.stream = load(TRACKS[_order[0]])
 	ambience = AudioStreamPlayer.new()
 	ambience.bus = "Ambience"

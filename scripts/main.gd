@@ -8,6 +8,7 @@ const Env = preload("res://scripts/world_env.gd")
 const MapScript = preload("res://scripts/map.gd")
 const Unit = preload("res://scripts/unit.gd")
 const HeroScript = preload("res://scripts/hero.gd")
+const TurretUnitScript = preload("res://scripts/turret_unit.gd")
 const MinionScript = preload("res://scripts/minion.gd")
 const StructureScript = preload("res://scripts/structure.gd")
 const MonsterScript = preload("res://scripts/monster.gd")
@@ -189,6 +190,8 @@ func _ready() -> void:
 			_proj_test = true
 		elif a == "--score":
 			_score_shot = true
+		elif a == "--buffs":
+			_debug_buffs = true
 		elif a == "--shop":
 			_shot_shop = true
 	if _net_test != "":
@@ -229,6 +232,7 @@ var _gate_shot := false
 var _rocket_test := 0
 var _struct_hp := -1.0
 var _buy_test := ""
+var _debug_buffs := false
 var _scrap_test := -1.0   # debug: periodic scrap pops over nearby units (screenshots)
 var _abshot := ""      # debug: stage one Deadeye/Hound ability for a screenshot
 var debug_aim_at := Vector3.INF
@@ -397,8 +401,8 @@ func _sim_report() -> void:
 # Setup
 # ---------------------------------------------------------------------------------------------
 
-const HERO_POOLS := {"top": ["vanguard", "ironclad", "dozer", "hound", "ronin", "lodestone", "bellows", "rattler"], "jungle": ["razor", "hound", "ronin", "dozer"], "mid": ["tesla", "zephyr", "deadeye", "bellows", "icebox", "chrono", "tinker"], "bot": ["longbow", "deadeye", "rattler"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone", "icebox", "tinker"]}
-const HERO_ROLE := {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "dozer": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid", "icebox": "mid", "rattler": "bot", "tinker": "support", "chrono": "mid"}
+const HERO_POOLS := {"top": ["vanguard", "ironclad", "dozer", "hound", "ronin", "lodestone", "bellows", "rattler", "sledge"], "jungle": ["razor", "hound", "ronin", "dozer", "sledge"], "mid": ["tesla", "zephyr", "deadeye", "bellows", "icebox", "chrono", "tinker"], "bot": ["longbow", "deadeye", "rattler"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone", "icebox", "tinker"]}
+const HERO_ROLE := {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "dozer": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid", "icebox": "mid", "rattler": "bot", "tinker": "support", "chrono": "mid", "sledge": "top"}
 
 
 func start_match(hero_id: String) -> void:
@@ -578,6 +582,12 @@ func _process(delta: float) -> void:
 			fx.scrap_pop(_scrap_at(near[k]), amounts[k % amounts.size()], amounts[k % amounts.size()] >= 300)
 	if has_meta("tt_hover"):
 		hovered = get_meta("tt_hover")
+	if _debug_buffs and player != null and time > 1.0:
+		_debug_buffs = false
+		for bk in ["power_cell", "colossus", "flask_might", "flask_swift", "draught"]:
+			player.buffs[bk] = {"t": 200.0 if bk.begins_with("flask") else 70.0}
+		player.silence_t = 3.0
+		player.recompute()
 	if _buy_test != "" and player != null and time > 1.0:
 		# Debug: buy an item (and its lower tiers) to preview the purchase popup.
 		var chain: Array = []
@@ -1391,26 +1401,37 @@ func hud_say_bomb(hero) -> void:
 
 ## Tinker's turrets: a little steam gun (or Big Bertha) that shoots the nearest enemy (heroes
 ## first) every `rate` seconds until it runs out of steam.
-func deploy_turret(hero, pos: Vector3, big: bool, dur: float, dmg: float, rate: float, reach: float, splash: float, max_n: int) -> void:
+func deploy_turret(hero, pos: Vector3, big: bool, dur: float, dmg: float, rate: float, reach: float, splash: float, max_n: int, hp_v: float = 300.0) -> void:
 	var col: Color = D.TEAM_COLORS[hero.team]
 	var key := "turrets_big" if big else "turrets"
-	var list: Array = (hero.get_meta(key, []) as Array).filter(func(x): return is_instance_valid(x))
+	var list: Array = (hero.get_meta(key, []) as Array).filter(func(x): return is_instance_valid(x) and x.alive)
 	while list.size() >= maxi(1, max_n):
-		var old: Node3D = list.pop_front()
-		fx.turret_expire(old)
+		var old = list.pop_front()
+		old.expire()
 	var t: Node3D = fx.make_turret(big, col)
-	t.global_position = Vector3(pos.x, 0, pos.z)
+	# The turret is a real unit with hit points: enemies can shoot it down.
+	var u = TurretUnitScript.new()
+	u.setup_turret(hero.team, big, hp_v, 18.0 if not big else 30.0, self, hero)
+	add_child(u)
+	u.global_position = Vector3(pos.x, 0, pos.z)
+	t.get_parent().remove_child(t)
+	u.add_child(t)
+	t.position = Vector3.ZERO
+	u.turret_model = t
+	units.append(u)
 	if is_instance_valid(hero):
 		t.rotation.y = hero.facing
 	fx.turret_drop(t, big)
-	list.append(t)
+	list.append(u)
 	hero.set_meta(key, list)
 	var timer := Timer.new()
 	timer.wait_time = rate
 	timer.autostart = true
-	t.add_child(timer)
+	u.add_child(timer)
 	timer.timeout.connect(func():
-		if not is_instance_valid(t) or not is_instance_valid(hero) or over:
+		if not is_instance_valid(u) or not u.alive or not is_instance_valid(t) or not is_instance_valid(hero) or over:
+			return
+		if u.is_stunned():
 			return
 		var best = null
 		var bd := INF
@@ -1448,11 +1469,11 @@ func deploy_turret(hero, pos: Vector3, big: bool, dur: float, dmg: float, rate: 
 			fx.turret_shot(muzzle, best.global_position + Vector3(0, best.height * 0.5, 0), col)
 			sfx.at("rifle", muzzle, -10.0, 1.5)
 			deal_damage(hero, best, dmg, Unit.DmgType.MAGIC, true))
-	var wt := weakref(t)
+	var wu := weakref(u)
 	get_tree().create_timer(dur).timeout.connect(func():
-		var tt = wt.get_ref()
-		if tt != null:
-			fx.turret_expire(tt))
+		var uu = wu.get_ref()
+		if uu != null and is_instance_valid(uu):
+			uu.expire())
 
 
 ## Stop the Clock: a clock face winds up on the ground; when it strikes, every enemy inside is

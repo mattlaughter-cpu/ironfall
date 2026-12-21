@@ -63,6 +63,9 @@ var death_label: Label
 var tooltip: PanelContainer
 var tooltip_label: RichTextLabel
 var buff_label: Label
+var buff_win: PanelContainer
+var buff_box: HBoxContainer
+var _buff_chips := {}   # id -> {chip, timer, tip}
 
 var aim_range: MeshInstance3D
 var aim_area: MeshInstance3D
@@ -216,7 +219,20 @@ func _build_top() -> void:
 	gate_timer_label.custom_minimum_size = Vector2(560, 0)
 	gate_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	buff_label = _label(root, "", 15, C_GOLD)
-	buff_label.position = Vector2(16, 12)
+	buff_label.visible = false
+	# Buff window: one small chip per buff or status; hover a chip to read what it does.
+	buff_win = PanelContainer.new()
+	buff_win.add_theme_stylebox_override("panel", _style(Color(0.06, 0.045, 0.03, 0.82), C_EDGE, 5, 1))
+	buff_win.position = Vector2(14, 12)
+	buff_win.visible = false
+	root.add_child(buff_win)
+	var bm := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		bm.add_theme_constant_override("margin_" + side, 4)
+	buff_win.add_child(bm)
+	buff_box = HBoxContainer.new()
+	buff_box.add_theme_constant_override("separation", 4)
+	bm.add_child(buff_box)
 
 
 func _build_bottom() -> void:
@@ -792,30 +808,7 @@ func refresh() -> void:
 		death_label.text = "Recalling… %.1f" % (D.RECALL_TIME - p.recall_t)
 	else:
 		death_label.text = ""
-	var b2 := []
-	if p.buffs.has("power_cell"):
-		b2.append("POWER CELL %ds" % int(p.buffs.power_cell.t))
-	if p.buffs.has("colossus"):
-		b2.append("COLOSSUS CORE %ds" % int(p.buffs.colossus.t))
-	if p.buffs.has("haste"):
-		b2.append("OVERDRIVE")
-	if p.buffs.has("draught"):
-		b2.append("OVERPRESSURE %ds" % int(p.buffs.draught.t))
-	if p.buffs.has("voltaic"):
-		b2.append("VOLTAIC BARRIER %.1fs" % p.buffs.voltaic.t)
-	if p.buffs.has("clamps"):
-		b2.append("MAG-CLAMPS")
-	if p.buffs.has("insulated"):
-		b2.append("INSULATED")
-	if p.silence_t > 0.0:
-		b2.append("SILENCED %.1fs" % p.silence_t)
-	if p.channel_t > 0.0:
-		b2.append("AIMING…")
-	if p.root_t > 0.0:
-		b2.append("ROOTED %.1fs" % p.root_t)
-	if is_instance_valid(p.ignored) and p.ignored.alive:
-		b2.append("IGNORING %s" % p.ignored.display_name)
-	buff_label.text = "   ".join(b2)
+	_update_buffs(p)
 	if shop.visible:
 		shop.update_gold()
 
@@ -834,6 +827,73 @@ func announce(text: String) -> void:
 	if game.get("sfx") and game.started:
 		game.sfx.ui("announce", -7.0)
 	_announce_t = 3.2
+
+
+## Buff / status table: [short code, title, description, colour].
+const BUFF_INFO := {
+	"power_cell": ["PC", "Power Cell", "Claimed from the Power Cell camp: +15% attack speed, +6 health regen and +10% cooldown reduction.", Color(0.4, 0.9, 0.6)],
+	"colossus": ["CC", "Colossus Core", "Your team slew the Colossus: +20% damage dealt.", Color(1.0, 0.7, 0.25)],
+	"haste": ["OD", "Overdrive", "Bonus movement and attack speed from an ability.", Color(1.0, 0.85, 0.3)],
+	"draught": ["OP", "Overpressure", "Overpressure Draught: +20 attack and +35 power.", Color(1.0, 0.5, 0.3)],
+	"voltaic": ["VB", "Voltaic Barrier", "Takes reduced damage and zaps attackers.", Color(0.5, 0.8, 1.0)],
+	"clamps": ["MC", "Mag-Clamps", "Bonus movement speed while clamped to the street.", Color(0.7, 0.75, 0.85)],
+	"insulated": ["IN", "Insulated", "Immune to Voltaic Barrier zaps.", Color(0.8, 0.8, 0.5)],
+	"flask_might": ["FM", "Flask of Might", "+32 attack and +12% attack speed. Lost if you die.", Color(1.0, 0.45, 0.3)],
+	"flask_arcana": ["FA", "Flask of Arcana", "+60 power and +10% cooldown reduction. Lost if you die.", Color(0.75, 0.5, 1.0)],
+	"flask_bulwark": ["FB", "Flask of Bulwark", "+35 armor and +300 max health. Lost if you die.", Color(0.65, 0.78, 1.0)],
+	"flask_swift": ["FS", "Flask of Swiftness", "+1.5 move speed and +7 health regen. Lost if you die.", Color(0.5, 1.0, 0.65)],
+}
+
+
+## Rebuild the little buff window: a chip per active buff or status with a timer and a tooltip.
+func _update_buffs(p) -> void:
+	var live := {}
+	for k in p.buffs.keys():
+		var info: Array = BUFF_INFO.get(k, [str(k).substr(0, 2).to_upper(), str(k).capitalize(), "Active effect.", C_GOLD])
+		var desc: String = info[2]
+		if k == "voltaic" and p.buffs[k].has("reduce"):
+			desc = "Takes %d%% less damage and zaps attackers." % int(round(float(p.buffs[k].reduce) * 100.0))
+		live[k] = [info[0], info[1], desc, info[3], float(p.buffs[k].get("t", 0.0)), false]
+	if p.silence_t > 0.0:
+		live["silence"] = ["SI", "Silenced", "Cannot cast abilities.", Color(0.95, 0.4, 0.4), p.silence_t, true]
+	if p.root_t > 0.0:
+		live["root"] = ["RT", "Rooted", "Cannot move or dash. Can still attack.", Color(0.95, 0.4, 0.4), p.root_t, true]
+	if p.channel_t > 0.0:
+		live["aim"] = ["AM", "Aiming", "Channelling an ability.", Color(0.9, 0.8, 0.5), p.channel_t, false]
+	if is_instance_valid(p.ignored) and p.ignored.alive:
+		live["ignore"] = ["IG", "Ignoring " + str(p.ignored.display_name), "Auto-attacks skip this unit. Click it to target it again.", Color(0.7, 0.7, 0.75), -1.0, false]
+	for k in _buff_chips.keys():
+		if not live.has(k):
+			_buff_chips[k].chip.queue_free()
+			_buff_chips.erase(k)
+	for k in live.keys():
+		var v: Array = live[k]
+		var tip := "%s\n%s" % [v[1], v[2]]
+		if not _buff_chips.has(k):
+			var chip := PanelContainer.new()
+			chip.custom_minimum_size = Vector2(40, 40)
+			chip.mouse_filter = Control.MOUSE_FILTER_STOP
+			chip.add_theme_stylebox_override("panel", _style(Color(0.1, 0.075, 0.05, 0.95), v[3], 4, 2))
+			var vb := VBoxContainer.new()
+			vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			vb.add_theme_constant_override("separation", -2)
+			chip.add_child(vb)
+			var g := _label(vb, v[0], 15, v[3])
+			g.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var tm := _label(vb, "", 11, C_TEXT)
+			tm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			tm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			buff_box.add_child(chip)
+			_buff_chips[k] = {"chip": chip, "timer": tm, "tip": ""}
+		var c: Dictionary = _buff_chips[k]
+		var t: float = v[4]
+		var ts := "" if t < 0.0 else ("%d:%02d" % [int(t) / 60, int(t) % 60] if t >= 60.0 else ("%.0f" % t if t >= 10.0 else "%.1f" % t))
+		c.timer.text = ts
+		if c.tip != tip:
+			c.tip = tip
+			c.chip.tooltip_text = tip
+	buff_win.visible = not _buff_chips.is_empty() and p.alive
 
 
 func toast(text: String) -> void:

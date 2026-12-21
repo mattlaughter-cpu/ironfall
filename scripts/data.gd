@@ -86,8 +86,8 @@ const HEROES := {
 				"desc": "Vents the autoloader: big bonus attack speed."},
 			"E": {"name": "Grapple Retreat", "kind": "blink", "cd": [18, 16, 14, 12, 10], "cost": 50, "range": 10.0,
 				"desc": "Fires a grapple and yanks itself a short distance."},
-			"R": {"name": "Rocket Barrage", "kind": "barrage", "cd": [100, 85, 70], "cost": 100, "dmg": [70, 105, 140], "ad_ratio": 0.35, "range": 60.0, "radius": 9.0, "shells": 8, "delay": 0.9,
-				"desc": "Calls a rolling barrage of rockets down onto a distant area."},
+			"R": {"name": "Rocket Barrage", "kind": "barrage", "cd": [100, 85, 70], "cost": 100, "dmg": [70, 105, 175], "ad_ratio": 0.35, "range": 60.0, "radius": 9.0, "shells": 8, "delay": 0.9,
+				"desc": "Calls a rolling barrage of rockets down onto a distant area. Hits harder at max rank."},
 		},
 	},
 	"tesla": {
@@ -335,12 +335,32 @@ const HEROES := {
 		"abilities": {
 			"Q": {"name": "Rivet Gun", "kind": "skillshot", "cd": [7, 6.5, 6, 5.5, 5], "cost": 45, "dmg": [65, 105, 145, 185, 225], "ad_ratio": 0.5, "ap_ratio": 0.4, "range": 22.0, "width": 1.5, "speed": 62.0, "pierce": true, "explode": 0.0,
 				"desc": "Fires a white-hot rivet that punches through every enemy in a line."},
-			"W": {"name": "Steam Turret", "kind": "turret", "cd": [14, 13, 12, 11, 10], "cost": 70, "dmg": [18, 26, 34, 42, 50], "ap_ratio": 0.2, "range": 10.0, "duration": [8, 9, 10, 11, 12], "rate": 0.55, "reach": 12.0, "max": 2,
-				"desc": "Bolts down a little steam turret that rattles away at the nearest enemy for several seconds. Up to two at once."},
+			"W": {"name": "Steam Turret", "kind": "turret", "cd": [14, 13, 12, 11, 10], "cost": 70, "dmg": [32, 46, 60, 76, 94], "ap_ratio": 0.3, "range": 10.0, "duration": [9, 10, 11, 12, 13], "rate": 0.55, "reach": 12.0, "count": [2, 2, 2, 2, 3], "max": 6, "hp": [220, 280, 340, 400, 470],
+				"desc": "Bolts down two steam turrets (three at max rank) that rattle away at the nearest enemy. Enemies can shoot them down."},
 			"E": {"name": "Patch Up", "kind": "mend", "cd": [10, 9.5, 9, 8.5, 8], "cost": 50, "heal": [80, 120, 160, 200, 240], "ap_ratio": 0.45, "range": 14.0,
 				"desc": "Throws a repair kit at an ally (or himself) that welds plating back on."},
-			"R": {"name": "Big Bertha", "kind": "turret", "big": true, "cd": [100, 85, 70], "cost": 100, "dmg": [80, 120, 160], "ap_ratio": 0.4, "range": 12.0, "duration": [10, 11, 12], "rate": 1.5, "reach": 20.0, "splash": 3.5,
-				"desc": "Drops a heavy siege cannon emplacement that lobs explosive shells at enemies in a wide radius until it runs out of steam."},
+			"R": {"name": "Big Bertha", "kind": "turret", "big": true, "cd": [100, 85, 70], "cost": 100, "dmg": [120, 180, 250], "ap_ratio": 0.5, "range": 12.0, "duration": [10, 11, 12], "rate": 1.5, "reach": 20.0, "splash": 3.5, "count": 1, "max": 1, "hp": [800, 1100, 1400],
+				"desc": "Drops a heavy siege cannon emplacement that lobs explosive shells at enemies in a wide radius until it runs out of steam. Enemies can destroy it."},
+		},
+	},
+	# Forgeman: a hulking melee smith with a sledgehammer. Swings arcs through crowds, anvils up, and
+	# warps across the map to any friendly ward with a crash.
+	"sledge": {
+		"name": "SLEDGE", "title": "Forge Frame", "model": "Stan", "frame": "forge",
+		"role": "Melee bruiser · top / jungle", "melee": true, "cleave": true,
+		"hp": 710.0, "hp_lvl": 110.0, "ad": 66.0, "ad_lvl": 3.8, "armor": 33.0, "armor_lvl": 4.1,
+		"as": 0.62, "as_lvl": 0.016, "range": 3.4, "speed": 8.4, "regen": 3.3,
+		"energy": 290.0, "energy_lvl": 38.0, "scale": 0.86,
+		"anim_attack": "Punch", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Haymaker", "kind": "dash_strike", "cd": [9, 8.5, 8, 7.5, 7], "cost": 45, "dmg": [75, 120, 165, 210, 260], "ad_ratio": 0.9, "range": 10.0, "radius": 3.6, "stun": 0.7,
+				"desc": "Lunges forward and brings the hammer down on the first enemy hit, stunning it."},
+			"W": {"name": "Anvil Plate", "kind": "shield", "cd": [14, 13, 12, 11, 10], "cost": 50, "shield": [100, 150, 200, 250, 300], "hp_ratio": 0.09, "duration": 4.0,
+				"desc": "Drops an anvil-iron plate over the hull. Absorbs a chunk of damage."},
+			"E": {"name": "Ground Pound", "kind": "nova", "cd": [11, 10, 9, 8, 7], "cost": 45, "dmg": [55, 90, 125, 160, 200], "ad_ratio": 0.5, "radius": 6.5, "slow": 0.4, "slow_time": 1.8,
+				"desc": "Slams the hammer into the street. Shockwave damages and slows everything around him."},
+			"R": {"name": "Warp Slam", "kind": "ward_warp", "cd": [95, 80, 65], "cost": 100, "dmg": [160, 260, 360], "ad_ratio": 1.0, "range": 160.0, "pick": 14.0, "radius": [6.0, 6.5, 7.0], "stun": [0.9, 1.1, 1.3],
+				"desc": "Aim near one of your wards anywhere on the map. Sledge vanishes and crashes down on it, stunning everything around."},
 		},
 	},
 	# Clockwork mage: winds time back, throws a whirling balance wheel and stops the clock.
@@ -364,7 +384,7 @@ const HEROES := {
 	},
 }
 
-const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "dozer", "zephyr", "deadeye", "hound", "ronin", "salve", "lodestone", "bellows", "icebox", "rattler", "tinker", "chrono"]
+const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "dozer", "zephyr", "deadeye", "hound", "ronin", "salve", "lodestone", "bellows", "icebox", "rattler", "tinker", "chrono", "sledge"]
 
 ## Platform frames decide which upgrade lines can be mounted. Hybrid frames take two families.
 const FRAMES := {
@@ -383,6 +403,7 @@ const FRAMES := {
 	"foundry":   {"name": "Foundry platform",   "families": ["melee", "energy", "plating", "core", "aux"]},
 	"gunner":    {"name": "Gunner platform",    "families": ["ballistic", "servo", "plating", "core", "aux"]},
 	"engineer":  {"name": "Engineer platform",  "families": ["energy", "ballistic", "plating", "core", "aux"]},
+	"forge":     {"name": "Forge platform",     "families": ["plating", "melee", "servo", "core", "aux"]},
 	"clockwork": {"name": "Clockwork platform", "families": ["energy", "mobility", "servo", "core", "aux"]},
 }
 
@@ -392,6 +413,10 @@ const ITEMS := {
 	"repair":      {"name": "Field Repair Kit", "family": "consumable", "cost": 50, "tier": 0, "stats": {}, "desc": "Restores 150 HP over 10s. Consumed on use (key 1)."},
 	"tonic":       {"name": "Boiler Tonic",     "family": "consumable", "cost": 60, "tier": 0, "stats": {}, "desc": "Instantly restores 150 energy and 60 HP. Consumed on use (key 2)."},
 	"draught":     {"name": "Overpressure Draught", "family": "consumable", "cost": 140, "tier": 0, "stats": {}, "desc": "For 90s: +20 ATK and +35 POWER. Consumed on use (key 3)."},
+	"flask_might":   {"name": "Flask of Might",   "family": "consumable", "cost": 650, "tier": 0, "stats": {}, "min_time": 720.0, "desc": "For 4 minutes: +32 ATK and +12% attack speed. Lost if you die. On sale after 12:00. Consumed on use (click it)."},
+	"flask_arcana":  {"name": "Flask of Arcana",  "family": "consumable", "cost": 650, "tier": 0, "stats": {}, "min_time": 720.0, "desc": "For 4 minutes: +60 POWER and +10% cooldown reduction. Lost if you die. On sale after 12:00. Consumed on use (click it)."},
+	"flask_bulwark": {"name": "Flask of Bulwark", "family": "consumable", "cost": 650, "tier": 0, "stats": {}, "min_time": 720.0, "desc": "For 4 minutes: +35 armor and +300 max health. Lost if you die. On sale after 12:00. Consumed on use (click it)."},
+	"flask_swift":   {"name": "Flask of Swiftness", "family": "consumable", "cost": 550, "tier": 0, "stats": {}, "min_time": 720.0, "desc": "For 4 minutes: +1.5 move speed and +7 health regen. Lost if you die. On sale after 12:00. Consumed on use (click it)."},
 	"lantern":     {"name": "Spare Watch-Lantern", "family": "consumable", "cost": 75, "tier": 0, "stats": {}, "desc": "Adds a ward charge immediately (up to 3). Takes no slot."},
 	"plate1":      {"name": "Ferro Plating",     "family": "plating",   "cost": 400, "tier": 1, "stats": {"hp": 180, "armor": 10}, "desc": "Bolted-on armour."},
 	"plate2":      {"name": "Reactive Bulwark",  "family": "plating",   "cost": 1250, "tier": 2, "from": "plate1", "stats": {"hp": 450, "armor": 35}, "desc": "Explosive-reactive panels."},
@@ -454,7 +479,17 @@ const ITEM_ORDER := ["repair", "tonic", "draught", "lantern", "ampoule",
 	"mob1", "mob2", "mob3", "mob2b",
 	"core1", "core2", "core3", "core2b", "aux_blood", "aux_siphon", "aux_thorn"]
 ## Consumables usable from the item bar, and their hotkeys.
-const CONSUMABLE_KEYS := {"repair": "1", "tonic": "2", "draught": "3"}
+const CONSUMABLE_KEYS := {"repair": "1", "tonic": "2", "draught": "3", "flask_might": "", "flask_arcana": "", "flask_bulwark": "", "flask_swift": ""}
+
+## Late-game flasks: a 4 minute buff that is lost the moment you die. Sold from FLASK_UNLOCK seconds.
+const FLASK_TIME := 240.0
+const FLASK_UNLOCK := 720.0
+const FLASKS := {
+	"flask_might":   {"name": "Flask of Might",   "stats": {"ad": 32.0, "as": 0.12}, "col": Color(1.0, 0.45, 0.3), "glyph": "⚔", "info": "+32 attack, +12% attack speed"},
+	"flask_arcana":  {"name": "Flask of Arcana",  "stats": {"ap": 60.0, "cdr": 0.1}, "col": Color(0.75, 0.5, 1.0), "glyph": "✦", "info": "+60 power, +10% cooldown reduction"},
+	"flask_bulwark": {"name": "Flask of Bulwark", "stats": {"armor": 35.0, "hp": 300.0}, "col": Color(0.65, 0.78, 1.0), "glyph": "⛨", "info": "+35 armor, +300 max health"},
+	"flask_swift":   {"name": "Flask of Swiftness", "stats": {"speed": 1.5, "regen": 7.0}, "col": Color(0.5, 1.0, 0.65), "glyph": "➤", "info": "+1.5 move speed, +7 health regen"},
+}
 ## Shop categories (tabs) and suggested builds per hero.
 const FAMILY_NAMES := {"consumable": "Supplies", "plating": "Plating", "melee": "Melee", "ballistic": "Ballistic", "energy": "Energy", "servo": "Servos", "mobility": "Mobility", "core": "Core", "mend": "Infirmary", "aux": "Auxiliary"}
 const RECOMMENDED := {
@@ -466,6 +501,7 @@ const RECOMMENDED := {
 	"rattler": ["ball1", "servo1", "ball2b", "plate2", "servo2", "ball3b"],
 	"tinker": ["energy1", "plate1", "energy2c", "ball1", "core2", "energy3c"],
 	"chrono": ["energy1", "mob1", "energy2c", "mob2", "core2", "energy3c"],
+	"sledge": ["plate1", "melee1", "plate2c", "melee2d", "core2b", "melee3d"],
 	"ironclad": ["plate1", "ball1", "plate2b", "ball2b", "core2b"],
 	"dozer": ["plate1", "melee1", "plate2c", "melee2d", "core2b", "melee3d"],
 	"zephyr": ["energy1", "mob1", "energy2c", "mob2", "energy3c"],

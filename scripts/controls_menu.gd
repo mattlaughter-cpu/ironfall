@@ -57,6 +57,7 @@ const SECTIONS := [
 		["Pickups", "Walk onto a green repair cube (heals 30% HP) or a blue fuel cube (refills 40% energy); they respawn after 60s"],
 		["F", "Smash an enemy ward within reach"],
 		["LMB", "Item slot: use a consumable or an active (snare / stun) · in shop: sell"],
+		["Hover", "Buff chips (top-left) show what each buff does · Flasks (shop after 12:00) last 4 min, lost on death"],
 	]],
 ]
 
@@ -449,7 +450,7 @@ func _settings(parent: Control) -> void:
 	_setting_toggle(parent, "overhead_bars", "Overhead health bars", "Health bars and names above every unit")
 	_setting_toggle(parent, "bar_numbers", "Health & energy numbers", "Show values on your hero's HP and energy bars")
 	_setting_slider(parent, "volume", "Master volume", "Everything", 0.0, 100.0, 1.0)
-	_setting_slider(parent, "music", "Music & ambience", "Soundtrack and city sounds", 0.0, 100.0, 1.0)
+	_setting_slider(parent, "music", "Music & ambience", "Soundtrack (Duel on the Rim, looping) and city sounds", 0.0, 100.0, 1.0)
 	_setting_slider(parent, "effects", "Effects volume", "Weapons, engines, interface", 0.0, 100.0, 1.0)
 
 

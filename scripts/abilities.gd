@@ -16,7 +16,7 @@ const AIM := {
 	"whirlwind": "direction",
 	"mend": "ally", "mend_field": "point", "panacea": "point", "gravity": "self", "cone": "direction", "icebeam": "direction", "iceberg": "point",
 	"gatling": "direction", "cluster": "point", "airstrike": "direction", "turret": "point",
-	"pendulum": "direction", "rewind": "self", "timestop": "point",
+	"pendulum": "direction", "rewind": "self", "timestop": "point", "ward_warp": "point",
 }
 
 
@@ -250,6 +250,43 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			hero.stop()
 			g.fx.blink(hero.global_position, col)
 			return true
+		"ward_warp":
+			# Warp Slam: vanish and crash down on one of the team's wards (nearest to the cursor).
+			var wp = g.wards.warp_target(hero, point, float(a.get("pick", 14.0)))
+			if wp == null:
+				if hero == g.player and g.get("hud"):
+					g.hud.toast("No ward there: place a ward and aim near it")
+				return false
+			var land := Vector3(wp.x, 0, wp.y)
+			var rad := float(hero.ability_value(slot, "radius", 6.0))
+			var dmg_v := dmg(hero, slot)
+			var stun := float(hero.ability_value(slot, "stun", 1.0))
+			var from: Vector3 = hero.global_position
+			var snap := NavigationServer3D.map_get_closest_point(g.get_world_3d().navigation_map, land)
+			land = Vector3(snap.x, 0, snap.z)
+			g.fx.blink(from, col)
+			g.sfx.at("charge", from, -2.0, 0.7)
+			hero.stop()
+			hero.global_position = land
+			hero.net_pos = land
+			g.fx.blink(land, col)
+			g.fx.telegraph(land, rad, 0.75, col)
+			hero.apply_knockup(0.75, 10.0)   # drops out of the sky onto the ward
+			var hw := weakref(hero)
+			g.get_tree().create_timer(0.75).timeout.connect(func():
+				var h = hw.get_ref()
+				if h == null or not is_instance_valid(h) or not h.alive:
+					return
+				for o in g.enemies_near(h, land, rad):
+					g.deal_damage(h, o, dmg_v, Unit.DmgType.PHYSICAL, true)
+					if o.kind != Unit.Kind.STRUCTURE:
+						o.apply_stun(stun)
+				g.fx.explosion(land, rad * 0.7, col)
+				g.fx.shockwave(land, rad, col)
+				g.sfx.at("clang", land, 2.0, 0.6)
+				g.sfx.at("explode", land, -2.0, 0.8)
+				g.shake(0.7))
+			return true
 		"voltaic":
 			var dur := float(hero.ability_value(slot, "duration", 4.0))
 			var zap: float = float(hero.ability_value(slot, "zap", 60.0)) + hero.ad * float(a.get("ad_ratio", 0.0))
@@ -415,7 +452,19 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			return true
 		"turret":
 			var to := _clamp_point(hero, point, float(a.range))
-			g.deploy_turret(hero, to, bool(a.get("big", false)), float(hero.ability_value(slot, "duration", 8.0)), dmg(hero, slot), float(a.get("rate", 0.6)), float(a.get("reach", 12.0)), float(a.get("splash", 0.0)), int(a.get("max", 1)))
+			# Several turrets per cast (2 early, 3 at max rank), fanned out sideways around the point.
+			var n := int(hero.ability_value(slot, "count", 1))
+			var side := Vector3(-cos(hero.facing), 0, sin(hero.facing))
+			side = Vector3(-_dir(hero, to).z, 0, _dir(hero, to).x)
+			for ti in n:
+				var off := (float(ti) - float(n - 1) * 0.5) * 3.4
+				var tp := to + side * off
+				var snap := NavigationServer3D.map_get_closest_point(g.get_world_3d().navigation_map, tp)
+				if Vector2(snap.x - tp.x, snap.z - tp.z).length() < 1.6:
+					tp = Vector3(snap.x, 0, snap.z)
+				else:
+					tp = to
+				g.deploy_turret(hero, tp, bool(a.get("big", false)), float(hero.ability_value(slot, "duration", 8.0)), dmg(hero, slot), float(a.get("rate", 0.6)), float(a.get("reach", 12.0)), float(a.get("splash", 0.0)), int(a.get("max", 1)), float(hero.ability_value(slot, "hp", 300.0)))
 			hero._anim_state = ""
 			hero._play(hero._attack, 0.05, 1.2)
 			return true

@@ -222,6 +222,10 @@ func recompute() -> void:
 		var st: Dictionary = D.ITEMS[id].stats
 		for k in st:
 			bonus[k] = bonus.get(k, 0.0) + float(st[k])
+	for fk in D.FLASKS:
+		if buffs.has(fk):
+			for k in D.FLASKS[fk].stats:
+				bonus[k] = bonus.get(k, 0.0) + float(D.FLASKS[fk].stats[k])
 	var ratio := hp / max_hp if max_hp > 0 else 1.0
 	max_hp = spec.hp + spec.hp_lvl * L + bonus.hp
 	ad = spec.ad + spec.ad_lvl * L + bonus.ad
@@ -472,6 +476,8 @@ func can_buy(item_id: String) -> String:
 		if game.wards.charges_of(self).n >= 3:
 			return "Lantern rack full"
 		return "Not enough scrap" if gold < it.cost else ""
+	if game.time < float(it.get("min_time", 0.0)):
+		return "On sale at %d:%02d" % [int(float(it.min_time)) / 60, int(float(it.min_time)) % 60]
 	if it.get("needs_built", false) and not has_built_primary():
 		return "Build a tier II+ damage or plating part first"
 	var from_id = it.get("from", "")
@@ -654,6 +660,8 @@ func use_consumable(id: String) -> void:
 			hp = minf(max_hp, hp + 60.0)
 		"draught":
 			buffs["draught"] = {"t": 90.0}
+		"flask_might", "flask_arcana", "flask_bulwark", "flask_swift":
+			buffs[id] = {"t": D.FLASK_TIME}
 		"ampoule":
 			if game.has_method("heal"):
 				game.heal(self, self, 220.0)
@@ -1093,6 +1101,8 @@ func die(killer) -> void:
 	cancel_recall()
 	dash = null
 	channel_t = 0.0
+	for fk in D.FLASKS:
+		buffs.erase(fk)   # flasks last only while you stay alive
 	for s in recast.keys():
 		end_recast(s)
 	_anim_state = ""

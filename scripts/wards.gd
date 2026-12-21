@@ -53,6 +53,20 @@ func place(hero, point: Vector3) -> bool:
 	return true
 
 
+## Position (x, z as a Vector2) of the hero's team ward nearest the cursor, within `pick` metres of it.
+func warp_target(hero, point: Vector3, pick: float):
+	var best = null
+	var bd := pick
+	for w in wards:
+		if int(w.team) != int(hero.team):
+			continue
+		var d := Vector2(w.pos.x - point.x, w.pos.y - point.z).length()
+		if d <= bd:
+			bd = d
+			best = w.pos
+	return best
+
+
 func _build(team: int, p: Vector3, owner) -> Dictionary:
 	var col: Color = D.TEAM_COLORS[team]
 	var root := Node3D.new()

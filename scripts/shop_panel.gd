@@ -389,7 +389,7 @@ func _fill_detail() -> void:
 			into.append(D.ITEMS[oid].name)
 	if into.size() > 0:
 		_lbl(_detail, "Upgrades into: " + ", ".join(into), 14, DIM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	if it.family == "consumable" and D.CONSUMABLE_KEYS.has(id):
+	if it.family == "consumable" and D.CONSUMABLE_KEYS.has(id) and D.CONSUMABLE_KEYS[id] != "":
 		_lbl(_detail, "Use with key %s or by clicking it in your item bar." % D.CONSUMABLE_KEYS[id], 14, DIM).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL

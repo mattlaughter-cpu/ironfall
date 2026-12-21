@@ -51,6 +51,8 @@ const PALETTES := {
 	# Engineer: workshop yellow enamel, oily iron, copper and a welder-blue trim.
 	"engineer": {"light": Color(0.78, 0.6, 0.2), "mid": Color(0.3, 0.24, 0.12), "dark": Color(0.06, 0.05, 0.03), "trim": Color(0.45, 0.75, 1.0), "enamel_amount": 0.55, "trim_glow": 1.2, "metallic": 0.6, "patina": 0.4, "plates": 0.35, "soot": 0.7},
 	# Clockwork: polished brass and walnut lacquer with a warm gold glow.
+	# Forge: soot-black iron, heat-blued steel and a live orange glow on the hammer face.
+	"forge": {"light": Color(0.4, 0.37, 0.34), "mid": Color(0.15, 0.13, 0.12), "dark": Color(0.035, 0.03, 0.028), "trim": Color(1.0, 0.5, 0.14), "enamel_amount": 0.8, "trim_glow": 1.0, "metallic": 0.6, "patina": 0.3, "plates": 0.5, "soot": 1.1},
 	"clockwork": {"light": Color(0.82, 0.62, 0.3), "mid": Color(0.32, 0.18, 0.1), "dark": Color(0.07, 0.04, 0.02), "trim": Color(1.0, 0.8, 0.35), "enamel_amount": 0.35, "trim_glow": 1.8, "metallic": 0.95, "patina": 0.15, "plates": 0.2, "soot": 0.2},
 }
 
@@ -382,6 +384,8 @@ static func build(hero) -> Array:
 			_engineer(hero, parts, k)
 		"clockwork":
 			_clockwork(hero, parts, k)
+		"forge":
+			_forge(hero, parts, k)
 		"tracker":
 			_tracker(hero, parts, k)
 	for p in parts:
@@ -1159,6 +1163,53 @@ static func _foundry(hero, parts: Array, k: Dictionary) -> void:
 	for j in 3:
 		Steam.box(hs, Vector3(0.7, 0.05, 0.05), Vector3(0, -0.2 + j * 0.2, 0.14), k.hot)
 	_add(parts, hs, "Chest", Vector3(0.1, 0.15, 0.6))
+
+
+# SLEDGE — forge frame: a huge sledgehammer carried at the right shoulder (glowing face, banded
+# head, wrapped haft), an anvil with a banked forge fire strapped to the back, pauldrons and a bib.
+static func _forge(hero, parts: Array, k: Dictionary) -> void:
+	var leather := _std("leather", Color(0.26, 0.14, 0.07), 0.0, 0.7)
+	var ham := _part(hero)
+	Steam.cyl(ham, 0.11, 3.0, Vector3(0, 0.5, 0), k.dark, 10)                  # haft along local Y
+	for j in 5:
+		Steam.band(ham, 0.125, Vector3(0, -0.6 + j * 0.16, 0), leather, 0.09)
+	Steam.cyl(ham, 0.17, 0.12, Vector3(0, -0.98, 0), k.brass, 10)               # butt cap
+	Steam.box(ham, Vector3(1.05, 0.78, 0.78), Vector3(0, 2.0, 0), k.iron)        # head block
+	Steam.box(ham, Vector3(0.18, 0.84, 0.84), Vector3(0.6, 2.0, 0), k.brass)     # strike plates
+	Steam.box(ham, Vector3(0.18, 0.84, 0.84), Vector3(-0.6, 2.0, 0), k.brass)
+	Steam.box(ham, Vector3(0.06, 0.6, 0.6), Vector3(0.7, 2.0, 0), k.hot)         # glowing face
+	Steam.box(ham, Vector3(1.1, 0.12, 0.88), Vector3(0, 2.44, 0), k.enamel)      # team top plate
+	Steam.box(ham, Vector3(1.1, 0.1, 0.84), Vector3(0, 1.58, 0), k.dark)
+	for sx in [-0.3, 0.3]:
+		_rivet(ham, Vector3(sx, 2.0, 0.4), 0.05, k.brass)
+		_rivet(ham, Vector3(sx, 2.0, -0.4), 0.05, k.brass)
+	_add(parts, ham, "Chest", Vector3(-1.15, -0.1, 0.25), (Basis(Vector3.RIGHT, 0.3) * Basis(Vector3.FORWARD, 0.55)).scaled(Vector3.ONE * 0.5))
+	# Anvil and forge fire on the back.
+	var av := _part(hero)
+	Steam.box(av, Vector3(0.95, 0.3, 0.6), Vector3(0, -0.4, 0), k.iron)
+	Steam.box(av, Vector3(0.5, 0.36, 0.42), Vector3(0, -0.12, 0), k.dark)
+	Steam.box(av, Vector3(1.25, 0.24, 0.62), Vector3(0, 0.16, 0), k.iron)
+	Steam.box(av, Vector3(1.27, 0.04, 0.64), Vector3(0, 0.29, 0), k.steel)
+	_wedge(av, Vector3(0.5, 0.24, 0.5), Vector3(0.85, 0.16, 0), Vector3(0, 0, -PI * 0.5), k.iron)
+	var coal := Steam.box(av, Vector3(0.6, 0.12, 0.42), Vector3(-0.1, 0.4, 0), k.hot)
+	Steam.band(av, 0.3, Vector3(0, -0.12, 0), k.brass, 0.05)
+	var ch := Steam.chimney(av, Vector3(-0.5, 0.35, 0), 1.2, 0.14, 0.6)
+	ch.rotation.z = 0.1
+	_add(parts, av, "Chest", Vector3(0.0, 0.2, -0.95), Basis(), {"anim": [_anim(coal, "flicker", {"amp": 0.4, "speed": 11.0})]})
+	# Pauldrons and a leather bib with a brass buckle.
+	for side in [-1.0, 1.0]:
+		var arm := "UpperArm.L" if side > 0 else "UpperArm.R"
+		var pd := _part(hero)
+		_plate(pd, Vector3(1.15, 0.3, 1.1), Vector3(0, 0.12, 0), k.iron, k.enamel, k.brass)
+		Steam.box(pd, Vector3(1.2, 0.07, 1.15), Vector3(0, -0.04, 0), k.brass)
+		for j in 3:
+			Steam.cyl(pd, 0.06, 0.2, Vector3(-0.35 + j * 0.35, 0.34, 0), k.dark, 6, 0.01)   # spikes
+		_add(parts, pd, arm, Vector3(0.0, 0.45, 0.0))
+	var bib := _part(hero)
+	Steam.box(bib, Vector3(0.95, 1.0, 0.1), Vector3.ZERO, leather)
+	Steam.box(bib, Vector3(0.3, 0.3, 0.06), Vector3(0, 0.15, 0.06), k.brass)
+	_rivets(bib, Vector3(-0.4, 0.45, 0.06), Vector3(0.4, 0.45, 0.06), 5, 0.03, k.brass)
+	_add(parts, bib, "Chest", Vector3(0.0, 0.05, 0.62))
 
 
 # HOUND — tracker frame: seeker-hook launcher with a chain drum, swept-back ears, an amber snout
