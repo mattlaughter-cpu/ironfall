@@ -262,6 +262,13 @@ func recompute() -> void:
 
 
 func _on_buff_end(_k: String) -> void:
+	if _k == "turret_mode":
+		root_t = 0.0
+		cds["W"] = cooldown_of("W")
+		for n in get_meta("brace_fx", []):
+			if is_instance_valid(n):
+				n.queue_free()
+		remove_meta("brace_fx")
 	recompute()
 
 
@@ -396,6 +403,9 @@ func cast(slot: String, point: Vector3, unit = null) -> bool:
 	if ok:
 		energy -= float(spec.abilities[slot].get("cost", 0))
 		cds[slot] = cooldown_of(slot)
+		if has_meta("hold_cd"):
+			remove_meta("hold_cd")
+			cds[slot] = 0.0
 		if has_meta("execute_reset"):
 			remove_meta("execute_reset")
 			cds[slot] = 0.5

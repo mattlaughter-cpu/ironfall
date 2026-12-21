@@ -158,10 +158,23 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			g.fx.shield_bubble(hero, float(a.duration), col)
 			return true
 		"turret_lock":
+			# Second press drops the brace early.
+			if hero.buffs.has("turret_mode"):
+				hero.buffs.erase("turret_mode")
+				hero.root_t = 0.0
+				for n in hero.get_meta("brace_fx", []):
+					if is_instance_valid(n):
+						n.queue_free()
+				hero.remove_meta("brace_fx")
+				if g.get("sfx"):
+					g.sfx.at("steam", hero.global_position, -4.0, 0.9)
+				return true
 			# Brace into the ground: rooted, but a big multiplier on everything dealt.
 			var dur := float(a.get("duration", 6.0))
 			hero.buffs["turret_mode"] = {"t": dur, "amp": float(hero.ability_value(slot, "amp", 1.5))}
 			hero.apply_root(dur)
+			hero.cds["Q"] = 0.0
+			hero.set_meta("hold_cd", true)
 			g.fx.turret_brace(hero, dur, col)
 			if g.get("sfx"):
 				g.sfx.at("latch", hero.global_position, -2.0, 0.7)

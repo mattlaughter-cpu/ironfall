@@ -390,6 +390,7 @@ func turret_brace(hero, dur: float, col: Color) -> void:
 	_life(r, dur)
 	var r2 := _gear_ring(pos, 2.0, Color(col.r, col.g, col.b, 0.6), 0.12, 0.0)
 	_life(r2, dur)
+	hero.set_meta("brace_fx", [r, r2])
 	_burst(pos + Vector3(0, 0.4, 0), _smoke_mesh, 14, dur, Vector2(0.5, 1.5), 40, Color(0.8, 0.8, 0.85, 0.5), Color(0.7, 0.7, 0.75, 0), Vector2(0.5, 1.0), Vector3(0, 1.5, 0), 0.4)
 	_flash_light(pos + Vector3(0, 1.0, 0), col, 3.0, 6.0, minf(dur, 1.0))
 

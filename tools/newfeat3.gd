@@ -71,13 +71,19 @@ func _init() -> void:
 	var base: float = e.hp
 	main.deal_damage(p, e, 200.0, Unit.DmgType.MAGIC, true)
 	var plain: float = base - e.hp
+	p.cds["Q"] = 4.0
 	p.cast("W", p.global_position)
 	await wait(0.2)
 	check("turret lock roots mantlet", p.root_t > 4.0, "root %.1f" % p.root_t)
+	check("turret lock reloads Grav Bolt", p.cds["Q"] <= 0.0, "q cd %.2f" % p.cds["Q"])
 	var mid: float = e.hp
 	main.deal_damage(p, e, 200.0, Unit.DmgType.MAGIC, true)
 	var boosted: float = mid - e.hp
 	check("turret lock amplifies damage", boosted > plain * 1.4, "plain %.0f locked %.0f" % [plain, boosted])
+	p.energy = 9999.0
+	p.cast("W", p.global_position)
+	await wait(0.2)
+	check("pressing turret lock again releases it", not p.buffs.has("turret_mode") and p.root_t <= 0.0, "root %.2f" % p.root_t)
 	main.queue_free()
 	await process_frame
 	r = await fresh("hex")

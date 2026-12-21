@@ -284,7 +284,7 @@ func _use_abilities(e) -> void:
 				if kind == "voltaic" and dist <= 14.0 and h.hp / h.max_hp < 0.8:
 					h.cast(slot, h.global_position)
 					return
-				if kind == "turret_lock" and dist <= h.attack_range + 6.0:
+				if kind == "turret_lock" and not h.buffs.has("turret_mode") and dist <= h.attack_range + 6.0:
 					h.cast(slot, h.global_position)
 					return
 				if kind == "gravity" and dist <= float(h.ability_value(slot, "radius", 9.0)) * 0.85:

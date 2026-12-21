@@ -414,7 +414,7 @@ const HEROES := {
 			"Q": {"name": "Grav Bolt", "kind": "skillshot", "cd": [7, 6.5, 6, 5.5, 5], "cost": 50, "dmg": [90, 135, 180, 225, 270], "ap_ratio": 0.7, "range": 26.0, "width": 2.0, "speed": 40.0, "pierce": false, "explode": 3.2,
 				"desc": "A compressed ball of gravity that crushes the first enemy hit and everything beside it."},
 			"W": {"name": "Turret Lock", "kind": "turret_lock", "cd": [20, 18, 16, 15, 14], "cost": 40, "duration": 6.0, "amp": [1.5, 1.6, 1.7, 1.8, 2.0],
-				"desc": "Braces into the street. Rooted in place, but everything it fires hits far harder for six seconds."},
+				"desc": "Braces into the street and reloads Grav Bolt. Rooted in place, but everything it fires hits far harder. Press again to release."},
 			"E": {"name": "Gravity Well", "kind": "field", "cd": [13, 12, 11, 10, 9], "cost": 65, "dmg": [30, 45, 60, 75, 90], "ap_ratio": 0.25, "range": 20.0, "radius": 6.5, "duration": 3.5, "slow": 0.55,
 				"desc": "A well of heavy air. Enemies inside are dragged slow and crushed."},
 			"R": {"name": "Singularity", "kind": "gravity", "cd": [105, 90, 75], "cost": 110, "dmg": [260, 400, 540], "ap_ratio": 1.0, "radius": [9.0, 10.0, 11.0], "root": [1.2, 1.4, 1.6],
