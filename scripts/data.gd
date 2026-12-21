@@ -63,13 +63,32 @@ const HEROES := {
 		"anim_attack": "SwordSlash", "anim_run": "Run",
 		"abilities": {
 			"Q": {"name": "Blade Dash", "kind": "dash_through", "cd": [8, 7.5, 7, 6.5, 6], "cost": 35, "dmg": [70, 110, 150, 190, 230], "ad_ratio": 0.9, "range": 13.0, "width": 2.6,
-				"desc": "Dashes in a line, slicing every enemy passed through."},
+				"first_mult": 0.9, "repeat_mult": 0.65, "repeat_window": 25.0,
+				"desc": "Dashes in a line, slicing every enemy passed through at 90% damage. Hitting the same enemy again within 25 seconds deals only 65%."},
 			"W": {"name": "Overdrive", "kind": "haste", "cd": [14, 13, 12, 11, 10], "cost": 40, "move": [0.35, 0.4, 0.45, 0.5, 0.55], "as_bonus": [0.3, 0.4, 0.5, 0.6, 0.7], "duration": 4.0,
 				"desc": "Overclocks servos: bonus move and attack speed."},
 			"E": {"name": "Whirl", "kind": "nova", "cd": [9, 8.5, 8, 7.5, 7], "cost": 40, "dmg": [65, 105, 145, 185, 225], "ad_ratio": 0.8, "radius": 5.5, "slow": 0.0, "slow_time": 0.0,
 				"desc": "Spins both blades, cutting everything nearby."},
 			"R": {"name": "Execute", "kind": "execute", "cd": [90, 75, 60], "cost": 100, "dmg": [175, 275, 375], "ad_ratio": 1.2, "missing_hp_ratio": 0.3, "range": 9.0,
 				"desc": "Blinks to an enemy and strikes for more damage the lower its health. Kills reset the cooldown."},
+		},
+	},
+	"odachi": {
+		"name": "ODACHI", "title": "Duelist Frame", "model": "odachi", "frame": "blade", "rig": "custom",
+		"role": "Melee duelist · top / jungle", "melee": true,
+		"hp": 620.0, "hp_lvl": 95.0, "ad": 66.0, "ad_lvl": 4.0, "armor": 30.0, "armor_lvl": 3.6,
+		"as": 0.70, "as_lvl": 0.025, "range": 3.7, "speed": 9.8, "regen": 2.7,
+		"energy": 280.0, "energy_lvl": 36.0, "scale": 0.96,
+		"anim_attack": "SwordSlash", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Iai Draw", "kind": "empower", "cd": [8, 7.25, 6.5, 5.75, 5], "cost": 35, "dmg": [35, 60, 85, 110, 135], "ad_ratio": 0.45, "duration": 5.0,
+				"desc": "Resets the basic attack. The next strike within 5 seconds cuts for bonus damage."},
+			"W": {"name": "Reactive Plate", "kind": "shield", "cd": [15, 14, 13, 12, 11], "cost": 45, "shield": [80, 125, 170, 215, 260], "hp_ratio": 0.06, "duration": 3.0,
+				"desc": "Locks the armor plates, gaining a short shield."},
+			"E": {"name": "Vent Step", "kind": "dash_through", "cd": [12, 11, 10, 9, 8], "cost": 40, "dmg": [50, 80, 110, 140, 170], "ad_ratio": 0.5, "range": 9.0, "width": 2.4,
+				"desc": "A short thruster dash that cuts every enemy passed through."},
+			"R": {"name": "Thousand Cuts", "kind": "blade_storm", "cd": [100, 85, 70], "cost": 100, "dmg": [130, 210, 290], "ad_ratio": 0.7, "radius": 12.0,
+				"desc": "Dashes to every enemy in range, one after another, cutting each. If one of these cuts is the killing blow on an enemy mech, the cooldown resets."},
 		},
 	},
 	"longbow": {
@@ -462,11 +481,12 @@ const HEROES := {
 	},
 }
 
-const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "dozer", "zephyr", "deadeye", "hound", "ronin", "salve", "lodestone", "bellows", "icebox", "rattler", "tinker", "chrono", "sledge", "coil", "mantlet", "hex", "lark"]
+const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "dozer", "zephyr", "deadeye", "hound", "ronin", "salve", "lodestone", "bellows", "icebox", "rattler", "tinker", "chrono", "sledge", "coil", "mantlet", "hex", "lark", "odachi"]
 
 ## Platform frames decide which upgrade lines can be mounted. Hybrid frames take two families.
 const FRAMES := {
 	"assault":   {"name": "Assault platform",   "families": ["plating", "melee", "servo", "core", "aux"]},
+	"blade":     {"name": "Duelist platform",   "families": ["melee", "servo", "mobility", "plating", "aux"]},
 	"skirmish":  {"name": "Skirmish platform",  "families": ["melee", "servo", "mobility", "core", "aux"]},
 	"artillery": {"name": "Artillery platform", "families": ["ballistic", "servo", "mobility", "core", "aux"]},
 	"reactor":   {"name": "Reactor platform",   "families": ["energy", "mobility", "plating", "core", "aux"]},
@@ -578,6 +598,7 @@ const RECOMMENDED := {
 	"vanguard": ["plate1", "melee1", "plate2", "melee2d", "core2b", "melee3d"],
 	"razor": ["melee1", "servo1", "melee2d", "mob2", "melee3d"],
 	"longbow": ["ball1", "servo1", "ball2", "mob2", "ball3"],
+	"odachi": ["melee1", "servo1", "melee2d", "plate2", "melee3d"],
 	"tesla": ["energy1", "energy2c", "mob2", "core2", "energy3c"],
 	"icebox": ["energy1", "plate1", "energy2c", "mob2", "core2", "energy3c"],
 	"rattler": ["ball1", "servo1", "ball2b", "plate2", "servo2", "ball3b"],

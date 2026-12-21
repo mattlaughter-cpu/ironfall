@@ -408,8 +408,8 @@ func _sim_report() -> void:
 # Setup
 # ---------------------------------------------------------------------------------------------
 
-const HERO_POOLS := {"top": ["vanguard", "ironclad", "dozer", "hound", "ronin", "lodestone", "bellows", "rattler", "sledge"], "jungle": ["razor", "hound", "ronin", "dozer", "sledge"], "mid": ["tesla", "zephyr", "deadeye", "bellows", "icebox", "chrono", "tinker", "coil", "mantlet", "hex", "lark"], "bot": ["longbow", "deadeye", "rattler"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone", "icebox", "tinker"]}
-const HERO_ROLE := {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "dozer": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid", "icebox": "mid", "rattler": "bot", "tinker": "support", "chrono": "mid", "sledge": "top", "coil": "mid", "mantlet": "mid", "hex": "mid", "lark": "mid"}
+const HERO_POOLS := {"top": ["vanguard", "ironclad", "dozer", "hound", "ronin", "lodestone", "bellows", "rattler", "sledge", "odachi"], "jungle": ["razor", "hound", "ronin", "dozer", "sledge", "odachi"], "mid": ["tesla", "zephyr", "deadeye", "bellows", "icebox", "chrono", "tinker", "coil", "mantlet", "hex", "lark"], "bot": ["longbow", "deadeye", "rattler"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone", "icebox", "tinker"]}
+const HERO_ROLE := {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "dozer": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid", "icebox": "mid", "rattler": "bot", "tinker": "support", "chrono": "mid", "sledge": "top", "coil": "mid", "mantlet": "mid", "hex": "mid", "lark": "mid", "odachi": "top"}
 
 
 func start_match(hero_id: String) -> void:
@@ -1916,6 +1916,12 @@ func on_ability_cast(h, slot: String) -> void:
 			sfx.at("steam", p, -4.0, 0.9)
 		"haste":
 			sfx.at("steam", p, -3.0, 1.2)
+		"empower":
+			sfx.at("blade", p, -2.0, 0.8)
+			sfx.at("latch", p, -8.0, 1.4)
+		"blade_storm":
+			sfx.at("charge", p, -4.0, 1.4)
+			sfx.at("blade", p, 0.0, 0.7)
 		"execute":
 			sfx.at("chop", p, -1.0, 0.8)
 		"anchor_blink":

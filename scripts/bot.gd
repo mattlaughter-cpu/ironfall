@@ -22,6 +22,7 @@ const BUILDS := {
 	"sledge": ["plate1", "melee1", "repair", "melee2d", "plate2c", "core1", "melee3d", "core2b", "plate3c"],
 	"dozer": ["plate1", "melee1", "repair", "melee2d", "plate2c", "core1", "melee3d", "core2b", "plate3c"],
 	"zephyr": ["energy1", "mob1", "repair", "energy2c", "ball1", "mob2", "ball2b", "energy3c", "mob3"],
+	"odachi": ["melee1", "servo1", "repair", "melee2d", "mob1", "servo2", "plate2", "melee3d", "mob2"],
 	"ronin": ["melee1", "servo1", "repair", "melee2d", "mob1", "servo2", "mob2", "melee3d", "core2"],
 	"hound": ["melee1", "servo1", "repair", "melee2e", "mob1", "plate1", "mob2", "melee3e", "plate2"],
 	"salve": ["mend1", "energy1", "repair", "energy2c", "mend2", "mob1", "mend3", "core2", "mob2"],
@@ -280,6 +281,12 @@ func _use_abilities(e) -> void:
 					h.cast(slot, h.global_position)
 					return
 				if kind == "haste" and dist <= h.attack_range + 8.0:
+					h.cast(slot, h.global_position)
+					return
+				if kind == "empower" and dist <= h.attack_range + 2.5:
+					h.cast(slot, h.global_position)
+					return
+				if kind == "blade_storm" and dist <= float(a.radius) * 0.8:
 					h.cast(slot, h.global_position)
 					return
 				if kind == "voltaic" and dist <= 14.0 and h.hp / h.max_hp < 0.8:

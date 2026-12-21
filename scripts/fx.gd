@@ -693,6 +693,7 @@ func shield_bubble(hero, t: float, col: Color) -> void:
 		gr.position.y = 0.2
 		gr.rotation.x = PI * 0.5
 		gr.rotation.z = i * 0.4
+		gr.get_parent().remove_child(gr)
 		root.add_child(gr)
 		var sp := 0.8 if i == 0 else -0.5
 		var st := {"n": gr}
@@ -716,6 +717,7 @@ func haste(hero, t: float, col: Color) -> void:
 	hero.add_child(root)
 	var gr := _gear_ring(Vector3.ZERO, 2.2, Color(col.r, col.g, col.b, 0.8), 0.2, 0.05)
 	gr.position.y = 0.15
+	gr.get_parent().remove_child(gr)
 	root.add_child(gr)
 	var st := {"n": gr}
 	var tw2 := create_tween()

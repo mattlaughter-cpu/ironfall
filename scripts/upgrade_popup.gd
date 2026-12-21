@@ -178,15 +178,18 @@ func _rebuild_mech(hero) -> void:
 	_mech_model = model_name
 	# Automaton heroes (rig "robot") come from assets/robots/*.glb and size themselves in the rig;
 	# mirror the live model's scale instead of the mech pack's.
-	var is_robot: bool = hero.spec.get("rig", "") == "robot"
+	var rig_kind: String = hero.spec.get("rig", "")
+	var is_robot: bool = rig_kind == "robot"
 	var path := ("res://assets/robots/%s.glb" if is_robot else "res://assets/mechs/%s.fbx") % model_name
+	if rig_kind == "custom":
+		path = "res://assets/mechs/%s.glb" % model_name
 	var scene := load(path) as PackedScene
 	if scene == null:
 		_mech = null
 		_mech_model = ""
 		return
 	_mech = scene.instantiate()
-	_mech.scale = hero.model.scale if is_robot else Vector3.ONE * hero._model_scale
+	_mech.scale = hero.model.scale if rig_kind != "" else Vector3.ONE * hero._model_scale
 	world.add_child(_mech)
 	_copy_material(hero)
 	var ap: AnimationPlayer = _mech.find_children("*", "AnimationPlayer", true, false)[0]

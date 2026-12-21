@@ -16,7 +16,7 @@ const AIM := {
 	"whirlwind": "direction",
 	"mend": "ally", "mend_field": "point", "panacea": "point", "gravity": "self", "cone": "direction", "icebeam": "direction", "iceberg": "point",
 	"gatling": "direction", "cluster": "point", "airstrike": "direction", "turret": "point",
-	"pendulum": "direction", "rewind": "self", "timestop": "point", "ward_warp": "point", "turret_lock": "self", "launch": "self", "grapple": "point",
+	"pendulum": "direction", "rewind": "self", "timestop": "point", "ward_warp": "point", "turret_lock": "self", "launch": "self", "grapple": "point", "empower": "self", "blade_storm": "self",
 }
 
 
@@ -137,11 +137,21 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			var hits := {}
 			var dmg_v := dmg(hero, slot)
 			var w := float(a.width)
+			var first_mult := float(a.get("first_mult", 1.0))
+			var repeat_mult := float(a.get("repeat_mult", first_mult))
+			var window := float(a.get("repeat_window", 0.0))
 			var on_step2 := func(h):
 				for o in g.enemies_near(h, h.global_position, w):
 					if not hits.has(o):
 						hits[o] = true
-						g.deal_damage(h, o, dmg_v, Unit.DmgType.PHYSICAL, true)
+						var mult := first_mult
+						if window > 0.0:
+							var id: int = o.get_instance_id()
+							if g.time - float(h.dash_marks.get(id, -INF)) < window:
+								mult = repeat_mult
+							else:
+								h.dash_marks[id] = g.time
+						g.deal_damage(h, o, dmg_v * mult, Unit.DmgType.PHYSICAL, true)
 						g.fx.slash(o.global_position, col)
 			hero.start_dash(hero.global_position + dir * rng, rng / 50.0, float(a.get("hop", 0.0)), null, on_step2)
 			g.fx.thruster_trail(hero, col)
@@ -211,6 +221,36 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			hero.buffs["haste"] = {"t": float(a.duration), "move": float(hero.ability_value(slot, "move")), "as_bonus": float(hero.ability_value(slot, "as_bonus"))}
 			hero.recompute()
 			g.fx.haste(hero, float(a.duration), col)
+			return true
+		"empower":
+			# Attack reset: the swing timer clears and the next strike carries the bonus.
+			hero.buffs["empower"] = {"t": float(a.duration), "bonus": dmg(hero, slot)}
+			hero.attack_cd = 0.0
+			hero.windup = -1.0
+			hero._anim_state = ""
+			g.fx.haste(hero, 0.6, Color(1.0, 0.55, 0.15))
+			return true
+		"blade_storm":
+			var rad := float(a.radius)
+			var pool: Array = []
+			for o in g.enemies_near(hero, hero.global_position, rad):
+				if o.kind != Unit.Kind.STRUCTURE and hero.can_target(o):
+					pool.append(o)
+			if pool.is_empty() or hero.root_t > 0.0:
+				return false
+			# Visit order: always the nearest remaining enemy to the previous one.
+			var queue: Array = []
+			var at: Vector3 = hero.global_position
+			while not pool.is_empty():
+				var best = pool[0]
+				for o in pool:
+					if at.distance_squared_to(o.global_position) < at.distance_squared_to(best.global_position):
+						best = o
+				pool.erase(best)
+				queue.append(best)
+				at = best.global_position
+			g.fx.shockwave(hero.global_position, rad, col)
+			_storm_next(hero, queue, dmg(hero, slot))
 			return true
 		"launch":
 			if hero.global_position.y > 1.0 or hero.dash != null:
@@ -693,6 +733,36 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			hero._play(hero._attack, 0.05, 1.3)
 			return true
 	return false
+
+
+## One leg of Thousand Cuts: dash to the next living target, cut it, then carry on.
+static func _storm_next(hero, queue: Array, dmg_v: float) -> void:
+	while not queue.is_empty() and (not is_instance_valid(queue[0]) or not queue[0].alive):
+		queue.pop_front()
+	if queue.is_empty():
+		return
+	var at: Vector3 = queue[0].global_position
+	var back: Vector3 = hero.global_position - at
+	back.y = 0
+	back = back.normalized() if back.length() > 0.1 else Vector3(1, 0, 0)
+	var cut := func(h):
+		var t = queue.pop_front()
+		if is_instance_valid(t) and t.alive:
+			var d: Vector3 = t.global_position - h.global_position
+			if Vector2(d.x, d.z).length() > 0.1:
+				h.facing = atan2(d.x, d.z)
+			var g = h.game
+			g.fx.slash(t.global_position + Vector3(0, t.height * 0.4, 0), Color(1.0, 0.55, 0.15))
+			if g.get("sfx"):
+				g.sfx.at("blade", t.global_position, -3.0, 1.2)
+			g.deal_damage(h, t, dmg_v, Unit.DmgType.PHYSICAL, true)
+			if not t.alive and t.kind == Unit.Kind.HERO:
+				h.cds["R"] = 0.0
+		_storm_next(h, queue, dmg_v)
+	hero.start_dash(at + back * 1.6, 0.16, 0.05, cut, null, true)
+	hero._anim_state = ""
+	hero._play(hero._attack, 0.03, 3.0)
+	hero.game.fx.thruster_trail(hero, Color(1.0, 0.55, 0.15))
 
 
 ## Second press of a recast ability (Phase Anchor: snap back to the beacon).

@@ -55,6 +55,7 @@ var remote_peer := 0            # online: the friend who drives this hero (host 
 var role := "mid"
 var bot = null                  # bot brain (bot.gd) or null
 var dash = null                 # {from, to, t, dur, on_end: Callable}
+var dash_marks := {}            # target instance id -> game time of its first full dash hit
 var repair_t := 0.0
 var bonus := {}                 # summed item stats
 var spawn_point := Vector3.ZERO
@@ -134,6 +135,9 @@ func _build_model() -> void:
 	if spec.get("rig", "") == "robot":
 		_build_robot()
 		return
+	if spec.get("rig", "") == "custom":
+		_build_custom()
+		return
 	var scene: PackedScene = load("res://assets/mechs/%s.fbx" % spec.model)
 	model = scene.instantiate()
 	model.scale = Vector3(_slim, 1.0, _slim) * _model_scale
@@ -158,6 +162,11 @@ func _build_model() -> void:
 		_hide_offhand()
 		_add_greebles()
 	collect_flash_meshes()
+	_add_ambience(tc)
+
+
+## Exhaust steam, running lamps and looping animations shared by the walking mechs.
+func _add_ambience(tc: Color) -> void:
 	# Steam exhaust venting from the mech's back; puffs harder while moving.
 	exhaust = Node3D.new()
 	add_child(exhaust)
@@ -183,6 +192,59 @@ func _build_model() -> void:
 	strip.position = Vector3(0, 1.2, 0)
 	strip.shadow_enabled = false
 	add_child(strip)
+
+
+## A mech modelled and animated for this game (tools/models/<name>.py): it keeps its own
+## materials, so there is no pack texture, palette or bolt-on greebling.
+var _flash_overlay: StandardMaterial3D
+
+func _build_custom() -> void:
+	model = (load("res://assets/mechs/%s.glb" % spec.model) as PackedScene).instantiate()
+	add_child(model)
+	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
+	var tc: Color = D.TEAM_COLORS[team]
+	var stripe := StandardMaterial3D.new()
+	stripe.albedo_color = tc
+	stripe.emission_enabled = true
+	stripe.emission = tc
+	stripe.emission_energy_multiplier = 0.5
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var sm := m.mesh.surface_get_material(i)
+			if sm and sm.resource_name == "team":
+				m.set_surface_override_material(i, stripe)
+	# Light spilling from the visor and both knee lamps.
+	for l in [["Head", Vector3(0, 0.34, 0.65), 1.3, 3.0], ["LowerLeg.L", Vector3(0, 0, 0.85), 1.1, 2.4], ["LowerLeg.R", Vector3(0, 0, 0.85), 1.1, 2.4]]:
+		var att := BoneAttachment3D.new()
+		var bi := _bone(l[0])
+		att.bone_name = skeleton.get_bone_name(bi)
+		skeleton.add_child(att)
+		var lamp := OmniLight3D.new()
+		lamp.light_color = Color(1.0, 0.48, 0.06)
+		lamp.light_energy = l[2]
+		lamp.omni_range = l[3]
+		lamp.position = l[1]
+		att.add_child(lamp)
+	parts = []
+	collect_flash_meshes()
+	_add_ambience(tc)
+
+
+## The mech-pack shader flashes through an instance uniform; custom models use an overlay.
+func _set_flash(v: float) -> void:
+	if spec.get("rig", "") != "custom":
+		super._set_flash(v)
+		return
+	if _flash_overlay == null:
+		_flash_overlay = StandardMaterial3D.new()
+		_flash_overlay.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_flash_overlay.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_flash_overlay.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	_flash_overlay.albedo_color = Color(1.0, 0.85, 0.7, clampf(v, 0.0, 1.0) * 0.35)
+	for mi in _flash_meshes:
+		if is_instance_valid(mi):
+			mi.material_overlay = _flash_overlay if v > 0.02 else null
 
 
 func _play(n: String, blend: float = 0.15, speed: float = 1.0) -> void:
@@ -1166,6 +1228,14 @@ func unlock_offhand() -> void:
 func _release_attack(t) -> void:
 	super._release_attack(t)
 	_kick = 1.0
+	if buffs.has("empower") and t != null and is_instance_valid(t):
+		var bonus_dmg: float = float(buffs.empower.get("bonus", 0.0))
+		buffs.erase("empower")
+		if t.alive:
+			game.deal_damage(self, t, bonus_dmg, DmgType.PHYSICAL, true)
+			game.fx.slash(t.global_position + Vector3(0, t.height * 0.5, 0), Color(1.0, 0.55, 0.15))
+			if game.get("sfx"):
+				game.sfx.at("chop", t.global_position, -3.0, 1.1)
 	if not spec.get("cleave", false):
 		return
 	var arc := deg_to_rad(lerpf(100.0, 170.0, clampf((level - 1) / 17.0, 0.0, 1.0)))
@@ -1255,6 +1325,7 @@ func die(killer) -> void:
 	cancel_recall()
 	dash = null
 	channel_t = 0.0
+	buffs.erase("empower")
 	for fk in D.FLASKS:
 		buffs.erase(fk)   # flasks last only while you stay alive
 	for s in recast.keys():
