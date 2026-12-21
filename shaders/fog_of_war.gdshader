@@ -21,9 +21,14 @@ void fragment() {
 	vec3 world = (INV_VIEW_MATRIX * vec4(view.xyz, 1.0)).xyz;
 	vec2 uv = (world.xz + map_half) / (2.0 * map_half);
 	float v = texture(vision_tex, uv).r;
-	// Far-away sky/background: keep it dim but not black.
+	// Off-map / sky (including League-style building cutaway holes): do not paint FoW.
+	// Those pixels reconstruct to garbage world XZ; treating them as unseen turns the
+	// locked-camera view into a black disc around the hero.
 	float outside = step(1.0, max(abs(uv.x - 0.5), abs(uv.y - 0.5)) * 2.0);
-	v = mix(v, 0.0, outside);
+	if (outside > 0.5) {
+		ALPHA = 0.0;
+		return;
+	}
 	ALBEDO = tint;
 	ALPHA = (1.0 - smoothstep(0.0, 1.0, v)) * strength;
 }

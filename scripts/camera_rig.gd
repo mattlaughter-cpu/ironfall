@@ -150,9 +150,13 @@ func _update_cutaway() -> void:
 		return
 	var p: Vector3 = follow.global_position + Vector3(0, 1.5, 0)
 	if camera.is_position_behind(p):
+		RenderingServer.global_shader_parameter_set("cutaway_radius", 0.0)
 		return
 	var vs := get_viewport().get_visible_rect().size
 	var sp := camera.unproject_position(p) / vs
+	if sp.x < -0.05 or sp.x > 1.05 or sp.y < -0.05 or sp.y > 1.05:
+		RenderingServer.global_shader_parameter_set("cutaway_radius", 0.0)
+		return
 	var depth := (p - camera.global_position).dot(-camera.global_basis.z)
 	RenderingServer.global_shader_parameter_set("cutaway_screen", sp)
 	RenderingServer.global_shader_parameter_set("cutaway_depth", depth)
