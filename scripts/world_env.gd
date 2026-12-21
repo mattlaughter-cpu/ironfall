@@ -9,6 +9,14 @@ const BASE_EXPOSURE := 1.32
 const BASE_AMBIENT := 0.58
 const BASE_SUN := 0.50
 const BASE_MOON := 0.32
+# Polaris / older AMD: volumetric fog + SSIL around a locked follow camera
+# (hero omnis + lamps in one cluster) goes black. NVIDIA keeps the dusk haze.
+const AMD_AMBIENT_MUL := 1.2
+
+
+static func is_amd() -> bool:
+	var s := (RenderingServer.get_video_adapter_vendor() + " " + RenderingServer.get_video_adapter_name()).to_lower()
+	return s.contains("amd") or s.contains("ati") or s.contains("radeon") or s.contains("advanced micro")
 
 static func build(parent: Node) -> DirectionalLight3D:
 	var we := WorldEnvironment.new()
@@ -81,6 +89,18 @@ static func build(parent: Node) -> DirectionalLight3D:
 	env.ssr_fade_in = 0.15
 	env.ssr_fade_out = 2.0
 	env.ssr_depth_tolerance = 0.4
+	if is_amd():
+		env.volumetric_fog_enabled = false
+		env.ssil_enabled = false
+		env.ssr_enabled = false
+		env.ssao_intensity = 0.65
+		env.ssao_power = 1.0
+		env.glow_intensity = 0.45
+		env.ambient_light_energy = BASE_AMBIENT * AMD_AMBIENT_MUL
+		print("Ironfall: AMD GPU (", RenderingServer.get_video_adapter_name(), ") — volumetric fog/SSIL/SSR off")
+		var vp := parent.get_viewport()
+		if vp:
+			RenderingServer.viewport_set_msaa_3d(vp.get_viewport_rid(), RenderingServer.VIEWPORT_MSAA_DISABLED)
 	we.environment = env
 	parent.add_child(we)
 
@@ -114,7 +134,8 @@ static func apply_brightness(root: Node, pct: float) -> void:
 	var we = root.get_node_or_null("WorldEnvironment")
 	if we and we.environment:
 		we.environment.tonemap_exposure = BASE_EXPOSURE * k
-		we.environment.ambient_light_energy = BASE_AMBIENT * k
+		var mul := AMD_AMBIENT_MUL if is_amd() else 1.0
+		we.environment.ambient_light_energy = BASE_AMBIENT * mul * k
 	var sun = root.get_node_or_null("Sun")
 	if sun:
 		sun.light_energy = BASE_SUN * k

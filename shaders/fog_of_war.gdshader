@@ -18,6 +18,12 @@ void fragment() {
 	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, depth);
 	vec4 view = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
 	view.xyz /= view.w;
+	// Sky / discarded cutaway: reconstructed ray is at the far plane. AMD in particular
+	// was painting those as unseen (black disc around a locked follow camera).
+	if (length(view.xyz) > 380.0) {
+		ALPHA = 0.0;
+		return;
+	}
 	vec3 world = (INV_VIEW_MATRIX * vec4(view.xyz, 1.0)).xyz;
 	vec2 uv = (world.xz + map_half) / (2.0 * map_half);
 	float v = texture(vision_tex, uv).r;
