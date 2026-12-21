@@ -793,7 +793,7 @@ func _swing_angle() -> float:
 ## steam vent at the joints, and a boot over each foot (replacing the pointed toe) on frames that
 ## wear them. Longbow instead gets a rocket nozzle under each foot.
 func _add_greebles() -> void:
-	if skeleton == null:
+	if skeleton == null or spec.get("flyer", false):
 		return
 	var brass := Steam.brass(1.0)
 	var iron := Steam.iron(1.0)
@@ -875,7 +875,7 @@ func update_parts(delta: float) -> void:
 		return
 	_part_t += delta
 	if spec.get("flyer", false) and alive and dash == null:
-		model.position.y = 0.0 if global_position.y > 0.5 else 1.7
+		model.position.y = 0.0 if global_position.y > 0.5 else 0.9
 	elif spec.get("rocket_feet", false) and alive and dash == null:
 		_hover = move_toward(_hover, 1.0 if has_goal else 0.0, delta * 2.2)
 		model.position.y = _hover * 1.3

@@ -93,6 +93,8 @@ func _init(m: Node3D, chassis_kind: String, team: int, owner_hero = null) -> voi
 			_build_tracks(team, hip)
 		"gyro":
 			_build_gyro(team, hip)
+		"rockets":
+			_build_rockets(team, hip)
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if m.is_inside_tree():
@@ -191,6 +193,23 @@ func _place_links() -> void:
 
 
 # --- Gyro --------------------------------------------------------------------------------------
+
+func _build_rockets(team: int, hip: float) -> void:
+	var iron := Steam.iron(1.0)
+	var brass := Steam.brass(1.0)
+	var dark := Steam.metal(Color(0.05, 0.045, 0.04), 0.0, 0.9, 0.0, 0.4)
+	for sx in [-1.0, 1.0]:
+		var boot := Node3D.new()
+		boot.position = Vector3(0.42 * sx, hip - 1.15, 0.15)
+		root.add_child(boot)
+		Steam.cyl(boot, 0.2, 0.55, Vector3(0, 0.15, 0), iron, 12, 0.25)
+		Steam.band(boot, 0.24, Vector3(0, 0.4, 0), brass, 0.05)
+		Steam.cyl(boot, 0.12, 0.18, Vector3(0, -0.18, 0), dark, 10, 0.45)
+		var flame := Steam.sphere(boot, 0.16, Vector3(0, -0.32, 0), Steam.glow(Color(1.0, 0.55, 0.1), 8.0))
+		flame.scale = Vector3(0.7, 1.4, 0.7)
+		Steam.sphere(boot, 0.07, Vector3(0, -0.28, 0), Steam.glow(Color(1.0, 0.95, 0.7), 6.0))
+		Steam.steam(boot, Vector3(0, -0.5, 0), 0.7, 0.28, Vector3(0, -1.6, 0))
+
 
 func _build_gyro(team: int, hip: float) -> void:
 	var brass := Steam.brass(1.0)

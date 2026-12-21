@@ -444,16 +444,16 @@ const HEROES := {
 	# Flyer: rocket boots that stay lit, a hop that clears shots, and a grapple swing.
 	"lark": {
 		"name": "LARK", "title": "Rocket Frame", "model": "George", "frame": "lark",
-		"role": "Ranged skirmisher · mid", "melee": false, "rocket_feet": true, "flyer": true,
+		"role": "Ranged skirmisher · mid", "melee": false, "flyer": true, "chassis": "rockets",
 		"hp": 520.0, "hp_lvl": 84.0, "ad": 58.0, "ad_lvl": 3.3, "armor": 20.0, "armor_lvl": 3.0,
 		"as": 0.7, "as_lvl": 0.024, "range": 11.0, "speed": 10.2, "regen": 2.2,
 		"energy": 320.0, "energy_lvl": 42.0, "scale": 0.76,
-		"anim_attack": "Shoot", "anim_run": "Run",
+		"anim_attack": "Shoot", "anim_run": "Idle",
 		"abilities": {
 			"Q": {"name": "Rocket Salvo", "kind": "skillshot", "cd": [6, 5.5, 5, 4.5, 4], "cost": 45, "dmg": [75, 115, 155, 195, 240], "ad_ratio": 0.85, "range": 24.0, "width": 1.5, "speed": 52.0, "pierce": false, "explode": 2.4, "rocket": true,
 				"desc": "A rocket from the boot racks. Bursts on the first enemy hit."},
-			"W": {"name": "Launch", "kind": "launch", "cd": [9, 8.5, 8, 7.5, 7], "cost": 35, "duration": 0.7, "height": 6.2,
-				"desc": "Kicks the rockets and hops straight up. Projectiles and charges pass underneath."},
+			"W": {"name": "Boost", "kind": "launch", "cd": [9, 8.5, 8, 7.5, 7], "cost": 35, "duration": 0.7, "height": 6.2,
+				"desc": "Boosts straight up off his rockets for a moment. Projectiles and charges pass underneath, then he drops back to the hover."},
 			"E": {"name": "Grapple", "kind": "grapple", "cd": [13, 12, 11, 10, 9], "cost": 40, "range": 16.0,
 				"desc": "Hooks the street or a wall and swings to it. His way off the ground and across a gap."},
 			"R": {"name": "Strafe Run", "kind": "dash_through", "cd": [95, 80, 65], "cost": 100, "dmg": [150, 240, 330], "ad_ratio": 0.8, "range": 18.0, "width": 3.6, "hop": 4.5,
