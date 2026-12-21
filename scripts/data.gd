@@ -394,7 +394,7 @@ const HEROES := {
 		"abilities": {
 			"Q": {"name": "Arc Leap", "kind": "chain", "cd": [9, 8, 7, 6, 5], "cost": 55, "dmg": [60, 90, 120, 150, 180], "ap_ratio": 0.55, "range": 15.0, "bounces": 3, "bounce_range": 9.0,
 				"desc": "Lightning strikes the target and leaps to two more enemies."},
-			"W": {"name": "EMP Pulse", "kind": "nova", "cd": [15, 14, 13, 12, 11], "cost": 70, "dmg": [70, 110, 150, 190, 230], "ap_ratio": 0.45, "radius": 6.5, "stun": [0.8, 0.9, 1.0, 1.1, 1.2],
+			"W": {"name": "EMP Pulse", "kind": "nova", "cd": [15, 14, 13, 12, 11], "cost": 70, "dmg": [70, 110, 150, 190, 230], "ap_ratio": 0.45, "radius": 6.5, "stun": [0.8, 0.9, 1.0, 1.1, 1.2], "emp": true,
 				"desc": "A burst of dead current. Stuns every mech it catches."},
 			"E": {"name": "Arc Step", "kind": "blink", "cd": [16, 14.5, 13, 11.5, 10], "cost": 55, "range": 12.0,
 				"desc": "Rides an arc to the cursor."},

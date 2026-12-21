@@ -958,6 +958,104 @@ func scrap_pop(pos: Vector3, amount: int, big: bool = false) -> void:
 	mv.tween_property(light, "light_energy", 0.0, 0.9).set_delay(0.2)
 
 
+
+## A jagged lightning bolt: a wide blue glow with a thin white core, kinked along its length, gone in a flash.
+func lightning(from: Vector3, to: Vector3, col: Color, snd: bool = true) -> void:
+	if snd:
+		_snd("zap", (from + to) * 0.5, -6.0, randf_range(0.85, 1.25))
+	var glow := Color(0.25, 0.5, 1.0)
+	var hot := Color(0.9, 0.96, 1.0)
+	var axis := to - from
+	var side := axis.cross(Vector3.UP)
+	side = side.normalized() if side.length() > 0.001 else Vector3.RIGHT
+	var up := side.cross(axis.normalized() if axis.length() > 0.001 else Vector3.FORWARD).normalized()
+	for bolt in 2:
+		var pts: Array = [from]
+		var n := 5
+		for i in n - 1:
+			var t := float(i + 1) / float(n)
+			var wob := sin(t * PI)
+			var p: Vector3 = from.lerp(to, t)
+			p += side * randf_range(-1.5, 1.5) * wob
+			p += up * randf_range(-1.1, 1.1) * wob
+			pts.append(p)
+		pts.append(to)
+		for i in pts.size() - 1:
+			_bolt_seg(pts[i], pts[i + 1], glow, 0.2 if bolt == 0 else 0.1, 0.28)
+			_bolt_seg(pts[i], pts[i + 1], hot, 0.06, 0.32)
+		# A short fork off the middle of the bolt.
+		if bolt == 0 and pts.size() > 3:
+			var mid: Vector3 = pts[2]
+			var fork := mid + side * randf_range(1.5, 3.0) + up * randf_range(-1.0, 1.0)
+			_bolt_seg(mid, fork, glow, 0.3, 0.24)
+			_bolt_seg(mid, fork, hot, 0.08, 0.28)
+	arc_burst(to, hot)
+	_flash_light(to, hot, 9.0, 10.0, 0.1)
+	_flash_light(from, glow, 5.0, 6.0, 0.08)
+
+
+func _bolt_seg(a: Vector3, b: Vector3, col: Color, width: float, life: float) -> void:
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(width, width, 1.0)
+	mi.mesh = box
+	var m := _unshaded(col, 3.5, 1.0)
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.global_position = (a + b) * 0.5
+	var d := b - a
+	if d.length() > 0.02:
+		mi.look_at(b, Vector3.UP)
+	mi.scale = Vector3(1, 1, maxf(d.length(), 0.02))
+	var tw := create_tween()
+	tw.tween_property(m, "albedo_color:a", 0.0, life)
+	tw.tween_callback(mi.queue_free)
+
+
+## A plain expanding ring, no gear teeth, for the EMP shock.
+func _elec_ring(pos: Vector3, radius: float, col: Color, dur: float) -> void:
+	var r := _ground_ring(pos, radius, Color(col.r, col.g, col.b, 1.0), 0.035, 0.2)
+	r.scale = Vector3(0.05, 1, 0.05)
+	var m: ShaderMaterial = r.material_override
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(r, "scale", Vector3.ONE, dur * 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(a): m.set_shader_parameter("color", Color(col.r, col.g, col.b, a)), 1.0, 0.0, dur)
+	tw.chain().tween_callback(r.queue_free)
+
+
+## EMP: a white-blue flash that blows outward, an electric ring, and bolts licking out to the edge.
+func emp_pulse(pos: Vector3, radius: float, col: Color) -> void:
+	_snd("tesla", pos, -1.0, 0.65)
+	_snd("zap", pos, -3.0, 0.55)
+	var flash := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 0.5
+	sph.height = 1.0
+	sph.radial_segments = 16
+	flash.mesh = sph
+	var m := _unshaded(Color(0.6, 0.8, 1.0), 4.0, 0.6)
+	flash.material_override = m
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(flash)
+	flash.global_position = pos + Vector3(0, 1.5, 0)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(flash, "scale", Vector3.ONE * radius * 0.4, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.4)
+	tw.chain().tween_callback(flash.queue_free)
+	_elec_ring(pos, radius, Color(0.55, 0.9, 1.0), 0.5)
+	_elec_ring(pos, radius * 0.6, Color(1.0, 1.0, 1.0), 0.35)
+	var origin := pos + Vector3(0, 2.0, 0)
+	for i in 8:
+		var a := TAU * float(i) / 10.0 + randf_range(-0.15, 0.15)
+		var end := pos + Vector3(cos(a), 0.2, sin(a)) * radius * randf_range(0.7, 1.05)
+		lightning(origin, end, Color(0.55, 0.82, 1.0), false)
+	_burst(pos + Vector3(0, 1.2, 0), _spark_mesh, 30, 0.5, Vector2(6, 16), 180, Color(0.8, 0.92, 1, 1), Color(0.3, 0.5, 1, 0), Vector2(0.4, 0.9), Vector3.ZERO, 0.6)
+	_flash_light(pos + Vector3(0, 2, 0), Color(0.7, 0.9, 1.0), 18.0, radius * 3.0, 0.28)
+
+
 func beam_line(from: Vector3, to: Vector3, col: Color, width: float, t: float) -> void:
 	var mi := MeshInstance3D.new()
 	var b := BoxMesh.new()

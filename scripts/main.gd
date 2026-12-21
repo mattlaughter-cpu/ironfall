@@ -288,6 +288,9 @@ func _stage_ability(scene: String) -> void:
 				dist = float(a.trim_prefix("--abdist="))
 		p.global_position = origin
 		e.global_position = origin + fwd * dist
+		e.max_hp = 99999.0
+		e.hp = e.max_hp
+		e.alive = true
 		p.facing = atan2(fwd.x, fwd.z)
 		var tgt: Vector3 = e.global_position
 		for a2 in OS.get_cmdline_user_args():
@@ -1574,8 +1577,7 @@ func chain_lightning(hero, first, dmg: float, bounces: int, brange: float) -> vo
 			break
 		hit[cur] = true
 		var to: Vector3 = cur.global_position + Vector3(0, cur.height * 0.6, 0)
-		fx.beam_line(from, to, col, 0.35, 0.35)
-		fx.arc_burst(to, col)
+		fx.lightning(from, to, Color(0.6, 0.85, 1.0))
 		deal_damage(hero, cur, dmg * pow(0.85, i), Unit.DmgType.MAGIC, true)
 		from = to
 		var nxt = null

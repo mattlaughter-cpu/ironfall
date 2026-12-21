@@ -179,7 +179,10 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 					o.apply_snare(a.snare, float(a.get("snare_step", 1.0)))
 				elif float(a.get("slow", 0.0)) > 0:
 					o.apply_slow(float(a.slow), float(a.slow_time))
-			g.fx.shockwave(hero.global_position, rad, col)
+			if bool(a.get("emp", false)):
+				g.fx.emp_pulse(hero.global_position, rad, col)
+			else:
+				g.fx.shockwave(hero.global_position, rad, col)
 			if hero.spec.get("hammer", false):
 				hero.set_meta("swing_t0", g.time)
 				g.fx.debris_burst(hero.global_position, rad, 26)
