@@ -395,6 +395,41 @@ func turret_brace(hero, dur: float, col: Color) -> void:
 	_flash_light(pos + Vector3(0, 1.0, 0), col, 3.0, 6.0, minf(dur, 1.0))
 
 
+## A charged electrical field: a blue shell with arcs crawling over it.
+func charge_field(hero, dur: float, col: Color) -> void:
+	var root := Node3D.new()
+	hero.add_child(root)
+	var mi := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 2.5
+	sph.height = 5.0
+	sph.radial_segments = 20
+	mi.mesh = sph
+	var m := _unshaded(col, 2.2, 0.16)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = m
+	mi.position.y = 1.6
+	root.add_child(mi)
+	var timer := Timer.new()
+	timer.wait_time = 0.14
+	timer.autostart = true
+	root.add_child(timer)
+	timer.timeout.connect(func():
+		if not is_instance_valid(hero):
+			return
+		var c: Vector3 = hero.global_position + Vector3(0, 1.6, 0)
+		lightning(c + _on_sphere(2.3), c + _on_sphere(2.3), col, false))
+	_life(root, dur)
+
+
+func _on_sphere(r: float) -> Vector3:
+	var v := Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1))
+	if v.length() < 0.001:
+		v = Vector3.UP
+	return v.normalized() * r
+
+
 func heal_bloom(unit, col: Color) -> void:
 	var p: Vector3 = unit.global_position + Vector3(0, 0.4, 0)
 	_ring_expand(p, 2.4, Color(col.r, col.g, col.b, 0.8), 0.14, 0.08, 0.5)

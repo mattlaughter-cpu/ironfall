@@ -1204,6 +1204,14 @@ func take_damage(amount: float, src) -> float:
 				game.deal_damage(self, src, float(vb.zap), DmgType.MAGIC, true)
 				_reflecting = false
 				game.voltaic_zap(self, src)
+	if buffs.has("charged") and amount > 0.0 and not _reflecting and src != null and is_instance_valid(src) and src != self and src.alive and src.team != team and src.kind != Kind.STRUCTURE:
+		var ch: Dictionary = buffs.charged
+		var last: float = ch.icd.get(src.get_instance_id(), -9.0)
+		if game.time - last > 1.0:
+			ch.icd[src.get_instance_id()] = game.time
+			src.apply_stun(float(ch.stun))
+			if game.get("fx"):
+				game.fx.lightning(global_position + Vector3(0, 1.6, 0), src.global_position + Vector3(0, src.height * 0.6, 0), Color(0.5, 0.8, 1.0))
 	if thorns > 0.0 and not _reflecting and src != null and is_instance_valid(src) and src != self and src.alive and src.team != team and src.kind != Kind.STRUCTURE:
 		_reflecting = true
 		game.deal_damage(self, src, amount * thorns, DmgType.TRUE, true)

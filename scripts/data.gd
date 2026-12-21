@@ -432,8 +432,8 @@ const HEROES := {
 		"abilities": {
 			"Q": {"name": "Hex Bolt", "kind": "skillshot", "cd": [6, 5.5, 5, 4.5, 4], "cost": 50, "dmg": [85, 130, 175, 220, 265], "ap_ratio": 0.75, "range": 26.0, "width": 1.8, "speed": 46.0, "pierce": false, "explode": 2.8,
 				"desc": "A bolt of cursed vapour that bursts on the first enemy."},
-			"W": {"name": "Warding Sign", "kind": "shield", "cd": [14, 13, 12, 11, 10], "cost": 55, "shield": [110, 160, 210, 260, 320], "duration": 3.5,
-				"desc": "A brass sign traced in the air. Absorbs a chunk of damage."},
+			"W": {"name": "Warding Sign", "kind": "shield", "cd": [14, 13, 12, 11, 10], "cost": 55, "shield": [110, 160, 210, 260, 320], "duration": 3.5, "shock": true, "shock_stun": 0.9,
+				"desc": "Wraps Hex in an electrical field that absorbs damage. Anyone who strikes him while it holds is stunned."},
 			"E": {"name": "Slip", "kind": "blink", "cd": [15, 13.5, 12, 11, 10], "cost": 50, "range": 12.0,
 				"desc": "Steps out of its own smoke to the cursor."},
 			"R": {"name": "Cursed Acre", "kind": "field", "cd": [95, 80, 65], "cost": 100, "dmg": [45, 70, 95], "ap_ratio": 0.3, "range": 22.0, "radius": [7.0, 8.0, 9.0], "duration": 5.0, "slow": 0.45,

@@ -154,8 +154,13 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			return true
 		"shield":
 			var amt = float(hero.ability_value(slot, "shield")) + hero.max_hp * float(a.get("hp_ratio", 0.0))
-			hero.add_shield(amt, float(a.duration))
-			g.fx.shield_bubble(hero, float(a.duration), col)
+			var dur := float(a.duration)
+			hero.add_shield(amt, dur)
+			if bool(a.get("shock", false)):
+				hero.buffs["charged"] = {"t": dur, "stun": float(a.get("shock_stun", 0.8)), "icd": {}}
+				g.fx.charge_field(hero, dur, Color(0.45, 0.75, 1.0))
+			else:
+				g.fx.shield_bubble(hero, dur, col)
 			return true
 		"turret_lock":
 			# Second press drops the brace early.
@@ -257,7 +262,7 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			return true
 		"field":
 			var to := _clamp_point(hero, point, float(a.range))
-			g.emp_field(hero, to, float(a.radius), float(a.duration), dmg(hero, slot), float(a.slow))
+			g.emp_field(hero, to, float(hero.ability_value(slot, "radius", 6.0)), float(hero.ability_value(slot, "duration", 3.0)), dmg(hero, slot), float(hero.ability_value(slot, "slow", 0.0)))
 			return true
 		"chain":
 			var t = unit

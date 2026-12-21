@@ -98,5 +98,21 @@ func _init() -> void:
 	p.cast("Q", e.global_position, e)
 	await wait(1.0)
 	check("hex bolt damages", e.hp < h0 - 50.0, "dmg %.0f" % (h0 - e.hp))
+	p.energy = 9999.0
+	p.cds["W"] = 0.0
+	p.cast("W", p.global_position)
+	e.global_position = p.global_position + Vector3(2, 0, 2)
+	await wait(0.2)
+	main.deal_damage(e, p, 100.0, Unit.DmgType.PHYSICAL, false)
+	check("charged field stuns the attacker", e.stun_t > 0.4, "stun %.2f" % e.stun_t)
+	e.global_position = Vector3(-14, 0, 14)
+	e.stun_t = 0.0
+	var before: float = e.hp
+	p.cds["R"] = 0.0
+	p.energy = 9999.0
+	var cast_r: bool = p.cast("R", e.global_position)
+	check("cursed acre casts", cast_r)
+	await wait(1.2)
+	check("cursed acre damages enemies inside", e.hp < before - 20.0, "dmg %.0f" % (before - e.hp))
 	print("newfeat3 failures: %d" % fails)
 	quit()
