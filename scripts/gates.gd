@@ -269,18 +269,21 @@ func tick(delta: float) -> void:
 			if until <= WARN and not g.get("warned", false):
 				g.warned = true
 				_say("%s-lane gate unlocks in 0:%02d" % [g.lane.to_upper(), int(ceil(until))])
+				_voice("%s_coming" % g.lane)
 		elif host and g.state != "contest" and now >= first:
 			var until2 := until_contest(g, now)
 			if until2 <= WARN and until2 > 0.0 and not g.get("warned", false):
 				g.warned = true
 				var secs := int(ceil(until2))
 				_say("%s-lane gate unlocks in %d:%02d" % [g.lane.to_upper(), secs / 60, secs % 60])
+				_voice("%s_coming" % g.lane)
 		if host and cycle >= 0 and g.get("cycle", -2) != cycle:
 			g.cycle = cycle
 			g.warned = false
 			g.prog = [0.0, 0.0]
 			_set_state(g, "contest", -1)
 			_say("%s-lane gate is unlocked — stand on it to capture" % g.lane.to_upper())
+			_voice("%s_here" % g.lane)
 			if game.get("sfx"):
 				game.sfx.at("bell", g.pos, 0.0, 0.7)
 		_tick_one(g, delta, now, host)
@@ -292,6 +295,11 @@ func _say(text: String) -> void:
 		game.hud.announce(text)
 	if game.get("net"):
 		game.net.ev("say", [text])
+
+
+func _voice(id: String) -> void:
+	if game.has_method("voice"):
+		game.voice(id)
 
 
 func _tick_one(g: Dictionary, delta: float, now: float, host: bool) -> void:
@@ -319,6 +327,7 @@ func _tick_one(g: Dictionary, delta: float, now: float, host: bool) -> void:
 			_set_state(g, "open", only)
 			var nm: String = "BLUE" if only == 0 else "RED"
 			game.hud.announce("%s holds the %s-lane gate" % [nm, g.lane])
+			_voice("%s_%s" % [g.lane, "blue" if only == 0 else "red"])
 			if game.get("sfx"):
 				game.sfx.at("latch", g.pos, 2.0, 0.7)
 				game.sfx.at("steam", g.pos, -4.0, 0.8)

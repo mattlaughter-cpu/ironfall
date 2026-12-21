@@ -108,7 +108,7 @@ func add_shake(a: float) -> void:
 func _process(delta: float) -> void:
 	if _fly >= 0.0:
 		_fly += delta
-		var k := smoothstep(0.0, 5.4, _fly)
+		var k := smoothstep(0.0, FLY_SECS, _fly)
 		var look := Vector3.ZERO.lerp(_fly_to, k)
 		var pitch := deg_to_rad(lerpf(32.0, float(pitch_deg), k))
 		var d := lerpf(168.0, DIST * zoom, k)
@@ -116,7 +116,7 @@ func _process(delta: float) -> void:
 		camera.global_position = pos
 		camera.look_at(look, Vector3.UP)
 		focus = look
-		if _fly >= 5.4:
+		if _fly >= FLY_SECS:
 			_fly = -1.0
 		return
 	if _atmos:
@@ -165,15 +165,19 @@ var _fly := -1.0
 var _fly_to := Vector3.ZERO
 
 ## Sweep from a high view of the whole city down to the player's spawn. Skipped for screenshots and bots.
-func begin_flyin(target: Vector3) -> void:
+const FLY_SECS := 5.4
+
+## Returns the match-time when the spin finishes, or 0 when the spin is skipped (shots, bots, headless).
+func begin_flyin(target: Vector3) -> float:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out") or a.begins_with("--sim") or a == "--botplayer" or a.begins_with("--shot"):
-			return
+			return 0.0
 	if DisplayServer.get_name() == "headless":
-		return
+		return 0.0
 	_fly = 0.0
 	_fly_to = Vector3(target.x, 0, target.z)
 	locked = true
+	return FLY_SECS
 
 
 func _apply(delta: float) -> void:

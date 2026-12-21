@@ -974,12 +974,18 @@ func tick(delta: float) -> void:
 			channel_t = 0.0
 		_play("Idle")
 		return
-	if bot != null:
+	if bot != null and _bots_live():
 		bot.tick(delta)
 	super.tick(delta)
 
 
 ## Client puppet: timers that only matter for display, animation, and any dash being replayed.
+func _bots_live() -> bool:
+	if game == null:
+		return true
+	return game.launch_at <= 0.0 or game.time >= game.launch_at
+
+
 func puppet_tick(delta: float) -> void:
 	if exhaust:
 		exhaust.rotation.y = facing

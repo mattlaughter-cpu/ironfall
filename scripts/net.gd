@@ -13,7 +13,7 @@ const D = preload("res://scripts/data.gd")
 const Unit = preload("res://scripts/unit.gd")
 
 const PORT := 7777
-const VERSION := "1.14.0"
+const VERSION := "1.15.0"
 const SNAP_HZ := 15.0
 const DETAIL_HZ := 5.0
 const MAX_FRIENDS := 9
@@ -499,6 +499,9 @@ func c_ev(kind: String, args: Array) -> void:
 					game.hud.on_player_level()
 		"say":
 			game.hud.announce(args[0])
+		"voice":
+			if game.get("sfx") and game.sfx:
+				game.sfx.voice(str(args[0]))
 		"say2":
 			var txt: String = args[1] if args[0] == game.player.team else args[2]
 			if txt != "":

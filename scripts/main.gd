@@ -53,6 +53,9 @@ var over := false
 var winner := -1
 var wave_n := 0
 var next_wave := D.FIRST_WAVE
+var launch_at := 0.0          # bots and the first drone wave wait until this match-time (0 = already live)
+var _launch_said := 0
+const LAUNCH_HOLD := 52.0
 var team_kills := [0, 0]
 var first_blood := false
 var _vision_t := 0.0
@@ -477,7 +480,10 @@ func begin_roster(roster: Array, my_peer: int) -> void:
 		lobby_ui = null
 	cam.follow = player
 	cam.locked = bool(controls.settings.cam_lock)
-	cam.begin_flyin(player.global_position)
+	var spun: float = cam.begin_flyin(player.global_position)
+	if spun > 0.0:
+		launch_at = spun + LAUNCH_HOLD
+		next_wave = launch_at
 	hud.on_match_started()
 	controls.apply()
 	fog.enable(player.team)
@@ -576,6 +582,7 @@ func _process(delta: float) -> void:
 			s.tick(0.0)
 		return
 	time += delta
+	_launch_cues()
 	if _scrap_test >= 0.0 and player != null and time >= _shot_at - 0.05:
 		# Debug: one scrap pop over the player and the nearest few units, just before the
 		# screenshot fires (it waits 0.6 s), so the shot catches them mid-animation.
@@ -1742,6 +1749,31 @@ func _scrap_remote(credit, u, value: int, big: bool = false) -> void:
 func announce_all(text: String) -> void:
 	hud.announce(text)
 	net.ev("say", [text])
+
+
+## Host plays an announcer line and forwards the id. Clients only play what they are sent.
+func voice(id: String) -> void:
+	if get("sfx") and sfx:
+		sfx.voice(id)
+	net.ev("voice", [id])
+
+
+func _launch_cues() -> void:
+	if launch_at <= 0.0 or _launch_said >= 3:
+		return
+	var spun: float = launch_at - LAUNCH_HOLD
+	if _launch_said < 1 and time >= spun:
+		_launch_said = 1
+		hud.announce("Stand by. The mechs launch in 0:52.")
+		voice("launch_hold")
+	if _launch_said < 2 and time >= launch_at - 15.0:
+		_launch_said = 2
+		hud.announce("Launching soon.")
+		voice("launch_soon")
+	if _launch_said < 3 and time >= launch_at:
+		_launch_said = 3
+		hud.announce("The mechs have launched.")
+		voice("launch_now")
 
 
 ## Messages worded from each side's point of view: `ours` for the subject's team, `theirs` for the rest.

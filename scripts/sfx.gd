@@ -28,6 +28,8 @@ var _track_i := 0
 var ambience: AudioStreamPlayer
 var _loops := {}         # "<owner id>:<tag>" -> {p, base, level, owner}
 var _panner: Array = []  # per-voice panner effect
+var announcer: AudioStreamPlayer
+const VOICE_DIR := "res://assets/audio/voice/"
 
 
 func _ready() -> void:
@@ -81,6 +83,10 @@ func _ready() -> void:
 	ambience.bus = "Ambience"
 	ambience.stream = _looped(load(AMBIENCE))
 	add_child(ambience)
+	announcer = AudioStreamPlayer.new()
+	announcer.bus = "Master"
+	announcer.volume_db = -1.0
+	add_child(announcer)
 	get_tree().node_added.connect(_on_node_added)
 
 
@@ -129,6 +135,14 @@ func start_music() -> void:
 # --------------------------------------------------------------------------------------------
 
 ## Interface / non-positional sound.
+func voice(id: String) -> void:
+	var path := VOICE_DIR + id + ".ogg"
+	if announcer == null or not ResourceLoader.exists(path):
+		return
+	announcer.stream = load(path)
+	announcer.play()
+
+
 func ui(group: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
 	_play(group, vol_db, pitch, 0.0, 0.04)
 
@@ -244,6 +258,9 @@ func _exit_tree() -> void:
 		music.stop()
 	if ambience:
 		ambience.stop()
+	if announcer:
+		announcer.stop()
+		announcer.stream = null
 	bank.clear()
 
 
