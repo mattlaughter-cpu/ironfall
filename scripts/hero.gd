@@ -784,7 +784,7 @@ func _add_greebles() -> void:
 	var brass := Steam.brass(1.0)
 	var iron := Steam.iron(1.0)
 	var dark := Steam.metal(Color(0.05, 0.045, 0.04), 0.0, 0.9, 0.0, 0.4)
-	var boots: bool = spec.frame in ["skirmish", "crawler", "dozer", "bulwark", "tracker", "forge"]
+	var boots: bool = spec.frame in ["skirmish", "crawler", "dozer", "bulwark", "tracker", "forge", "mantlet"]
 	var rockets: bool = spec.get("rocket_feet", false)
 	for side in ["L", "R"]:
 		var sgn := 1.0 if side == "L" else -1.0

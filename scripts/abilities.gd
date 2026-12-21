@@ -16,7 +16,7 @@ const AIM := {
 	"whirlwind": "direction",
 	"mend": "ally", "mend_field": "point", "panacea": "point", "gravity": "self", "cone": "direction", "icebeam": "direction", "iceberg": "point",
 	"gatling": "direction", "cluster": "point", "airstrike": "direction", "turret": "point",
-	"pendulum": "direction", "rewind": "self", "timestop": "point", "ward_warp": "point",
+	"pendulum": "direction", "rewind": "self", "timestop": "point", "ward_warp": "point", "turret_lock": "self",
 }
 
 
@@ -157,12 +157,25 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			hero.add_shield(amt, float(a.duration))
 			g.fx.shield_bubble(hero, float(a.duration), col)
 			return true
+		"turret_lock":
+			# Brace into the ground: rooted, but a big multiplier on everything dealt.
+			var dur := float(a.get("duration", 6.0))
+			hero.buffs["turret_mode"] = {"t": dur, "amp": float(hero.ability_value(slot, "amp", 1.5))}
+			hero.apply_root(dur)
+			g.fx.turret_brace(hero, dur, col)
+			if g.get("sfx"):
+				g.sfx.at("latch", hero.global_position, -2.0, 0.7)
+				g.sfx.at("steam", hero.global_position, -4.0, 0.6)
+			return true
 		"nova":
 			var rad := float(a.radius)
 			var dmg_v := dmg(hero, slot)
+			var dtype := Unit.DmgType.MAGIC if a.has("ap_ratio") else Unit.DmgType.PHYSICAL
 			for o in g.enemies_near(hero, hero.global_position, rad):
-				g.deal_damage(hero, o, dmg_v, Unit.DmgType.PHYSICAL, true)
-				if a.has("snare") and o.kind != Unit.Kind.STRUCTURE:
+				g.deal_damage(hero, o, dmg_v, dtype, true)
+				if a.has("stun") and o.kind != Unit.Kind.STRUCTURE:
+					o.apply_stun(float(hero.ability_value(slot, "stun", 0.8)))
+				elif a.has("snare") and o.kind != Unit.Kind.STRUCTURE:
 					o.apply_snare(a.snare, float(a.get("snare_step", 1.0)))
 				elif float(a.get("slow", 0.0)) > 0:
 					o.apply_slow(float(a.slow), float(a.slow_time))

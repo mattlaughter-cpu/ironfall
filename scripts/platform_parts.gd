@@ -53,6 +53,12 @@ const PALETTES := {
 	# Clockwork: polished brass and walnut lacquer with a warm gold glow.
 	# Forge: soot-black iron, heat-blued steel and a live orange glow on the hammer face.
 	"forge": {"light": Color(0.4, 0.37, 0.34), "mid": Color(0.15, 0.13, 0.12), "dark": Color(0.035, 0.03, 0.028), "trim": Color(1.0, 0.5, 0.14), "enamel_amount": 0.8, "trim_glow": 1.0, "metallic": 0.6, "patina": 0.3, "plates": 0.5, "soot": 1.1},
+	# Leyden: soot iron with a blue-white arc glow.
+	"coil": {"light": Color(0.45, 0.5, 0.6), "mid": Color(0.12, 0.13, 0.16), "dark": Color(0.03, 0.03, 0.04), "trim": Color(0.6, 0.8, 1.0), "enamel_amount": 0.4, "trim_glow": 2.2, "metallic": 0.8, "patina": 0.2, "plates": 0.4, "soot": 0.6},
+	# Orrery: lead and indigo with a violet gravity glow.
+	"mantlet": {"light": Color(0.4, 0.38, 0.5), "mid": Color(0.13, 0.1, 0.16), "dark": Color(0.03, 0.02, 0.04), "trim": Color(0.7, 0.5, 1.0), "enamel_amount": 0.6, "trim_glow": 1.6, "metallic": 0.7, "patina": 0.25, "plates": 0.6, "soot": 0.5},
+	# Censer: tarnished brass and a sickly green glow.
+	"hex": {"light": Color(0.5, 0.45, 0.3), "mid": Color(0.16, 0.13, 0.08), "dark": Color(0.04, 0.03, 0.02), "trim": Color(0.6, 1.0, 0.5), "enamel_amount": 0.45, "trim_glow": 1.8, "metallic": 0.75, "patina": 0.4, "plates": 0.4, "soot": 0.7},
 	"clockwork": {"light": Color(0.82, 0.62, 0.3), "mid": Color(0.32, 0.18, 0.1), "dark": Color(0.07, 0.04, 0.02), "trim": Color(1.0, 0.8, 0.35), "enamel_amount": 0.35, "trim_glow": 1.8, "metallic": 0.95, "patina": 0.15, "plates": 0.2, "soot": 0.2},
 }
 
@@ -386,6 +392,12 @@ static func build(hero) -> Array:
 			_clockwork(hero, parts, k)
 		"forge":
 			_forge(hero, parts, k)
+		"coil":
+			_coil(hero, parts, k)
+		"mantlet":
+			_mantlet(hero, parts, k)
+		"hex":
+			_hex(hero, parts, k)
 		"tracker":
 			_tracker(hero, parts, k)
 	for p in parts:
@@ -1163,6 +1175,56 @@ static func _foundry(hero, parts: Array, k: Dictionary) -> void:
 	for j in 3:
 		Steam.box(hs, Vector3(0.7, 0.05, 0.05), Vector3(0, -0.2 + j * 0.2, 0.14), k.hot)
 	_add(parts, hs, "Chest", Vector3(0.1, 0.15, 0.6))
+
+
+
+# COIL — leyden frame: twin tesla coils on the shoulders with a glass capacitor between them.
+static func _coil(hero, parts: Array, k: Dictionary) -> void:
+	for side in [-1.0, 1.0]:
+		var cl := _part(hero)
+		Steam.cyl(cl, 0.16, 1.5, Vector3(0, 0.75, 0), k.dark, 10)
+		for y in 4:
+			Steam.band(cl, 0.3, Vector3(0, 0.25 + y * 0.32, 0), k.copper, 0.05)
+		var tip := Steam.sphere(cl, 0.16, Vector3(0, 1.6, 0), k.glow)
+		Steam.box(cl, Vector3(0.5, 0.12, 0.5), Vector3(0, -0.05, 0), k.iron)
+		_add(parts, cl, "Chest", Vector3(side * 0.7, 0.9, 0.0), Basis(), {"anim": [_anim(tip, "flicker", {"amp": 0.5, "speed": 22.0})]})
+	var cap := _part(hero)
+	Steam.sphere(cap, 0.42, Vector3(0, 0.5, 0), k.glow)
+	Steam.band(cap, 0.46, Vector3(0, 0.5, 0), k.brass, 0.06)
+	Steam.cyl(cap, 0.1, 0.5, Vector3(0, 0.95, 0), k.brass, 8)
+	_add(parts, cap, "Chest", Vector3(0.0, 0.3, -0.7))
+
+
+# MANTLET — orrery frame: two counter-spinning rings around a violet core, and a heavy gravity gun.
+static func _mantlet(hero, parts: Array, k: Dictionary) -> void:
+	var core := _part(hero)
+	var orb := Steam.sphere(core, 0.3, Vector3.ZERO, k.glow)
+	for i in 2:
+		var ring := Node3D.new()
+		core.add_child(ring)
+		Steam.band(ring, 0.85 + i * 0.25, Vector3.ZERO, k.brass, 0.06)
+		ring.rotation.x = PI * 0.5 + i * 0.4
+	_add(parts, core, "Chest", Vector3(0.0, 0.4, 0.3), Basis(), {"spin": orb})
+	var gun := _part(hero)
+	_cyl_z(gun, 0.28, 1.6, Vector3(0, 0, 0.6), k.iron, 12)
+	_cyl_z(gun, 0.4, 0.5, Vector3(0, 0, 1.5), k.brass, 12, 0.2)
+	Steam.sphere(gun, 0.2, Vector3(0, 0, 1.8), k.glow)
+	_add(parts, gun, "Chest", Vector3(-0.9, 0.1, 0.2), Basis(Vector3.RIGHT, -0.1))
+
+
+# HEX — censer frame: a hanging brass censer trailing green smoke and rune plates on the chest.
+static func _hex(hero, parts: Array, k: Dictionary) -> void:
+	var cn := _part(hero)
+	Steam.cyl(cn, 0.05, 0.8, Vector3(0, 0.4, 0), k.brass, 6)
+	Steam.sphere(cn, 0.32, Vector3(0, -0.1, 0), k.dark)
+	Steam.band(cn, 0.34, Vector3(0, 0.05, 0), k.brass, 0.06)
+	var ember := Steam.sphere(cn, 0.12, Vector3(0, -0.1, 0), k.glow)
+	_add(parts, cn, "Chest", Vector3(0.5, -0.2, 0.4), Basis(), {"anim": [_anim(ember, "flicker", {"amp": 0.4, "speed": 9.0})]})
+	var pl := _part(hero)
+	for i in 3:
+		Steam.box(pl, Vector3(0.5, 0.7, 0.06), Vector3(-0.6 + i * 0.6, 0, 0), k.enamel)
+		Steam.box(pl, Vector3(0.3, 0.3, 0.04), Vector3(-0.6 + i * 0.6, 0, 0.05), k.glow)
+	_add(parts, pl, "Chest", Vector3(0.0, 0.1, 0.6))
 
 
 # SLEDGE — forge frame: a huge sledgehammer carried at the right shoulder (glowing face, banded

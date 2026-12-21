@@ -670,11 +670,11 @@ func show_hero_select() -> void:
 	select_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(select_screen)
 	var v := VBoxContainer.new()
-	_anchor(v, Control.PRESET_CENTER, Vector2(-830, -500))
+	_anchor(v, Control.PRESET_CENTER, Vector2(-830, -520))
 	v.custom_minimum_size = Vector2(1660, 0)
 	v.add_theme_constant_override("separation", 14)
 	select_screen.add_child(v)
-	var t := _label(v, "IRONFALL", 72, C_GOLD)
+	var t := _label(v, "IRONFALL", 58, C_GOLD)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var st := _label(v, "5v5 · three old tramways through a shattered steam city · choose your engine", 20, C_DIM)
 	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -691,7 +691,7 @@ func show_hero_select() -> void:
 	var compact := cols >= 5
 	h.columns = cols
 	h.add_theme_constant_override("h_separation", 10 if cols == 6 else 16)
-	h.add_theme_constant_override("v_separation", 16)
+	h.add_theme_constant_override("v_separation", 8)
 	var hc := CenterContainer.new()
 	v.add_child(hc)
 	hc.add_child(h)
@@ -700,7 +700,7 @@ func show_hero_select() -> void:
 		var card := _panel(h)
 		card.custom_minimum_size = Vector2(272, 210) if cols == 6 else (Vector2(308, 210) if cols == 5 else Vector2(400, 248))
 		var cv := VBoxContainer.new()
-		cv.add_theme_constant_override("separation", 4)
+		cv.add_theme_constant_override("separation", 2)
 		card.add_child(cv)
 		var nh := HBoxContainer.new()
 		cv.add_child(nh)
@@ -719,11 +719,12 @@ func show_hero_select() -> void:
 		for s in ["Q", "W", "E", "R"]:
 			var a: Dictionary = spec.abilities[s]
 			txt += "[color=#%s]%s[/color]  %s\n" % [SLOT_COLORS[s].to_html(false), s, a.name]
-		txt += "\n[color=#8a8f99]Hardpoints: %s[/color]" % ", ".join(D.FRAMES[spec.frame].families)
+		if D.HERO_ORDER.size() <= 18:
+			txt += "\n[color=#8a8f99]Hardpoints: %s[/color]" % ", ".join(D.FRAMES[spec.frame].families)
 		desc.text = txt
 		cv.add_child(desc)
 		var hid: String = id
-		_button(cv, "DEPLOY", func(): _pick(hid), 20).custom_minimum_size = Vector2(0, 40)
+		_button(cv, "DEPLOY", func(): _pick(hid), 18).custom_minimum_size = Vector2(0, 32)
 	var hint := _label(v, "Right-click move/attack · Q W E R abilities (Ctrl+key to level) · 4 ward · P shop in base · B recall · Y camera lock", 15, C_DIM)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 

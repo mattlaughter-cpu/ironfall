@@ -402,8 +402,8 @@ func _sim_report() -> void:
 # Setup
 # ---------------------------------------------------------------------------------------------
 
-const HERO_POOLS := {"top": ["vanguard", "ironclad", "dozer", "hound", "ronin", "lodestone", "bellows", "rattler", "sledge"], "jungle": ["razor", "hound", "ronin", "dozer", "sledge"], "mid": ["tesla", "zephyr", "deadeye", "bellows", "icebox", "chrono", "tinker"], "bot": ["longbow", "deadeye", "rattler"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone", "icebox", "tinker"]}
-const HERO_ROLE := {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "dozer": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid", "icebox": "mid", "rattler": "bot", "tinker": "support", "chrono": "mid", "sledge": "top"}
+const HERO_POOLS := {"top": ["vanguard", "ironclad", "dozer", "hound", "ronin", "lodestone", "bellows", "rattler", "sledge"], "jungle": ["razor", "hound", "ronin", "dozer", "sledge"], "mid": ["tesla", "zephyr", "deadeye", "bellows", "icebox", "chrono", "tinker", "coil", "mantlet", "hex"], "bot": ["longbow", "deadeye", "rattler"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone", "icebox", "tinker"]}
+const HERO_ROLE := {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "dozer": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid", "icebox": "mid", "rattler": "bot", "tinker": "support", "chrono": "mid", "sledge": "top", "coil": "mid", "mantlet": "mid", "hex": "mid"}
 
 
 func start_match(hero_id: String) -> void:
@@ -1105,6 +1105,8 @@ func deal_damage(src, dst, amount: float, dtype: int, is_ability: bool) -> void:
 	var dmg := amount
 	if src != null and is_instance_valid(src) and src.kind == Unit.Kind.HERO and src.buffs.has("colossus"):
 		dmg *= 1.2
+	if src != null and is_instance_valid(src) and src.kind == Unit.Kind.HERO and src.buffs.has("turret_mode"):
+		dmg *= float(src.buffs.turret_mode.amp)
 	# Junglers carry a salvage rig: bonus damage to monsters and reduced damage taken from them.
 	if dst.kind == Unit.Kind.CAMP and src != null and is_instance_valid(src) and src.kind == Unit.Kind.HERO and src.role == "jungle":
 		dmg *= 1.6

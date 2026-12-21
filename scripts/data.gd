@@ -382,9 +382,67 @@ const HEROES := {
 				"desc": "A giant clock face winds up on the ground, then time stops: every enemy inside is frozen. When the clock starts again, all the damage lands at once."},
 		},
 	},
+
+	# Lightning caster: chain arcs and a stunning EMP pulse.
+	"coil": {
+		"name": "COIL", "title": "Leyden Frame", "model": "George", "frame": "coil",
+		"role": "Magic caster · mid", "melee": false,
+		"hp": 540.0, "hp_lvl": 86.0, "ad": 50.0, "ad_lvl": 2.8, "armor": 21.0, "armor_lvl": 3.0,
+		"as": 0.62, "as_lvl": 0.012, "range": 11.0, "speed": 9.2, "regen": 2.3,
+		"energy": 400.0, "energy_lvl": 60.0, "scale": 0.78,
+		"anim_attack": "Shoot", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Arc Leap", "kind": "chain", "cd": [9, 8, 7, 6, 5], "cost": 55, "dmg": [60, 90, 120, 150, 180], "ap_ratio": 0.55, "range": 15.0, "bounces": 3, "bounce_range": 9.0,
+				"desc": "Lightning strikes the target and leaps to two more enemies."},
+			"W": {"name": "EMP Pulse", "kind": "nova", "cd": [15, 14, 13, 12, 11], "cost": 70, "dmg": [70, 110, 150, 190, 230], "ap_ratio": 0.45, "radius": 6.5, "stun": [0.8, 0.9, 1.0, 1.1, 1.2],
+				"desc": "A burst of dead current. Stuns every mech it catches."},
+			"E": {"name": "Arc Step", "kind": "blink", "cd": [16, 14.5, 13, 11.5, 10], "cost": 55, "range": 12.0,
+				"desc": "Rides an arc to the cursor."},
+			"R": {"name": "Storm Cage", "kind": "chain", "cd": [100, 85, 70], "cost": 100, "dmg": [180, 290, 400], "ap_ratio": 0.8, "range": 22.0, "bounces": 6, "bounce_range": 13.0,
+				"desc": "A cage of lightning that leaps between up to six enemies."},
+		},
+	},
+	# Gravity artillery: braces into the ground and hits far harder while it cannot move.
+	"mantlet": {
+		"name": "MANTLET", "title": "Siege Orrery", "model": "Stan", "frame": "mantlet",
+		"role": "Magic artillery · mid", "melee": false,
+		"hp": 640.0, "hp_lvl": 100.0, "ad": 52.0, "ad_lvl": 3.0, "armor": 28.0, "armor_lvl": 3.8,
+		"as": 0.60, "as_lvl": 0.012, "range": 13.0, "speed": 7.6, "regen": 2.8,
+		"energy": 360.0, "energy_lvl": 50.0, "scale": 0.9,
+		"anim_attack": "Shoot", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Grav Bolt", "kind": "skillshot", "cd": [7, 6.5, 6, 5.5, 5], "cost": 50, "dmg": [90, 135, 180, 225, 270], "ap_ratio": 0.7, "range": 26.0, "width": 2.0, "speed": 40.0, "pierce": false, "explode": 3.2,
+				"desc": "A compressed ball of gravity that crushes the first enemy hit and everything beside it."},
+			"W": {"name": "Turret Lock", "kind": "turret_lock", "cd": [20, 18, 16, 15, 14], "cost": 40, "duration": 6.0, "amp": [1.5, 1.6, 1.7, 1.8, 2.0],
+				"desc": "Braces into the street. Rooted in place, but everything it fires hits far harder for six seconds."},
+			"E": {"name": "Gravity Well", "kind": "field", "cd": [13, 12, 11, 10, 9], "cost": 65, "dmg": [30, 45, 60, 75, 90], "ap_ratio": 0.25, "range": 20.0, "radius": 6.5, "duration": 3.5, "slow": 0.55,
+				"desc": "A well of heavy air. Enemies inside are dragged slow and crushed."},
+			"R": {"name": "Singularity", "kind": "gravity", "cd": [105, 90, 75], "cost": 110, "dmg": [260, 400, 540], "ap_ratio": 1.0, "radius": [9.0, 10.0, 11.0], "root": [1.2, 1.4, 1.6],
+				"desc": "Hauls every enemy into point-blank range and crushes them. Devastating while Turret Lock is engaged."},
+		},
+	},
+	# Curse caster: zones of bad air that grind enemies down.
+	"hex": {
+		"name": "HEX", "title": "Censer Frame", "model": "Leela", "frame": "hex",
+		"role": "Magic caster · mid", "melee": false,
+		"hp": 560.0, "hp_lvl": 88.0, "ad": 50.0, "ad_lvl": 2.9, "armor": 22.0, "armor_lvl": 3.2,
+		"as": 0.64, "as_lvl": 0.014, "range": 12.0, "speed": 9.0, "regen": 2.4,
+		"energy": 390.0, "energy_lvl": 55.0, "scale": 0.8,
+		"anim_attack": "Shoot", "anim_run": "Run",
+		"abilities": {
+			"Q": {"name": "Hex Bolt", "kind": "skillshot", "cd": [6, 5.5, 5, 4.5, 4], "cost": 50, "dmg": [85, 130, 175, 220, 265], "ap_ratio": 0.75, "range": 26.0, "width": 1.8, "speed": 46.0, "pierce": false, "explode": 2.8,
+				"desc": "A bolt of cursed vapour that bursts on the first enemy."},
+			"W": {"name": "Warding Sign", "kind": "shield", "cd": [14, 13, 12, 11, 10], "cost": 55, "shield": [110, 160, 210, 260, 320], "duration": 3.5,
+				"desc": "A brass sign traced in the air. Absorbs a chunk of damage."},
+			"E": {"name": "Slip", "kind": "blink", "cd": [15, 13.5, 12, 11, 10], "cost": 50, "range": 12.0,
+				"desc": "Steps out of its own smoke to the cursor."},
+			"R": {"name": "Cursed Acre", "kind": "field", "cd": [95, 80, 65], "cost": 100, "dmg": [45, 70, 95], "ap_ratio": 0.3, "range": 22.0, "radius": [7.0, 8.0, 9.0], "duration": 5.0, "slow": 0.45,
+				"desc": "Poisons a wide stretch of street. Enemies caught in it are slowed and ground down for five seconds."},
+		},
+	},
 }
 
-const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "dozer", "zephyr", "deadeye", "hound", "ronin", "salve", "lodestone", "bellows", "icebox", "rattler", "tinker", "chrono", "sledge"]
+const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "dozer", "zephyr", "deadeye", "hound", "ronin", "salve", "lodestone", "bellows", "icebox", "rattler", "tinker", "chrono", "sledge", "coil", "mantlet", "hex"]
 
 ## Platform frames decide which upgrade lines can be mounted. Hybrid frames take two families.
 const FRAMES := {
@@ -404,6 +462,9 @@ const FRAMES := {
 	"gunner":    {"name": "Gunner platform",    "families": ["ballistic", "servo", "plating", "core", "aux"]},
 	"engineer":  {"name": "Engineer platform",  "families": ["energy", "ballistic", "plating", "core", "aux"]},
 	"forge":     {"name": "Forge platform",     "families": ["plating", "melee", "servo", "core", "aux"]},
+	"coil":     {"name": "Leyden platform",   "families": ["energy", "mobility", "core", "servo", "aux"]},
+	"mantlet":  {"name": "Orrery platform",   "families": ["energy", "plating", "core", "ballistic", "aux"]},
+	"hex":      {"name": "Censer platform",   "families": ["energy", "mobility", "core", "mend", "aux"]},
 	"clockwork": {"name": "Clockwork platform", "families": ["energy", "mobility", "servo", "core", "aux"]},
 }
 
@@ -502,6 +563,9 @@ const RECOMMENDED := {
 	"tinker": ["energy1", "plate1", "energy2c", "ball1", "core2", "energy3c"],
 	"chrono": ["energy1", "mob1", "energy2c", "mob2", "core2", "energy3c"],
 	"sledge": ["plate1", "melee1", "plate2c", "melee2d", "core2b", "melee3d"],
+	"coil": ["energy1", "mob1", "energy2c", "mob2", "core2", "energy3c"],
+	"mantlet": ["energy1", "plate1", "energy2c", "plate2", "core2", "energy3c"],
+	"hex": ["energy1", "mob1", "energy2c", "mob2", "core2", "energy3c"],
 	"ironclad": ["plate1", "ball1", "plate2b", "ball2b", "core2b"],
 	"dozer": ["plate1", "melee1", "plate2c", "melee2d", "core2b", "melee3d"],
 	"zephyr": ["energy1", "mob1", "energy2c", "mob2", "energy3c"],

@@ -383,6 +383,17 @@ func gravity_well(pos: Vector3, radius: float, col: Color, dur: float) -> void:
 	_burst(pos + Vector3(0, 0.5, 0), _spark_mesh, 20, dur, Vector2(1, 2), 180, col.lightened(0.3), Color(col.r, col.g, col.b, 0), Vector2(0.4, 0.9), Vector3(0, 1, 0), radius * 0.4)
 
 
+## Turret lock: a heavy gear ring bolted to the cobbles and steam venting from the braced feet.
+func turret_brace(hero, dur: float, col: Color) -> void:
+	var pos: Vector3 = hero.global_position
+	var r := _gear_ring(pos, 3.4, Color(col.r, col.g, col.b, 0.9), 0.26, 0.14)
+	_life(r, dur)
+	var r2 := _gear_ring(pos, 2.0, Color(col.r, col.g, col.b, 0.6), 0.12, 0.0)
+	_life(r2, dur)
+	_burst(pos + Vector3(0, 0.4, 0), _smoke_mesh, 14, dur, Vector2(0.5, 1.5), 40, Color(0.8, 0.8, 0.85, 0.5), Color(0.7, 0.7, 0.75, 0), Vector2(0.5, 1.0), Vector3(0, 1.5, 0), 0.4)
+	_flash_light(pos + Vector3(0, 1.0, 0), col, 3.0, 6.0, minf(dur, 1.0))
+
+
 func heal_bloom(unit, col: Color) -> void:
 	var p: Vector3 = unit.global_position + Vector3(0, 0.4, 0)
 	_ring_expand(p, 2.4, Color(col.r, col.g, col.b, 0.8), 0.14, 0.08, 0.5)
