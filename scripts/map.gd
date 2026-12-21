@@ -59,6 +59,7 @@ func build(seed_value: int = 1337) -> void:
 	static_root.name = "Static"
 	nav_region.add_child(static_root)
 	_ground()
+	_island()
 	_roads()
 	_canal()
 	_bases()
@@ -728,10 +729,69 @@ func add_box_collider(center: Vector3, size: Vector3, yaw: float = 0.0) -> void:
 # Ground, roads, canal, bases
 # ---------------------------------------------------------------------------------------------
 
+
+## The battlefield is a rock slab in the sky: a rim, a rough underside and foundations hanging off it.
+func _island() -> void:
+	var rock := Steam.metal(Color(0.16, 0.14, 0.12), 0.0, 0.92, 0.0, 0.0)
+	var iron := Steam.iron(1.0)
+	var slab := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 132.0
+	cyl.bottom_radius = 104.0
+	cyl.height = 16.0
+	cyl.radial_segments = 48
+	slab.mesh = cyl
+	slab.material_override = rock
+	slab.position = Vector3(0, -9.5, 0)
+	slab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(slab)
+	var rng_i := RandomNumberGenerator.new()
+	rng_i.seed = 4242
+	for i in 36:
+		var a := TAU * float(i) / 36.0
+		var hang := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		var h := rng_i.randf_range(4.0, 14.0)
+		box.size = Vector3(rng_i.randf_range(3.0, 7.0), h, rng_i.randf_range(3.0, 6.0))
+		hang.mesh = box
+		hang.material_override = rock if i % 3 != 0 else iron
+		var r := rng_i.randf_range(112.0, 126.0)
+		hang.position = Vector3(cos(a) * r, -2.0 - h * 0.5, sin(a) * r)
+		hang.rotation.y = a
+		add_child(hang)
+		if i % 4 == 0:
+			Steam.steam(self, hang.position + Vector3(0, h * 0.35, 0), 0.8, 0.6, Vector3(0, 1.2, 0))
+	# A bank of cloud under the slab, so the fly-in reads as open sky below the city.
+	var cloud := GPUParticles3D.new()
+	cloud.amount = 80
+	cloud.lifetime = 16.0
+	cloud.preprocess = 16.0
+	cloud.visibility_aabb = AABB(Vector3(-160, -40, -160), Vector3(320, 50, 320))
+	cloud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(120, 4, 120)
+	pm.gravity = Vector3(0.4, 0, 0.15)
+	pm.scale_min = 4.0
+	pm.scale_max = 9.0
+	cloud.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(6, 3)
+	var qm := StandardMaterial3D.new()
+	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	qm.albedo_color = Color(0.75, 0.78, 0.82, 0.35)
+	q.material = qm
+	cloud.draw_pass_1 = q
+	cloud.position = Vector3(0, -22, 0)
+	add_child(cloud)
+
+
 func _ground() -> void:
 	var mi := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(460, 460)
+	plane.size = Vector2(248, 248)
 	plane.subdivide_width = 1
 	plane.subdivide_depth = 1
 	mi.mesh = plane
@@ -1085,6 +1145,13 @@ func _canal() -> void:
 	Tex.apply(m, "mud", "brown_mud_rocks_01")
 	Tex.apply(m, "grit", "concrete_debris")
 	_canal_strip(13.6, 0.025, m)
+	# Dark river down the channel. Visual only, so the bed stays walkable beside it.
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(0.04, 0.055, 0.07)
+	water.roughness = 0.16
+	water.metallic = 0.55
+	var ribbon := _canal_strip(6.2, 0.08, water)
+	ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Keep the shared map rng sequence identical to the old wall builder so the rest of the
 	# procedural layout (ruins, camps, props) doesn't shift.
 	var t := -135.0
@@ -1420,7 +1487,7 @@ func _ruins() -> void:
 	# Leftover wall cells become rubble mounds so walls stay continuous.
 	for gy in GRID_N:
 		for gx in GRID_N:
-			if _occ[gy * GRID_N + gx] == 1:
+			if _occ[gy * GRID_N + gx] == 1 and rng.randf() < 0.18:
 				_rubble_mound(Vector2i(gx, gy))
 	_flush_mounds()
 	print("mounds: ", _mound_xfs.size())
@@ -1636,8 +1703,11 @@ func _try_ruin(p: Vector2) -> void:
 		path = "res://assets/city/commercial/%s.glb" % COMMERCIAL[rng.randi() % COMMERCIAL.size()]
 	else:
 		path = "res://assets/city/industrial/%s.glb" % INDUSTRIAL[rng.randi() % INDUSTRIAL.size()]
-	var sc := BUILDING_SCALE * rng.randf_range(0.85, 1.1)
 	var aabb := _model_aabb(path)
+	if aabb.size.y < 0.3:
+		return
+	# One storey, whole, so the camera looks over them. Tall shells sliced short just read as rubble.
+	var sc := rng.randf_range(3.2, 4.6) / aabb.size.y
 	var r := Vector2(aabb.size.x, aabb.size.z).length() * 0.5 * sc
 	var yaw_i := rng.randi() % 4
 	var hx := aabb.size.x * 0.5 * sc
@@ -1652,10 +1722,8 @@ func _try_ruin(p: Vector2) -> void:
 	_mark(p, hx * 0.8, hz * 0.8)
 	_placed.append({"p": p, "r": r})
 	var yaw := yaw_i * PI * 0.5 + rng.randf_range(-0.03, 0.03)
-	var cut := rng.randf_range(2.5, 7.0)
-	if rng.randf() < 0.06 and aabb.size.y * sc < 10.0:
-		cut = 1000.0
-	var res := place_ruin(path, Vector3(p.x, 0, p.y), yaw, sc, rng.randf_range(0.55, 0.9), rng.randf_range(0.3, 0.8), cut)
+	var cut := 1000.0
+	var res := place_ruin(path, Vector3(p.x, 0, p.y), yaw, sc, rng.randf_range(0.02, 0.16), rng.randf_range(0.05, 0.2), cut)
 	var node: Node3D = res[0]
 	var size: Vector3 = aabb.size * sc
 	var center := node.transform * aabb.get_center()
@@ -1674,8 +1742,14 @@ func _try_ruin(p: Vector2) -> void:
 		fill.rotation = Vector3(rng.randf_range(-0.05, 0.05), yaw, rng.randf_range(-0.05, 0.05))
 		static_root.add_child(fill)
 	_rubble_points.append({"pos": Vector3(p.x, 0, p.y), "r": maxf(size.x, size.z) * 0.6})
-	if cut < 900.0 and rng.randf() < 0.18:
-		_fire_spots.append(Vector3(center.x + rng.randf_range(-2, 2), minf(cut, size.y) * 0.8, center.z + rng.randf_range(-2, 2)))
+	if rng.randf() < 0.35:
+		var glow := OmniLight3D.new()
+		glow.light_color = Color(1.0, 0.62, 0.28)
+		glow.light_energy = 2.2
+		glow.omni_range = 6.5
+		glow.shadow_enabled = false
+		glow.position = Vector3(p.x, 2.4, p.y)
+		add_child(glow)
 
 
 func _skyline() -> void:
@@ -1687,21 +1761,21 @@ func _skyline() -> void:
 		var z := -176.0
 		while z <= 176.0:
 			var m := maxf(absf(x), absf(z))
-			if m > 120.0:
+			if m > 108.0:
 				var p := Vector3(x + rng.randf_range(-2, 2), 0, z + rng.randf_range(-2, 2))
 				var grand := district(Vector2(p.x, p.z) * 0.72)
-				var far := m > 150.0
+				var far := m > 140.0
 				var roll := rng.randf()
 				var yaw := (rng.randi() % 4) * PI * 0.5
 				if roll < 0.06:
-					Vic.gothic_spire(self, p, rng.randf_range(14.0, 24.0) * (1.3 if far else 1.0), rng)
+					Vic.gothic_spire(self, p, rng.randf_range(18.0, 32.0) * (1.35 if far else 1.0), rng)
 				elif roll < 0.1 and grand < 0.5:
 					Vic.smokestack(self, p, rng.randf_range(20.0, 32.0), 1.4)
 				elif roll < 0.12 and towers < 6:
 					towers += 1
 					Vic.clock_tower(self, p, rng.randf_range(14.0, 20.0), anim, grand)
 				else:
-					var h := rng.randf_range(7.0, 13.0) * (1.4 if far else 1.0)
+					var h := rng.randf_range(10.0, 18.0) * (1.5 if far else 1.05)
 					Vic.rowhouse(self, p, yaw, rng.randf_range(10.0, 14.0), rng.randf_range(8.0, 12.0), h, grand, rng)
 			z += 14.0
 		x += 14.0

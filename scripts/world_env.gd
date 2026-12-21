@@ -9,17 +9,17 @@ static func build(parent: Node) -> DirectionalLight3D:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.06, 0.07, 0.1)
-	sm.sky_horizon_color = Color(0.58, 0.4, 0.24)
+	sm.sky_top_color = Color(0.02, 0.025, 0.04)
+	sm.sky_horizon_color = Color(0.22, 0.16, 0.12)
 	sm.ground_bottom_color = Color(0.03, 0.03, 0.035)
 	sm.ground_horizon_color = Color(0.34, 0.22, 0.12)
 	sm.sun_angle_max = 20.0
-	sm.sky_energy_multiplier = 0.8
+	sm.sky_energy_multiplier = 0.45
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.75
+	env.ambient_light_energy = 0.32
 	env.ambient_light_sky_contribution = 0.85
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
@@ -43,8 +43,8 @@ static func build(parent: Node) -> DirectionalLight3D:
 	env.set_glow_level(3, 0.8)
 	env.set_glow_level(4, 0.5)
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.0045
-	env.volumetric_fog_albedo = Color(0.62, 0.58, 0.55)
+	env.volumetric_fog_density = 0.008
+	env.volumetric_fog_albedo = Color(0.28, 0.26, 0.24)
 	env.volumetric_fog_emission = Color(0.012, 0.012, 0.016)
 	env.volumetric_fog_emission_energy = 1.0
 	env.volumetric_fog_anisotropy = 0.5
@@ -79,7 +79,7 @@ static func build(parent: Node) -> DirectionalLight3D:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.light_color = Color(1.0, 0.64, 0.32)
-	sun.light_energy = 0.8
+	sun.light_energy = 0.28
 	sun.rotation_degrees = Vector3(-24, -30, 0)
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
@@ -92,7 +92,7 @@ static func build(parent: Node) -> DirectionalLight3D:
 	var moon := DirectionalLight3D.new()
 	moon.name = "Moon"
 	moon.light_color = Color(0.58, 0.68, 0.9)
-	moon.light_energy = 0.75
+	moon.light_energy = 0.18
 	moon.rotation_degrees = Vector3(-60, 150, 0)
 	moon.shadow_enabled = false
 	moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY

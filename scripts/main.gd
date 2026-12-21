@@ -477,6 +477,7 @@ func begin_roster(roster: Array, my_peer: int) -> void:
 		lobby_ui = null
 	cam.follow = player
 	cam.locked = bool(controls.settings.cam_lock)
+	cam.begin_flyin(player.global_position)
 	hud.on_match_started()
 	controls.apply()
 	fog.enable(player.team)

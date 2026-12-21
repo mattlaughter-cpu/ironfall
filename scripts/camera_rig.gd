@@ -106,6 +106,19 @@ func add_shake(a: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _fly >= 0.0:
+		_fly += delta
+		var k := smoothstep(0.0, 5.4, _fly)
+		var look := Vector3.ZERO.lerp(_fly_to, k)
+		var pitch := deg_to_rad(lerpf(32.0, float(pitch_deg), k))
+		var d := lerpf(168.0, DIST * zoom, k)
+		var pos := look + Vector3(0, sin(pitch) * d, cos(pitch) * d)
+		camera.global_position = pos
+		camera.look_at(look, Vector3.UP)
+		focus = look
+		if _fly >= 5.4:
+			_fly = -1.0
+		return
 	if _atmos:
 		_atmos.global_position = focus
 	var vp := get_viewport()
@@ -148,6 +161,20 @@ func _update_cutaway() -> void:
 
 var pitch_deg := PITCH_DEG   # debug staging (--campitch) lowers it for close-up model shots
 var lift := 0.0              # raises the look-at point (low-angle shots aim at the chest, not the feet)
+var _fly := -1.0
+var _fly_to := Vector3.ZERO
+
+## Sweep from a high view of the whole city down to the player's spawn. Skipped for screenshots and bots.
+func begin_flyin(target: Vector3) -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--out") or a.begins_with("--sim") or a == "--botplayer" or a.begins_with("--shot"):
+			return
+	if DisplayServer.get_name() == "headless":
+		return
+	_fly = 0.0
+	_fly_to = Vector3(target.x, 0, target.z)
+	locked = true
+
 
 func _apply(delta: float) -> void:
 	var pitch := deg_to_rad(pitch_deg)
