@@ -85,7 +85,7 @@ func _ready() -> void:
 	add_child(ambience)
 	announcer = AudioStreamPlayer.new()
 	announcer.bus = "Master"
-	announcer.volume_db = -1.0
+	announcer.volume_db = -6.0
 	add_child(announcer)
 	get_tree().node_added.connect(_on_node_added)
 
