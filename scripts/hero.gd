@@ -812,7 +812,8 @@ func _add_greebles() -> void:
 			cog.rotation.z = PI * 0.5
 			gear.add_child(cog)
 			Steam.cyl(gear, 0.16, 0.24, Vector3.ZERO, dark, 8).rotation.z = PI * 0.5
-			parts.append({"node": gear, "bone": "LowerLeg." + side, "offset": Vector3(sgn * 0.05, 0.5, 0.0), "basis": Basis(), "spin": cog, "kscale": 1.5})
+			var gk := 0.32 if _slim < 0.95 else 1.5
+			parts.append({"node": gear, "bone": "LowerLeg." + side, "offset": Vector3(sgn * 0.05, 0.5, 0.0), "basis": Basis(), "spin": cog, "kscale": gk})
 		# Hip vent: a small jet of steam at the top of the thigh.
 		if _bone("UpperLeg." + side) >= 0:
 			var vent := Node3D.new()
@@ -837,11 +838,15 @@ func _add_greebles() -> void:
 			parts.append({"node": foot, "bone": "Foot." + side, "offset": Vector3(0.0, -0.9 if sc > 1.0 else -0.35, 0.35 if sc > 1.0 else 0.05), "basis": Basis(), "flame": flame, "kscale": 2.2 if sc > 1.0 else 1.3})
 		elif boots:
 			# A chunky iron boot: sole plate, toe cap, heel and an ankle cuff, big enough to hide the toe.
-			Steam.box(foot, Vector3(0.85, 0.16, 1.5), Vector3(0, 0.0, 0.25), iron)
-			Steam.box(foot, Vector3(0.78, 0.42, 0.65), Vector3(0, 0.26, 0.62), dark)
-			Steam.box(foot, Vector3(0.8, 0.5, 0.6), Vector3(0, 0.3, -0.35), iron)
-			Steam.band(foot, 0.46, Vector3(0, 0.62, -0.2), brass, 0.09)
-			parts.append({"node": foot, "bone": "Foot." + side, "offset": Vector3(0.0, -0.42, 0.1), "basis": Basis(), "kscale": 1.4})
+			# Slender frames (Sledge) wear a smaller last so the boot matches the narrowed leg.
+			var fit := _slim < 0.95
+			var bw := 0.62 if fit else 0.85
+			var bl := 1.05 if fit else 1.5
+			Steam.box(foot, Vector3(bw, 0.14, bl), Vector3(0, 0.0, 0.16 if fit else 0.25), iron)
+			Steam.box(foot, Vector3(bw * 0.9, 0.36, 0.48), Vector3(0, 0.22, 0.42), dark)
+			Steam.box(foot, Vector3(bw * 0.92, 0.4, 0.42), Vector3(0, 0.24, -0.28), iron)
+			Steam.band(foot, 0.32 if fit else 0.46, Vector3(0, 0.5, -0.16), brass, 0.07)
+			parts.append({"node": foot, "bone": "Foot." + side, "offset": Vector3(0.0, -0.1 if fit else -0.42, 0.04 if fit else 0.1), "basis": Basis(), "kscale": 0.34 if fit else 1.4})
 
 
 func _cog(r: float, thick: float, teeth: int) -> ArrayMesh:
