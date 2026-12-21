@@ -561,6 +561,8 @@ func fill_camp(rec: Dictionary, ids: Array) -> void:
 # ---------------------------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	if paused:
+		return
 	if net.is_client():
 		_client_process(delta)
 		return
@@ -818,8 +820,6 @@ func _process(delta: float) -> void:
 		if time >= _simtest:
 			_sim_report()
 			get_tree().quit()
-	if paused:
-		return
 	_rebuild_grid()
 	_waves(delta)
 	_camp_respawns(delta)
@@ -1995,15 +1995,23 @@ func pick_unit(screen: Vector2):
 
 
 func toggle_pause() -> void:
-	if not started or over or net.is_online():
+	if not started or over or net.active():
 		return
 	paused = not paused
 	get_tree().paused = paused
+	# This node reads the keyboard. If the tree pause froze it too, Esc could never unpause.
+	process_mode = Node.PROCESS_MODE_ALWAYS if paused else Node.PROCESS_MODE_INHERIT
 	if hud:
 		hud.set_paused(paused)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if paused:
+		# Only Esc does anything while paused: it resumes.
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
+			toggle_pause()
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F1 and controls:
 		controls.toggle()
 		get_viewport().set_input_as_handled()
@@ -2059,7 +2067,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif not wards.strike_near(player):
 					hud.toast("No enemy ward in reach")
 			KEY_ESCAPE:
-				if not net.is_online() and started and not over and not ward_aim and aiming_slot == "" and not hud.shop.visible:
+				if not net.active() and started and not over and not ward_aim and aiming_slot == "" and not hud.shop.visible:
 					toggle_pause()
 					get_viewport().set_input_as_handled()
 					return
