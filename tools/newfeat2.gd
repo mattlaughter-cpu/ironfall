@@ -142,5 +142,29 @@ func _init() -> void:
 	p.energy = 500.0
 	var cast_ok: bool = p.cast("R", Vector3(150, 0, -150))
 	check("Warp Slam refuses without a ward near the cursor", not cast_ok or p.energy >= 499.0, "ok=%s energy=%.0f" % [str(cast_ok), p.energy])
+	# --- Ground Pound snare ---
+	p.global_position = Vector3(-60, 0, 60)
+	p.energy = 9999.0
+	p.ranks["E"] = 1
+	e.global_position = Vector3(-57, 0, 57)
+	e.stop()
+	await wait(0.4)
+	var sp0: float = e.speed_now()
+	p.cds["E"] = 0.0
+	p.cast("E", p.global_position)
+	await wait(0.1)
+	var s90: float = e.speed_now() / maxf(e.move_speed, 0.01)
+	await wait(1.0)
+	var s60: float = e.speed_now() / maxf(e.move_speed, 0.01)
+	await wait(1.0)
+	var s30: float = e.speed_now() / maxf(e.move_speed, 0.01)
+	await wait(1.2)
+	var s0: float = e.speed_now() / maxf(e.move_speed, 0.01)
+	check("snare 90% then 60% then 30% then free", absf(s90 - 0.1) < 0.02 and absf(s60 - 0.4) < 0.02 and absf(s30 - 0.7) < 0.02 and s0 > 0.99, "speed %.2f %.2f %.2f %.2f" % [s90, s60, s30, s0])
+	p.cds["Q"] = 0.0
+	p.ranks["Q"] = 1
+	p.cast("Q", e.global_position)
+	await wait(0.18)
+	check("hammer swings on Q", absf(p._swing_angle()) > 0.1, "angle %.2f" % p._swing_angle())
 	print("newfeat2 failures: %d" % fails)
 	quit()

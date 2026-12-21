@@ -347,18 +347,18 @@ const HEROES := {
 	# warps across the map to any friendly ward with a crash.
 	"sledge": {
 		"name": "SLEDGE", "title": "Forge Frame", "model": "Stan", "frame": "forge",
-		"role": "Melee bruiser · top / jungle", "melee": true, "cleave": true,
+		"role": "Melee bruiser · top / jungle", "melee": true, "cleave": true, "hammer": true, "slim": 0.76,
 		"hp": 710.0, "hp_lvl": 110.0, "ad": 66.0, "ad_lvl": 3.8, "armor": 33.0, "armor_lvl": 4.1,
 		"as": 0.62, "as_lvl": 0.016, "range": 3.4, "speed": 8.4, "regen": 3.3,
 		"energy": 290.0, "energy_lvl": 38.0, "scale": 0.86,
 		"anim_attack": "Punch", "anim_run": "Run",
 		"abilities": {
 			"Q": {"name": "Haymaker", "kind": "dash_strike", "cd": [9, 8.5, 8, 7.5, 7], "cost": 45, "dmg": [75, 120, 165, 210, 260], "ad_ratio": 0.9, "range": 10.0, "radius": 3.6, "stun": 0.7,
-				"desc": "Lunges forward and brings the hammer down on the first enemy hit, stunning it."},
+				"desc": "Winds up and swings the hammer in a lunge, smashing the first enemy hit and stunning it."},
 			"W": {"name": "Anvil Plate", "kind": "shield", "cd": [14, 13, 12, 11, 10], "cost": 50, "shield": [100, 150, 200, 250, 300], "hp_ratio": 0.09, "duration": 4.0,
 				"desc": "Drops an anvil-iron plate over the hull. Absorbs a chunk of damage."},
-			"E": {"name": "Ground Pound", "kind": "nova", "cd": [11, 10, 9, 8, 7], "cost": 45, "dmg": [55, 90, 125, 160, 200], "ad_ratio": 0.5, "radius": 6.5, "slow": 0.4, "slow_time": 1.8,
-				"desc": "Slams the hammer into the street. Shockwave damages and slows everything around him."},
+			"E": {"name": "Ground Pound", "kind": "nova", "cd": [11, 10, 9, 8, 7], "cost": 45, "dmg": [55, 90, 125, 160, 200], "ad_ratio": 0.5, "radius": 6.5, "snare": [0.9, 0.6, 0.3], "snare_step": 1.0,
+				"desc": "Slams the hammer into the street, throwing up debris. Shockwave damages and snares everything around him: 90% slow, easing to 60% then 30% over three seconds."},
 			"R": {"name": "Warp Slam", "kind": "ward_warp", "cd": [95, 80, 65], "cost": 100, "dmg": [160, 260, 360], "ad_ratio": 1.0, "range": 160.0, "pick": 14.0, "radius": [6.0, 6.5, 7.0], "stun": [0.9, 1.1, 1.3],
 				"desc": "Aim near one of your wards anywhere on the map. Sledge vanishes and crashes down on it, stunning everything around."},
 		},

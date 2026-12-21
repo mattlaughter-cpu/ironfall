@@ -1183,7 +1183,7 @@ static func _forge(hero, parts: Array, k: Dictionary) -> void:
 	for sx in [-0.3, 0.3]:
 		_rivet(ham, Vector3(sx, 2.0, 0.4), 0.05, k.brass)
 		_rivet(ham, Vector3(sx, 2.0, -0.4), 0.05, k.brass)
-	_add(parts, ham, "Chest", Vector3(-1.15, -0.1, 0.25), (Basis(Vector3.RIGHT, 0.3) * Basis(Vector3.FORWARD, 0.55)).scaled(Vector3.ONE * 0.5))
+	_add(parts, ham, "Chest", Vector3(-1.05, 0.0, -0.1), Basis(Vector3.RIGHT, -1.0) * Basis(Vector3.FORWARD, 0.3), {"swing": true, "kscale": 0.5})
 	# Anvil and forge fire on the back.
 	var av := _part(hero)
 	Steam.box(av, Vector3(0.95, 0.3, 0.6), Vector3(0, -0.4, 0), k.iron)
@@ -1195,7 +1195,7 @@ static func _forge(hero, parts: Array, k: Dictionary) -> void:
 	Steam.band(av, 0.3, Vector3(0, -0.12, 0), k.brass, 0.05)
 	var ch := Steam.chimney(av, Vector3(-0.5, 0.35, 0), 1.2, 0.14, 0.6)
 	ch.rotation.z = 0.1
-	_add(parts, av, "Chest", Vector3(0.0, 0.2, -0.95), Basis(), {"anim": [_anim(coal, "flicker", {"amp": 0.4, "speed": 11.0})]})
+	_add(parts, av, "Chest", Vector3(0.0, 0.2, -0.85), Basis(), {"kscale": 0.8, "anim": [_anim(coal, "flicker", {"amp": 0.4, "speed": 11.0})]})
 	# Pauldrons and a leather bib with a brass buckle.
 	for side in [-1.0, 1.0]:
 		var arm := "UpperArm.L" if side > 0 else "UpperArm.R"
@@ -1204,12 +1204,12 @@ static func _forge(hero, parts: Array, k: Dictionary) -> void:
 		Steam.box(pd, Vector3(1.2, 0.07, 1.15), Vector3(0, -0.04, 0), k.brass)
 		for j in 3:
 			Steam.cyl(pd, 0.06, 0.2, Vector3(-0.35 + j * 0.35, 0.34, 0), k.dark, 6, 0.01)   # spikes
-		_add(parts, pd, arm, Vector3(0.0, 0.45, 0.0))
+		_add(parts, pd, arm, Vector3(0.0, 0.4, 0.0), Basis(), {"kscale": 0.5})
 	var bib := _part(hero)
 	Steam.box(bib, Vector3(0.95, 1.0, 0.1), Vector3.ZERO, leather)
 	Steam.box(bib, Vector3(0.3, 0.3, 0.06), Vector3(0, 0.15, 0.06), k.brass)
 	_rivets(bib, Vector3(-0.4, 0.45, 0.06), Vector3(0.4, 0.45, 0.06), 5, 0.03, k.brass)
-	_add(parts, bib, "Chest", Vector3(0.0, 0.05, 0.62))
+	_add(parts, bib, "Chest", Vector3(0.0, 0.05, 0.62), Basis(), {"kscale": 0.8})
 
 
 # HOUND — tracker frame: seeker-hook launcher with a chain drum, swept-back ears, an amber snout

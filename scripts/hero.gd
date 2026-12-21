@@ -64,6 +64,7 @@ var _idle := "Idle"
 var _run := "Run"
 var _attack := "Shoot"
 var _model_scale := 0.6
+var _slim := 1.0   # < 1 narrows the hull (and the parts' sideways offsets) for slender heroes
 
 
 func setup_hero(id: String, t: int, g: Node) -> void:
@@ -86,6 +87,7 @@ func setup_hero(id: String, t: int, g: Node) -> void:
 	_attack = spec.anim_attack
 	_run = spec.anim_run
 	_model_scale = spec.scale
+	_slim = float(spec.get("slim", 1.0))
 	recompute()
 	hp = max_hp
 	energy = max_energy
@@ -133,7 +135,7 @@ func _build_model() -> void:
 		return
 	var scene: PackedScene = load("res://assets/mechs/%s.fbx" % spec.model)
 	model = scene.instantiate()
-	model.scale = Vector3.ONE * _model_scale
+	model.scale = Vector3(_slim, 1.0, _slim) * _model_scale
 	add_child(model)
 	var tex: Texture2D = load("res://assets/mechs/%s_Texture.png" % spec.model)
 	var mat := ShaderMaterial.new()
@@ -757,6 +759,20 @@ func _sounds(delta: float) -> void:
 ## Bolt-on platform parts follow a skeleton bone (position) and the hero's facing (rotation).
 var _kick := 0.0   # 1 on the frame a shot or ability fires: kicks recoil parts back
 
+## Sledge's hammer swing: wind back, slam down, hold, recover. Keyed off the `swing_t0` meta.
+func _swing_angle() -> float:
+	var t: float = game.time - float(get_meta("swing_t0", -9.0))
+	if t < 0.0 or t > 0.8:
+		return 0.0
+	if t < 0.14:
+		return lerpf(0.0, -0.6, smoothstep(0.0, 0.14, t))
+	if t < 0.3:
+		return lerpf(-0.6, 2.9, smoothstep(0.14, 0.3, t))
+	if t < 0.45:
+		return 2.9
+	return lerpf(2.9, 0.0, smoothstep(0.45, 0.8, t))
+
+
 func update_parts(delta: float) -> void:
 	if skeleton == null or parts.is_empty():
 		return
@@ -771,7 +787,12 @@ func update_parts(delta: float) -> void:
 		if bi < 0:
 			continue
 		var bone_pos: Vector3 = (skeleton.global_transform * skeleton.get_bone_global_pose(bi)).origin
-		n.global_transform = Transform3D(yaw * p.basis, bone_pos + yaw * (p.offset * _model_scale / 0.6))
+		var pb: Basis = p.basis
+		if p.get("swing", false):
+			pb = Basis(Vector3.RIGHT, _swing_angle()) * pb
+		var po: Vector3 = p.offset
+		po.x *= _slim
+		n.global_transform = Transform3D(yaw * pb, bone_pos + yaw * (po * _model_scale / 0.6))
 		n.scale = Vector3.ONE * (_model_scale / 0.6) * float(p.get("kscale", 1.0))
 		if p.has("spin"):
 			(p.spin as Node3D).rotate_object_local(Vector3.UP, delta * 6.0 * float(get_meta("spin_boost", 1.0)))

@@ -452,6 +452,52 @@ func _ground_ring(pos: Vector3, radius: float, col: Color, thickness: float = 0.
 	return mi
 
 
+## Chunks of road torn up by a slam: rocks and cobbles fly out and up, tumble, bounce once and settle,
+## with a ring of dust. `n` chunks scatter inside `radius`.
+func debris_burst(pos: Vector3, radius: float, n: int) -> void:
+	var mats: Array = [Steam.metal(Color(0.62, 0.55, 0.45), 0.0, 0.9, 0.0, 0.3), Steam.metal(Color(0.42, 0.38, 0.34), 0.0, 0.9, 0.0, 0.3), Steam.metal(Color(0.7, 0.45, 0.3), 0.0, 0.9, 0.0, 0.3)]
+	_burst(pos + Vector3(0, 0.3, 0), _smoke_mesh, 16, 1.2, Vector2(2.5, 6.5), 90, Color(0.5, 0.45, 0.38, 0.55), Color(0.45, 0.42, 0.38, 0), Vector2(0.8, 1.8), Vector3(0, 0.6, 0), 0.6)
+	for i in n:
+		var a := randf() * TAU
+		var d := radius * (0.25 + 0.75 * randf())
+		var land := pos + Vector3(cos(a) * d, 0.0, sin(a) * d)
+		var size := randf_range(0.3, 0.75)
+		var m := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = Vector3(size * randf_range(0.8, 1.5), size * randf_range(0.6, 1.1), size * randf_range(0.8, 1.4))
+		b.material = mats[i % mats.size()]
+		m.mesh = b
+		add_child(m)
+		m.global_position = pos + Vector3(cos(a) * d * 0.15, 0.2, sin(a) * d * 0.15)
+		m.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+		var peak := randf_range(2.4, 5.2)
+		var spin := Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
+		var start: Vector3 = m.global_position
+		var st := {"n": m}
+		var fly := randf_range(0.55, 0.85)
+		var tw: Tween = create_tween()
+		tw.tween_method(func(k: float):
+			var nn = st.n
+			if not is_instance_valid(nn):
+				return
+			var p := start.lerp(land, k)
+			p.y = 0.12 + 4.0 * peak * k * (1.0 - k)
+			nn.global_position = p
+			nn.rotation += spin * 0.016, 0.0, 1.0, fly)
+		# One small bounce, then settle and vanish.
+		tw.tween_method(func(k: float):
+			var nn = st.n
+			if not is_instance_valid(nn):
+				return
+			var p: Vector3 = nn.global_position
+			p.y = 0.1 + 4.0 * 0.5 * k * (1.0 - k)
+			nn.global_position = p, 0.0, 1.0, 0.28)
+		tw.tween_interval(randf_range(0.8, 1.6))
+		tw.tween_callback(func():
+			if is_instance_valid(st.n):
+				st.n.queue_free())
+
+
 func shockwave(pos: Vector3, radius: float, col: Color) -> void:
 	var r := _ground_ring(pos, radius, Color(col.r, col.g, col.b, 1.0), 0.25, 0.15)
 	r.scale = Vector3(0.1, 1, 0.1)

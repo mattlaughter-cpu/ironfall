@@ -233,6 +233,10 @@ func _tick_status(delta: float) -> void:
 	silence_t = maxf(0.0, silence_t - delta)
 	root_t = maxf(0.0, root_t - delta)
 	for i in range(slows.size() - 1, -1, -1):
+		if slows[i].has("steps"):
+			slows[i].age += delta
+			var stp: Array = slows[i].steps
+			slows[i].amt = float(stp[mini(int(slows[i].age / float(slows[i].step_t)), stp.size() - 1)])
 		slows[i].t -= delta
 		if slows[i].t <= 0:
 			slows.remove_at(i)
@@ -440,6 +444,13 @@ func _play_attack() -> void:
 
 func apply_slow(amt: float, t: float) -> void:
 	slows.append({"amt": amt, "t": t})
+
+
+## A decaying snare: slows by steps[0] for step_t seconds, then steps[1], and so on (e.g. 90% / 60% / 30%).
+func apply_snare(steps: Array, step_t: float) -> void:
+	if buffs.has("clamps"):
+		return
+	slows.append({"amt": float(steps[0]), "t": step_t * steps.size(), "steps": steps, "step_t": step_t, "age": 0.0})
 
 
 func apply_stun(t: float) -> void:

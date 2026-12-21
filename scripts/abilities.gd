@@ -101,7 +101,12 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 					g.fx.explosion(o.global_position, 1.4, col)
 					h.dash.t = h.dash.dur
 					break
-			hero.start_dash(hero.global_position + dir * rng, rng / 42.0, 0.0, on_end, on_step)
+			if hero.spec.get("hammer", false):
+				hero.set_meta("swing_t0", g.time)
+				on_end = func(h):
+					g.fx.shockwave(h.global_position, rad * 0.6, col)
+					g.fx.debris_burst(h.global_position + Vector3(sin(h.facing), 0, cos(h.facing)) * 1.5, rad * 0.45, 10)
+			hero.start_dash(hero.global_position + dir * rng, rng / 30.0 if hero.spec.get("hammer", false) else rng / 42.0, 0.0, on_end, on_step)
 			g.fx.thruster_trail(hero, col)
 			return true
 		"whirlwind":
@@ -157,9 +162,14 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			var dmg_v := dmg(hero, slot)
 			for o in g.enemies_near(hero, hero.global_position, rad):
 				g.deal_damage(hero, o, dmg_v, Unit.DmgType.PHYSICAL, true)
-				if float(a.get("slow", 0.0)) > 0:
+				if a.has("snare") and o.kind != Unit.Kind.STRUCTURE:
+					o.apply_snare(a.snare, float(a.get("snare_step", 1.0)))
+				elif float(a.get("slow", 0.0)) > 0:
 					o.apply_slow(float(a.slow), float(a.slow_time))
 			g.fx.shockwave(hero.global_position, rad, col)
+			if hero.spec.get("hammer", false):
+				hero.set_meta("swing_t0", g.time)
+				g.fx.debris_burst(hero.global_position, rad, 26)
 			hero._anim_state = ""
 			hero._play("Punch" if hero.hero_id == "vanguard" else "SwordSlash", 0.05, 1.4)
 			return true
