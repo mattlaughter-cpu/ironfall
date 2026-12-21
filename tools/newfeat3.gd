@@ -114,5 +114,35 @@ func _init() -> void:
 	check("cursed acre casts", cast_r)
 	await wait(1.2)
 	check("cursed acre damages enemies inside", e.hp < before - 20.0, "dmg %.0f" % (before - e.hp))
+	main.queue_free()
+	await process_frame
+	r = await fresh("lark")
+	main = r[0]
+	p = r[1]
+	e = r[2]
+	p.global_position = Vector3(-20, 0, 20)
+	e.global_position = Vector3(-30, 0, 30)
+	e.stop()
+	await wait(0.3)
+	p.cast("W", p.global_position)
+	await wait(0.3)
+	check("launch hops him over shots", p.global_position.y > 3.0, "y %.1f" % p.global_position.y)
+	var hp_l: float = p.hp
+	var dir: Vector3 = (p.global_position - e.global_position)
+	dir.y = 0.0
+	main.spawn_skillshot(e, dir.normalized(), 30.0, 2.0, 40.0, 500.0, false, 0.0, Unit.DmgType.PHYSICAL, false)
+	await wait(0.8)
+	check("a shot passes under the hop", p.hp > hp_l - 5.0, "hp %.0f" % p.hp)
+	await wait(0.6)
+	check("he lands again", p.global_position.y < 0.5, "y %.2f" % p.global_position.y)
+	var spot: Vector3 = p.global_position + Vector3(-12, 0, -12)
+	var start: Vector3 = p.global_position
+	p.energy = 9999.0
+	p.cds["E"] = 0.0
+	var swung: bool = p.cast("E", spot)
+	check("grapple casts", swung)
+	await wait(0.7)
+	var traveled := Vector2(p.global_position.x - start.x, p.global_position.z - start.z).length()
+	check("grapple swings him off across the ground", traveled > 6.0, "moved %.1f" % traveled)
 	print("newfeat3 failures: %d" % fails)
 	quit()

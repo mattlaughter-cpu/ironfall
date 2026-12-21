@@ -689,6 +689,9 @@ func tick(delta: float) -> bool:
 		var to := tp - global_position
 		var step := speed * delta
 		if to.length() <= step + 0.6:
+			if target.global_position.y > 2.6:
+				_rocket_hit(global_position)
+				return false
 			game.deal_damage(src if is_instance_valid(src) else null, target, dmg, dtype, is_ability)
 			if splash > 0.0:
 				for o in game.nearby_units(tp, splash + 2.0):
@@ -728,6 +731,9 @@ func tick(delta: float) -> bool:
 		var to := tp - global_position
 		var step := speed * delta
 		if to.length() <= step + 0.3:
+			if target.global_position.y > 2.6:
+				_impact(global_position, to.normalized(), false)
+				return false
 			game.deal_damage(src if is_instance_valid(src) else null, target, dmg, dtype, is_ability)
 			_impact(tp, to.normalized())
 			return false
@@ -747,6 +753,8 @@ func tick(delta: float) -> bool:
 		if hits.has(o) or o.team == team or not o.alive or not o.targetable():
 			continue
 		if ignore_structures and o.kind == 2:
+			continue
+		if o.global_position.y > 2.6:
 			continue
 		var d := Vector2(o.global_position.x - global_position.x, o.global_position.z - global_position.z).length()
 		if d <= width + o.radius:

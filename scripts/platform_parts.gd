@@ -59,6 +59,8 @@ const PALETTES := {
 	"mantlet": {"light": Color(0.4, 0.38, 0.5), "mid": Color(0.13, 0.1, 0.16), "dark": Color(0.03, 0.02, 0.04), "trim": Color(0.7, 0.5, 1.0), "enamel_amount": 0.6, "trim_glow": 1.6, "metallic": 0.7, "patina": 0.25, "plates": 0.6, "soot": 0.5},
 	# Censer: tarnished brass and a sickly green glow.
 	"hex": {"light": Color(0.5, 0.45, 0.3), "mid": Color(0.16, 0.13, 0.08), "dark": Color(0.04, 0.03, 0.02), "trim": Color(0.6, 1.0, 0.5), "enamel_amount": 0.45, "trim_glow": 1.8, "metallic": 0.75, "patina": 0.4, "plates": 0.4, "soot": 0.7},
+	# Rocket: soot iron, brass bells and a live orange exhaust glow.
+	"lark": {"light": Color(0.4, 0.38, 0.36), "mid": Color(0.14, 0.12, 0.1), "dark": Color(0.03, 0.028, 0.025), "trim": Color(1.0, 0.45, 0.12), "enamel_amount": 0.5, "trim_glow": 1.6, "metallic": 0.7, "patina": 0.2, "plates": 0.4, "soot": 0.8},
 	"clockwork": {"light": Color(0.82, 0.62, 0.3), "mid": Color(0.32, 0.18, 0.1), "dark": Color(0.07, 0.04, 0.02), "trim": Color(1.0, 0.8, 0.35), "enamel_amount": 0.35, "trim_glow": 1.8, "metallic": 0.95, "patina": 0.15, "plates": 0.2, "soot": 0.2},
 }
 
@@ -398,6 +400,8 @@ static func build(hero) -> Array:
 			_mantlet(hero, parts, k)
 		"hex":
 			_hex(hero, parts, k)
+		"lark":
+			_lark(hero, parts, k)
 		"tracker":
 			_tracker(hero, parts, k)
 	for p in parts:
@@ -1225,6 +1229,26 @@ static func _hex(hero, parts: Array, k: Dictionary) -> void:
 		Steam.box(pl, Vector3(0.5, 0.7, 0.06), Vector3(-0.6 + i * 0.6, 0, 0), k.enamel)
 		Steam.box(pl, Vector3(0.3, 0.3, 0.04), Vector3(-0.6 + i * 0.6, 0, 0.05), k.glow)
 	_add(parts, pl, "Chest", Vector3(0.0, 0.1, 0.6))
+
+
+# LARK — rocket frame: a fuel tank and twin bells on the back, plus stub wings. The boots come from the feet.
+static func _lark(hero, parts: Array, k: Dictionary) -> void:
+	var tank := _part(hero)
+	Steam.cyl(tank, 0.4, 1.1, Vector3(0, 0.2, 0), k.iron, 14)
+	Steam.band(tank, 0.42, Vector3(0, 0.6, 0), k.brass, 0.07)
+	Steam.sphere(tank, 0.28, Vector3(0, 0.8, 0), k.dark)
+	var glow := Steam.sphere(tank, 0.1, Vector3(0, 0.2, 0.38), k.hot)
+	_add(parts, tank, "Chest", Vector3(0.0, 0.3, -0.75), Basis(), {"anim": [_anim(glow, "flicker", {"amp": 0.3, "speed": 8.0})]})
+	for side in [-1.0, 1.0]:
+		var bell := _part(hero)
+		Steam.cyl(bell, 0.28, 0.7, Vector3(0, 0.2, 0), k.iron, 12, 0.4)
+		Steam.band(bell, 0.32, Vector3(0, 0.5, 0), k.brass, 0.06)
+		var flame := Steam.sphere(bell, 0.12, Vector3(0, -0.2, 0), k.hot)
+		_add(parts, bell, "Chest", Vector3(side * 0.55, 0.15, -0.55), Basis(), {"anim": [_anim(flame, "flicker", {"amp": 0.45, "speed": 16.0})]})
+	var wing := _part(hero)
+	Steam.box(wing, Vector3(2.4, 0.06, 0.7), Vector3(0, 0, 0), k.dark)
+	Steam.box(wing, Vector3(2.5, 0.05, 0.1), Vector3(0, 0.05, 0.3), k.brass)
+	_add(parts, wing, "Chest", Vector3(0.0, 0.7, -0.2))
 
 
 # SLEDGE — forge frame: a huge sledgehammer carried at the right shoulder (glowing face, banded

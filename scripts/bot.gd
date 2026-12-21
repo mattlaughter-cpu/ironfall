@@ -17,6 +17,7 @@ const BUILDS := {
 	"ironclad": ["plate1", "ball1", "repair", "plate2b", "core1", "ball2b", "core2b", "plate3b", "ball3b"],
 	"coil": ["energy1", "mob1", "repair", "energy2c", "mob2", "core1", "core2", "energy3c", "servo2"],
 	"mantlet": ["energy1", "plate1", "repair", "energy2c", "plate2", "core1", "core2", "energy3c", "plate3"],
+	"lark": ["ball1", "mob1", "repair", "ball2", "mob2", "core1", "ball3", "core2", "mob3"],
 	"hex": ["energy1", "mob1", "repair", "energy2c", "mob2", "core1", "core2", "energy3c", "servo2"],
 	"sledge": ["plate1", "melee1", "repair", "melee2d", "plate2c", "core1", "melee3d", "core2b", "plate3c"],
 	"dozer": ["plate1", "melee1", "repair", "melee2d", "plate2c", "core1", "melee3d", "core2b", "plate3c"],
@@ -282,6 +283,9 @@ func _use_abilities(e) -> void:
 					h.cast(slot, h.global_position)
 					return
 				if kind == "voltaic" and dist <= 14.0 and h.hp / h.max_hp < 0.8:
+					h.cast(slot, h.global_position)
+					return
+				if kind == "launch" and dist < 12.0 and h.global_position.y < 1.0:
 					h.cast(slot, h.global_position)
 					return
 				if kind == "turret_lock" and not h.buffs.has("turret_mode") and dist <= h.attack_range + 6.0:

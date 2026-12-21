@@ -405,8 +405,8 @@ func _sim_report() -> void:
 # Setup
 # ---------------------------------------------------------------------------------------------
 
-const HERO_POOLS := {"top": ["vanguard", "ironclad", "dozer", "hound", "ronin", "lodestone", "bellows", "rattler", "sledge"], "jungle": ["razor", "hound", "ronin", "dozer", "sledge"], "mid": ["tesla", "zephyr", "deadeye", "bellows", "icebox", "chrono", "tinker", "coil", "mantlet", "hex"], "bot": ["longbow", "deadeye", "rattler"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone", "icebox", "tinker"]}
-const HERO_ROLE := {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "dozer": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid", "icebox": "mid", "rattler": "bot", "tinker": "support", "chrono": "mid", "sledge": "top", "coil": "mid", "mantlet": "mid", "hex": "mid"}
+const HERO_POOLS := {"top": ["vanguard", "ironclad", "dozer", "hound", "ronin", "lodestone", "bellows", "rattler", "sledge"], "jungle": ["razor", "hound", "ronin", "dozer", "sledge"], "mid": ["tesla", "zephyr", "deadeye", "bellows", "icebox", "chrono", "tinker", "coil", "mantlet", "hex", "lark"], "bot": ["longbow", "deadeye", "rattler"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone", "icebox", "tinker"]}
+const HERO_ROLE := {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "dozer": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid", "icebox": "mid", "rattler": "bot", "tinker": "support", "chrono": "mid", "sledge": "top", "coil": "mid", "mantlet": "mid", "hex": "mid", "lark": "mid"}
 
 
 func start_match(hero_id: String) -> void:
@@ -941,6 +941,8 @@ func nearby_units(pos: Vector3, r: float) -> Array:
 func enemies_near(src, pos: Vector3, r: float) -> Array:
 	var out: Array = []
 	for o in nearby_units(pos, r):
+		if o.global_position.y > 2.6:
+			continue
 		if src.is_enemy(o) and o.targetable() and o.visible_to[src.team]:
 			if Vector2(o.global_position.x - pos.x, o.global_position.z - pos.z).length() <= r + o.radius:
 				out.append(o)

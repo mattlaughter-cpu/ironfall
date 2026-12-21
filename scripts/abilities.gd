@@ -16,7 +16,7 @@ const AIM := {
 	"whirlwind": "direction",
 	"mend": "ally", "mend_field": "point", "panacea": "point", "gravity": "self", "cone": "direction", "icebeam": "direction", "iceberg": "point",
 	"gatling": "direction", "cluster": "point", "airstrike": "direction", "turret": "point",
-	"pendulum": "direction", "rewind": "self", "timestop": "point", "ward_warp": "point", "turret_lock": "self",
+	"pendulum": "direction", "rewind": "self", "timestop": "point", "ward_warp": "point", "turret_lock": "self", "launch": "self", "grapple": "point",
 }
 
 
@@ -143,7 +143,7 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 						hits[o] = true
 						g.deal_damage(h, o, dmg_v, Unit.DmgType.PHYSICAL, true)
 						g.fx.slash(o.global_position, col)
-			hero.start_dash(hero.global_position + dir * rng, rng / 50.0, 0.0, null, on_step2)
+			hero.start_dash(hero.global_position + dir * rng, rng / 50.0, float(a.get("hop", 0.0)), null, on_step2)
 			g.fx.thruster_trail(hero, col)
 			return true
 		"skillshot":
@@ -211,6 +211,26 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			hero.buffs["haste"] = {"t": float(a.duration), "move": float(hero.ability_value(slot, "move")), "as_bonus": float(hero.ability_value(slot, "as_bonus"))}
 			hero.recompute()
 			g.fx.haste(hero, float(a.duration), col)
+			return true
+		"launch":
+			if hero.global_position.y > 1.0 or hero.dash != null:
+				return false
+			hero.launch_t = float(a.get("duration", 0.7))
+			hero.launch_dur = hero.launch_t
+			hero.launch_h = float(a.get("height", 6.0))
+			hero.stop()
+			if g.get("sfx"):
+				g.sfx.at("rocket", hero.global_position, -2.0, 0.8)
+			return true
+		"grapple":
+			var to := _clamp_point(hero, point, float(a.range))
+			to = _stop_at_wall(g, hero.global_position, to)
+			if Vector2(to.x - hero.global_position.x, to.z - hero.global_position.z).length() < 2.0:
+				return false
+			g.fx.beam_line(hero.global_position + Vector3(0, 1.6, 0), to + Vector3(0, 0.5, 0), Color(0.75, 0.6, 0.35), 0.08, 0.5)
+			if g.get("sfx"):
+				g.sfx.at("clang", hero.global_position, -4.0, 1.3)
+			hero.start_dash(to, 0.4, 3.4)
 			return true
 		"blink":
 			var to := _clamp_point(hero, point, float(a.range))
