@@ -586,6 +586,8 @@ func _process(delta: float) -> void:
 			chain.push_front(cur)
 			cur = D.ITEMS[cur].get("from", "")
 		_buy_test = ""
+		if D.ITEMS[chain[-1]].get("needs_built", false):
+			player.items.append("plate2")   # debug: satisfy the build requirement
 		for id in chain:
 			player.gold += D.ITEMS[id].cost
 			player.buy(id)
@@ -1112,6 +1114,19 @@ func deal_damage(src, dst, amount: float, dtype: int, is_ability: bool) -> void:
 			dst.apply_slow(hs, 1.5)
 	if src != null and is_instance_valid(src) and not is_ability and src.lifesteal > 0.0 and src.alive:
 		src.hp = minf(src.max_hp, src.hp + dealt * src.lifesteal)
+	if src != null and is_instance_valid(src) and src.kind == Unit.Kind.HERO and src.alive and dst.kind != Unit.Kind.STRUCTURE:
+		# Auxiliary vamp: physical vamp covers attacks and abilities, spell vamp covers magic abilities.
+		# Full strength on heroes, a third of it on minions and camps.
+		var vamp := 0.0
+		if dtype == Unit.DmgType.PHYSICAL:
+			vamp += src.phys_vamp
+		if is_ability and dtype == Unit.DmgType.MAGIC:
+			vamp += src.spell_vamp
+		if vamp > 0.0 and dealt > 0.0:
+			var heal: float = dealt * vamp * (1.0 if dst.kind == Unit.Kind.HERO else 0.34)
+			src.hp = minf(src.max_hp, src.hp + heal)
+			if src == player and heal >= 1.0:
+				fx.float_text(src.global_position + Vector3(0, src.height + 0.4, 0), "+%d" % int(round(heal)), Color(0.55, 1.0, 0.5), 44)
 	if player != null and (src == player or dst == player):
 		var t: Array = _dmg_text(player, src, dst, dmg, dtype, is_ability)
 		fx.float_text(t[0], t[1], t[2], t[3])
@@ -1271,18 +1286,19 @@ func cluster_bomb(hero, from: Vector3, to: Vector3, radius: float, n: int, dmg: 
 	tw.tween_callback(func():
 		if is_instance_valid(can):
 			can.queue_free()
-		cluster_burst(hero, burst, to, radius, n, dmg, blast, slow, slow_t))
+		cluster_burst(hero, burst, to, radius, n, dmg, blast, slow, slow_t, true))
 
 
 ## The airburst: bomblets spread over a sunflower pattern (even coverage, no clumps) seeded from
 ## the target point, so host and clients see the same pattern.
-func cluster_burst(hero, burst_pos: Vector3, center: Vector3, radius: float, n: int, dmg: float, blast: float, slow: float, slow_t: float) -> void:
+func cluster_burst(hero, burst_pos: Vector3, center: Vector3, radius: float, n: int, dmg: float, blast: float, slow: float, slow_t: float, knock: bool = false) -> void:
 	fx.cluster_pop(burst_pos)
 	if hero == player or (is_instance_valid(player) and player.global_position.distance_to(center) < 16.0):
 		shake(0.08)
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(Vector2i(int(round(center.x * 4.0)), int(round(center.z * 4.0))))
 	var a0 := r.randf() * TAU
+	var knocked := {}   # one knock-up per enemy per cast, however many bomblets land on them
 	for i in n:
 		var rr := radius * sqrt((float(i) + 0.5) / float(n)) * r.randf_range(0.85, 1.1)
 		var ang := a0 + float(i) * 2.3999632 + r.randf_range(-0.2, 0.2)
@@ -1301,50 +1317,71 @@ func cluster_burst(hero, burst_pos: Vector3, center: Vector3, radius: float, n: 
 				return
 			for o in enemies_near(hero, land, blast):
 				deal_damage(hero, o, dmg * (0.5 if o.kind == Unit.Kind.STRUCTURE else 1.0), Unit.DmgType.PHYSICAL, true)
-				if slow > 0.0 and o.kind != Unit.Kind.STRUCTURE:
-					o.apply_slow(slow, slow_t))
+				if o.kind != Unit.Kind.STRUCTURE and is_instance_valid(o) and o.alive and not net.is_client():
+					if slow > 0.0:
+						o.apply_slow(slow, slow_t)
+					if knock and not knocked.has(o):
+						knocked[o] = true
+						o.apply_knockup(0.9, 2.2))
 
 
-## Carpet Bomb: a zeppelin roars in from behind the hero along `dir` and drops cluster canisters
-## evenly down the line.
-func airstrike(hero, origin: Vector3, dir: Vector3, length: float, canisters: int, bomblets: int, radius: float, dmg: float, blast: float) -> void:
+## Gatling Gunship: a zeppelin roars in from behind the hero along `dir` with three gatling guns
+## under the gondola. While it is over the strike line every gun hoses rounds into a splash area
+## beneath and just ahead of the ship, so the whole zone gets chewed up as it passes.
+func airstrike(hero, origin: Vector3, dir: Vector3, length: float, guns: int, rate: float, radius: float, dmg: float, blast: float) -> void:
 	var col: Color = D.TEAM_COLORS[hero.team]
 	var height := 15.0
 	var speed := 17.0
-	var start := Vector3(origin.x, 0, origin.z) - dir * 16.0
-	var end := Vector3(origin.x, 0, origin.z) + dir * (length + 16.0)
+	var o2 := Vector3(origin.x, 0, origin.z)
+	var start := o2 - dir * 16.0
+	var end := o2 + dir * (length + 16.0)
 	var total := start.distance_to(end) / speed
 	var ship: Node3D = fx.make_zeppelin(col)
 	ship.global_position = start + Vector3(0, height, 0)
 	ship.global_basis = Basis.looking_at(dir, Vector3.UP)
 	var tw := create_tween()
 	tw.tween_property(ship, "global_position", end + Vector3(0, height + 2.0, 0), total)
-	tw.tween_callback(ship.queue_free)
+	get_tree().create_timer(total + 0.4).timeout.connect(func():
+		if is_instance_valid(ship):
+			sfx.detach_loop(ship, "gunship")
+			ship.queue_free())
 	sfx.at("field", origin, 0.0, 0.35)
 	sfx.at("steam", origin, -2.0, 0.45)
+	sfx.attach_loop(ship, "minigun_fire", -3.0, "gunship")
+	sfx.set_loop_level(ship, 0.0, "gunship")
 	hud_say_bomb(hero)
-	for i in canisters:
-		var drop := {
-			"p": Vector3(origin.x, 0, origin.z) + dir * (length * (float(i) + 0.5) / float(canisters)),
-		}
-		var t_drop: float = start.distance_to(drop.p) / speed - 0.35
-		fx.telegraph(drop.p, radius, t_drop + 1.6, Color(1.0, 0.3, 0.15))
-		get_tree().create_timer(maxf(0.05, t_drop)).timeout.connect(func():
-			var p: Vector3 = drop.p
-			var can: Node3D = fx.make_canister(col)
-			var top := p + Vector3(0, height - 1.2, 0)
-			can.global_position = top
-			can.rotation.x = PI * 0.5
-			sfx.at("rocket", p, -8.0, 0.6)
-			var held := {"can": can, "p": p}
-			var tw2 := create_tween()
-			tw2.tween_property(can, "global_position", p + Vector3(0, 3.3, 0), 0.55).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-			tw2.tween_callback(func():
-				var c: Node3D = held.can
-				if is_instance_valid(c):
-					c.queue_free()
-				if is_instance_valid(hero):
-					cluster_burst(hero, held.p + Vector3(0, 3.3, 0), held.p, radius, bomblets, dmg, blast, 0.2, 0.8)))
+	var side := Vector3(-dir.z, 0, dir.x)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector2i(int(origin.x * 3.0), int(origin.z * 3.0)))
+	var acc := {"t": 0.0, "rem": 0.0}
+	var burn := func(t: float):
+		if not is_instance_valid(ship):
+			return
+		var s_along := speed * t - 16.0
+		var firing: bool = s_along >= -4.0 and s_along <= length + 4.0
+		sfx.set_loop_level(ship, 1.0 if firing else 0.0, "gunship")
+		var dt: float = t - float(acc.t)
+		acc.t = t
+		if not firing or dt <= 0.0:
+			return
+		acc.rem = float(acc.rem) + dt
+		var rounds := int(float(acc.rem) / rate)
+		acc.rem = float(acc.rem) - float(rounds) * rate
+		for gi in guns:
+			var gx := (float(gi) - float(guns - 1) * 0.5) * 2.4
+			var muzzle: Vector3 = ship.global_position + side * gx * 1.15 + Vector3(0, -4.0, 0) + dir * 0.4
+			for k in rounds:
+				var a := rng.randf() * TAU
+				var rr := radius * sqrt(rng.randf())
+				var ground := Vector3(ship.global_position.x, 0, ship.global_position.z) + dir * 5.0 + Vector3(cos(a), 0, sin(a)) * rr
+				fx.strafe_round(muzzle, ground)
+				var hit_t := 0.1 + rng.randf() * 0.04
+				get_tree().create_timer(hit_t).timeout.connect(func():
+					if not is_instance_valid(hero):
+						return
+					for o in enemies_near(hero, ground, blast):
+						deal_damage(hero, o, dmg * (0.5 if o.kind == Unit.Kind.STRUCTURE else 1.0), Unit.DmgType.PHYSICAL, true))
+	create_tween().tween_method(burn, 0.0, total, total)
 
 
 func hud_say_bomb(hero) -> void:

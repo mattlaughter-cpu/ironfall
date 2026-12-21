@@ -854,6 +854,42 @@ func gatling_spinup(hero, spin: float, dur: float) -> void:
 			hero.set_meta("spin_boost", v), 9.0, 1.0, 0.8).set_ease(Tween.EASE_OUT)
 
 
+## One gunship round: a hot tracer streaking from the gondola to a ground point and a small splash.
+var _strafe_mesh: BoxMesh
+
+func strafe_round(from: Vector3, to: Vector3) -> void:
+	if _strafe_mesh == null:
+		_strafe_mesh = BoxMesh.new()
+		_strafe_mesh.size = Vector3(0.17, 0.17, 4.2)
+		_strafe_mesh.material = _unshaded(Color(1.0, 0.8, 0.45), 12.0)
+	var st := MeshInstance3D.new()
+	st.mesh = _strafe_mesh
+	st.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(st)
+	var d := (to - from).normalized()
+	var mf := MeshInstance3D.new()
+	var mq := SphereMesh.new()
+	mq.radius = 0.3
+	mq.height = 0.6
+	mq.radial_segments = 8
+	mq.rings = 4
+	mq.material = _unshaded(Color(1.0, 0.8, 0.4), 9.0, 0.95)
+	mf.mesh = mq
+	mf.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mf)
+	mf.global_position = from + d * 0.5
+	get_tree().create_timer(0.05).timeout.connect(mf.queue_free)
+	st.global_position = from + d * 1.6
+	st.look_at(st.global_position + d, Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT)
+	var tw := st.create_tween()
+	tw.tween_property(st, "global_position", to - d * 0.4, 0.1)
+	tw.tween_callback(func():
+		var g := Vector3(to.x, 0.2, to.z)
+		_burst(g, _spark_mesh, 4, 0.3, Vector2(3, 7), 55, Color(1, 0.85, 0.5, 1), Color(1, 0.4, 0.1, 0), Vector2(0.3, 0.7), Vector3(0, -14, 0))
+		_burst(g, _smoke_mesh, 1, 0.7, Vector2(0.4, 1.2), 40, Color(0.5, 0.45, 0.4, 0.45), Color(0.4, 0.38, 0.35, 0), Vector2(0.3, 0.6), Vector3(0, 0.5, 0), 0.2)
+		st.queue_free())
+
+
 ## One round of the gatling stream: a white-hot streak racing down the line and a star-shaped
 ## muzzle flash that strobes with every shot.
 var _streak_mesh: BoxMesh
@@ -1036,6 +1072,26 @@ func make_zeppelin(col: Color) -> Node3D:
 	for z3 in [-1.2, 1.6]:
 		Steam.box(root, Vector3(0.12, 0.9, 0.12), Vector3(0.5, -2.15, z3), iron)
 		Steam.box(root, Vector3(0.12, 0.9, 0.12), Vector3(-0.5, -2.15, z3), iron)
+	# Three gatling guns slung under the gondola, barrels spinning.
+	for gi in 3:
+		var gun := Node3D.new()
+		gun.position = Vector3((float(gi) - 1.0) * 2.4, -3.45 if gi != 1 else -3.95, -0.3)
+		root.add_child(gun)
+		if gi != 1:
+			# Outrigger sponson carrying the outer guns clear of the hull.
+			Steam.box(root, Vector3(2.3, 0.14, 0.35), Vector3((float(gi) - 1.0) * 1.25, -3.0, -0.3), iron)
+			Steam.box(root, Vector3(0.12, 0.7, 0.35), Vector3((float(gi) - 1.0) * 2.4, -3.0, -0.3), iron)
+		Steam.box(gun, Vector3(0.34, 0.5, 0.34), Vector3(0, 0.38, 0), iron)
+		Steam.cyl(gun, 0.2, 0.18, Vector3(0, 0.1, 0), brass, 12)
+		var bar := Node3D.new()
+		bar.position = Vector3(0, -0.2, 0)
+		gun.add_child(bar)
+		for bi in 6:
+			var ba := TAU * float(bi) / 6.0
+			Steam.cyl(bar, 0.045, 0.95, Vector3(cos(ba) * 0.12, -0.35, sin(ba) * 0.12), iron, 6)
+		Steam.cyl(bar, 0.2, 0.05, Vector3(0, -0.7, 0), brass, 12)
+		var spin := bar.create_tween().set_loops()
+		spin.tween_property(bar, "rotation:y", TAU, 0.22).as_relative()
 	var lamp := Steam.sphere(root, 0.22, Vector3(0, -3.55, 0.6), _unshaded(Color(1.0, 0.15, 0.1), 8.0))
 	_blinker(lamp, 0.4)
 	for sx2 in [-1.0, 1.0]:

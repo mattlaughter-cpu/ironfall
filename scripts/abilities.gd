@@ -355,7 +355,7 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 					if not is_instance_valid(hero) or not hero.alive:
 						return
 					for o in g.enemies_near(hero, hero.global_position, reach + 2.0):
-						if not is_instance_valid(o) or not o.alive or o.kind == Unit.Kind.STRUCTURE:
+						if not is_instance_valid(o) or not o.alive:
 							continue
 						var rel: Vector3 = o.global_position - hero.global_position
 						rel.y = 0
@@ -411,7 +411,7 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 			return true
 		"airstrike":
 			var dir := _dir(hero, point)
-			g.airstrike(hero, hero.global_position, dir, float(a.range), int(hero.ability_value(slot, "canisters", 6)), int(a.get("bomblets", 5)), float(a.get("radius", 3.8)), dmg(hero, slot), float(a.get("blast", 2.2)))
+			g.airstrike(hero, hero.global_position, dir, float(a.range), int(a.get("guns", 3)), float(a.get("rate", 0.07)), float(a.get("radius", 6.5)), dmg(hero, slot), float(a.get("blast", 1.7)))
 			return true
 		"turret":
 			var to := _clamp_point(hero, point, float(a.range))
@@ -563,7 +563,7 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 					if not is_instance_valid(hero) or not hero.alive:
 						return
 					for o in g.enemies_near(hero, hero.global_position, reach + 2.0):
-						if not is_instance_valid(o) or not o.alive or o.kind == Unit.Kind.STRUCTURE:
+						if not is_instance_valid(o) or not o.alive:
 							continue
 						var rel: Vector3 = o.global_position - hero.global_position
 						rel.y = 0

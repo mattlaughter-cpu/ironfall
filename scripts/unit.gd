@@ -27,6 +27,9 @@ var attack_range := 2.5
 var move_speed := 6.0
 var hp_regen := 0.0
 var lifesteal := 0.0
+var phys_vamp := 0.0     # fraction of physical damage dealt (attacks and abilities) returned as health
+var spell_vamp := 0.0    # fraction of ability damage dealt returned as health
+var thorns := 0.0        # fraction of damage taken reflected at the attacker
 var melee := true
 var projectile_speed := 40.0
 
@@ -47,6 +50,10 @@ var silence_t := 0.0          # silenced: no abilities
 var root_t := 0.0             # rooted: cannot move or dash, can still attack
 var slows: Array = []         # [{amt, t}]
 var shield := 0.0
+var _air_t := 0.0        # knock-up: time left airborne, total, peak height and the ground y
+var _air_dur := 0.0
+var _air_h := 0.0
+var _air_y0 := 0.0
 var shield_t := 0.0
 var buffs := {}               # name -> {t: float, ...}
 var recent_hero_hits := {}    # hero -> time of last damage (assists)
@@ -218,6 +225,10 @@ func tick(delta: float) -> void:
 
 
 func _tick_status(delta: float) -> void:
+	if _air_t > 0.0:
+		_air_t = maxf(0.0, _air_t - delta)
+		var k := 1.0 - _air_t / maxf(_air_dur, 0.01)
+		global_position.y = _air_y0 + sin(k * PI) * _air_h
 	stun_t = maxf(0.0, stun_t - delta)
 	silence_t = maxf(0.0, silence_t - delta)
 	root_t = maxf(0.0, root_t - delta)
@@ -433,6 +444,20 @@ func apply_slow(amt: float, t: float) -> void:
 
 func apply_stun(t: float) -> void:
 	stun_t = maxf(stun_t, t)
+
+
+## Pop the unit into the air for `t` seconds (stunned while it is up). Structures are never lifted.
+func apply_knockup(t: float, height: float = 2.6) -> void:
+	if kind == Kind.STRUCTURE or not alive:
+		return
+	if _air_t <= 0.0:
+		_air_y0 = global_position.y
+	_air_dur = t
+	_air_t = t
+	_air_h = height
+	has_goal = false
+	path = PackedVector3Array()
+	apply_stun(t)
 
 
 ## Pinned to the ground: no movement, dashes or recalls, but attacks and abilities still work.

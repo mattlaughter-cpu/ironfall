@@ -101,8 +101,8 @@ func show_item(hero, item_id: String) -> void:
 	var parts := []
 	for k in it.stats:
 		var v = it.stats[k]
-		var label: String = {"hp": "HP", "ad": "ATK", "ap": "POWER", "armor": "ARMOR", "as": "ATK SPD", "speed": "MOVE", "cdr": "COOLDOWN", "regen": "REGEN", "energy": "ENERGY", "lifesteal": "LIFESTEAL", "hit_slow": "SLOW ON HIT"}.get(k, k.to_upper())
-		if k in ["as", "cdr", "lifesteal", "hit_slow"]:
+		var label: String = {"hp": "HP", "ad": "ATK", "ap": "POWER", "armor": "ARMOR", "as": "ATK SPD", "speed": "MOVE", "cdr": "COOLDOWN", "regen": "REGEN", "energy": "ENERGY", "lifesteal": "LIFESTEAL", "hit_slow": "SLOW ON HIT", "phys_vamp": "PHYS VAMP", "spell_vamp": "SPELL VAMP", "thorns": "REFLECT"}.get(k, k.to_upper())
+		if k in ["as", "cdr", "lifesteal", "hit_slow", "phys_vamp", "spell_vamp", "thorns"]:
 			parts.append("+%d%% %s" % [int(round(v * 100)), label])
 		else:
 			parts.append("+%s %s" % [str(v), label])
@@ -140,7 +140,7 @@ func show_item(hero, item_id: String) -> void:
 		if bi < 0 and hero.BONE_ALIAS.has(m[0]):
 			bi = sk.find_bone(hero.BONE_ALIAS[m[0]])
 		var bone_pos: Vector3 = (sk.global_transform * sk.get_bone_global_rest(bi)).origin if bi >= 0 else Vector3(0, hero.height * 0.7, 0)
-		var dev := Hardware.build(it.family, int(it.tier), hero.team)
+		var dev := Hardware.build(it.family, int(it.tier), hero.team, item_id)
 		world.add_child(dev)
 		dev.global_transform = Transform3D(m[2], bone_pos + m[1] * sc)
 		dev.scale = Vector3.ONE * sc

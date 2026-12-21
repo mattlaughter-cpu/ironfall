@@ -20,7 +20,7 @@ const WALL_H := 2.8
 const BAY_Z := -0.5
 const ARM_L1 := 1.9
 const ARM_L2 := 1.9
-const FAMILIES := ["plating", "melee", "ballistic", "energy", "servo", "mobility", "core", "mend"]
+const FAMILIES := ["plating", "melee", "ballistic", "energy", "servo", "mobility", "core", "mend", "aux"]
 const BAYS := [
 	{"x": -4.6, "model": "Stan", "frame": "assault", "scale": 0.86},
 	{"x": 4.6, "model": "Leela", "frame": "skirmish", "scale": 0.98},
@@ -270,7 +270,7 @@ func _make_mech(b: Dictionary) -> Node3D:
 	mat.shader = MECH_SHADER
 	mat.set_shader_parameter("albedo_tex", tex)
 	Steam.Tex.detail(mat)
-	mat.set_shader_parameter("enamel", Color(0.1, 0.22, 0.5) if team == D.TEAM_BLUE else Color(0.5, 0.1, 0.08))
+	mat.set_shader_parameter("enamel", D.TEAM_ENAMEL[clampi(team, 0, 2)])
 	mat.set_shader_parameter("team_glow", _tc)
 	Parts.apply_palette(mat, str(b.frame), team)
 	for mi in mech.find_children("*", "MeshInstance3D", true, false):
@@ -479,7 +479,7 @@ func _begin_install(b: Dictionary) -> void:
 	var id: String = str(_ids[rng.randi() % _ids.size()])
 	var it: Dictionary = D.ITEMS[id]
 	var fam: String = str(it.family)
-	var dev := Hardware.build(fam, int(it.tier), team)
+	var dev := Hardware.build(fam, int(it.tier), team, id)
 	var lift: Node3D = b.lift
 	lift.add_child(dev)
 	var sc: float = float(b.sc)

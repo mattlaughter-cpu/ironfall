@@ -16,13 +16,13 @@ const BAD := Color(1.0, 0.45, 0.35)
 const FAMILY_COLORS := {
 	"consumable": Color(0.55, 0.85, 0.6), "plating": Color(0.75, 0.78, 0.85), "melee": Color(1.0, 0.5, 0.35),
 	"ballistic": Color(1.0, 0.75, 0.3), "energy": Color(0.45, 0.75, 1.0), "servo": Color(0.85, 0.65, 0.4),
-	"mobility": Color(0.6, 0.95, 0.85), "core": Color(0.85, 0.55, 1.0), "mend": Color(0.55, 0.95, 0.7),
+	"mobility": Color(0.6, 0.95, 0.85), "core": Color(0.85, 0.55, 1.0), "mend": Color(0.55, 0.95, 0.7), "aux": Color(1.0, 0.45, 0.55),
 }
 const STAT_NAMES := {"hp": "Hull (HP)", "ad": "Attack", "ap": "Power", "armor": "Armour", "as": "Attack speed",
-	"speed": "Move speed", "cdr": "Cooldowns", "regen": "Repair /s", "energy": "Energy", "lifesteal": "Lifesteal", "heal": "Healing", "hit_slow": "Slow on hit"}
+	"speed": "Move speed", "cdr": "Cooldowns", "regen": "Repair /s", "energy": "Energy", "lifesteal": "Lifesteal", "heal": "Healing", "hit_slow": "Slow on hit", "phys_vamp": "Physical vamp", "spell_vamp": "Spell vamp", "thorns": "Reflect"}
 
 const SHORT_STATS := {"hp": "hull", "ad": "attack", "ap": "power", "armor": "armour", "as": "atk speed",
-	"speed": "move", "cdr": "cooldowns", "regen": "repair/s", "energy": "energy", "lifesteal": "lifesteal", "heal": "healing", "hit_slow": "slow on hit"}
+	"speed": "move", "cdr": "cooldowns", "regen": "repair/s", "energy": "energy", "lifesteal": "lifesteal", "heal": "healing", "hit_slow": "slow on hit", "phys_vamp": "phys vamp", "spell_vamp": "spell vamp", "thorns": "reflect"}
 
 var hud
 var game
@@ -43,7 +43,7 @@ var _last_click := {"id": "", "t": 0}
 
 static func fmt_stat(k: String, v) -> String:
 	match k:
-		"as", "cdr", "lifesteal", "heal", "hit_slow":
+		"as", "cdr", "lifesteal", "heal", "hit_slow", "phys_vamp", "spell_vamp", "thorns":
 			return "+%d%%" % int(round(float(v) * 100.0))
 		"speed":
 			return "+%.1f" % float(v)
@@ -91,7 +91,7 @@ func setup(h) -> void:
 	tabs.custom_minimum_size = Vector2(170, 0)
 	tabs.add_theme_constant_override("separation", 4)
 	body.add_child(tabs)
-	for cat in ["recommended", "all", "consumable", "plating", "melee", "ballistic", "energy", "servo", "mobility", "core", "mend"]:
+	for cat in ["recommended", "all", "consumable", "plating", "melee", "ballistic", "energy", "servo", "mobility", "core", "mend", "aux"]:
 		var label: String = {"recommended": "★  Recommended", "all": "▦  All hardware"}.get(cat, "")
 		if label == "":
 			label = "   " + D.FAMILY_NAMES[cat]
@@ -604,6 +604,18 @@ class ItemIcon extends Control:
 				for k in 3:
 					var y := (k - 1) * s * 0.55
 					draw_colored_polygon(PackedVector2Array([c + Vector2(-s, y - s * 0.12), c + Vector2(s * 0.6, y - s * 0.25), c + Vector2(s, y), c + Vector2(s * 0.6, y + s * 0.25), c + Vector2(-s, y + s * 0.12)]), fc.darkened(k * 0.15))
+			"aux":
+				if item_id == "aux_blood":
+					draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s), c + Vector2(s * 0.7, s * 0.3), c + Vector2(s * 0.45, s * 0.85), c + Vector2(-s * 0.45, s * 0.85), c + Vector2(-s * 0.7, s * 0.3)]), fc)
+				elif item_id == "aux_siphon":
+					for k in 3:
+						draw_arc(c, s * (0.35 + 0.27 * k), 0.4 + k, 0.4 + k + 4.2, 24, fc, w, true)
+					draw_circle(c, w * 1.3, fc.lightened(0.3))
+				else:
+					for k in 8:
+						var a := TAU * k / 8.0
+						draw_line(c + Vector2(cos(a), sin(a)) * s * 0.45, c + Vector2(cos(a), sin(a)) * s * 1.05, fc, w * 1.2, true)
+					draw_circle(c, s * 0.42, fc.darkened(0.2))
 			"core":
 				draw_circle(c, s * 0.45, fc)
 				draw_arc(c, s * 0.85, 0, TAU, 32, fc.lightened(0.2), w * 0.7, true)

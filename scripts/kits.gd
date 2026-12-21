@@ -215,7 +215,7 @@ static func material(nm: String, team: int) -> Material:
 		"dark":
 			return Steam.metal(Color(0.07, 0.065, 0.06), 0.0, 0.8, 0.6, 0.5)
 		"enamel":
-			return Steam.metal(Color(0.1, 0.22, 0.5) if blue else Color(0.5, 0.1, 0.08), 0.0, 0.35, 1.0, 0.45)
+			return Steam.metal(D.TEAM_ENAMEL[0 if blue else 1], 0.0, 0.35, 1.0, 0.45)
 		"rubber":
 			return Parts._std("rubber", Color(0.05, 0.045, 0.04), 0.0, 0.8)
 		"leather":

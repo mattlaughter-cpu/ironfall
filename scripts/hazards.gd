@@ -105,7 +105,7 @@ func _first_on_line(hero, from: Vector3, dir: Vector3, rng: float, width: float)
 			if seen.has(o):
 				continue
 			seen[o] = true
-			if not hero.is_enemy(o) or not o.alive or not o.targetable() or o.kind == Unit.Kind.STRUCTURE:
+			if not hero.is_enemy(o) or not o.alive or not o.targetable():
 				continue
 			var rel: Vector3 = o.global_position - flat
 			rel.y = 0
@@ -444,7 +444,6 @@ func hook(hero, dir: Vector3, rng: float, width: float, speed: float, dmg: float
 	var p = game.spawn_skillshot(hero, dir, rng, width, speed, dmg, false, 0.0, Unit.DmgType.PHYSICAL)
 	if p == null:
 		return
-	p.ignore_structures = true
 	var chain_mat := _glow_mat(Color(1.0, 0.65, 0.25), 6.0, 0.95)
 	_tethers.append({"a": hero, "b": p, "node": null, "mat": chain_mat, "width": 0.3})
 	p.on_hit = func(o):

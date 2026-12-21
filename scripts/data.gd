@@ -10,6 +10,8 @@ const ROAD_WIDTH := 11.0
 const TEAM_BLUE := 0
 const TEAM_RED := 1
 const TEAM_NEUTRAL := 2
+## Plating/enamel on mechs: blue keeps a deep cobalt, red wears bare titanium.
+const TEAM_ENAMEL := [Color(0.1, 0.22, 0.5), Color(0.6, 0.63, 0.68), Color(0.5, 0.4, 0.2)]
 const TEAM_COLORS := [Color(0.25, 0.62, 1.0), Color(1.0, 0.28, 0.22), Color(1.0, 0.72, 0.25)]
 
 const START_GOLD := 500
@@ -303,7 +305,7 @@ const HEROES := {
 		},
 	},
 	# Gatling gunner: a spinning six-barrel cannon on the arm, a backpack ammo drum and a rack of
-	# cluster bombs. Sprays a lane, carpets an area in bomblets, and calls in a bombing zeppelin.
+	# cluster bombs. Sprays a lane, carpets an area in bomblets, and calls in a gatling gunship.
 	"rattler": {
 		"name": "RATTLER", "title": "Gatling Frame", "model": "Stan", "frame": "gunner",
 		"role": "Ranged gunner · bot / top", "melee": false,
@@ -315,11 +317,11 @@ const HEROES := {
 			"Q": {"name": "Gatling Sweep", "kind": "gatling", "cd": [10, 9.5, 9, 8.5, 8], "cost": 50, "dmg": [8, 11, 14, 17, 20], "ad_ratio": 0.11, "bullets": [14, 15, 16, 17, 18], "range": 20.0, "width": 1.1, "spinup": 0.35, "duration": 1.3, "spread": 0.11,
 				"desc": "Spins the six barrels up, then hoses a stream of rounds down a line for over a second. Each round hits the first enemy in its path. Rattler slows down while firing."},
 			"W": {"name": "Cluster Bomb", "kind": "cluster", "cd": [12, 11, 10, 9, 8], "cost": 60, "dmg": [22, 30, 38, 46, 54], "ad_ratio": 0.16, "bomblets": [7, 8, 9, 10, 11], "range": 22.0, "radius": 5.0, "blast": 2.2, "slow": 0.25, "slow_time": 1.0,
-				"desc": "Lobs a canister that bursts over the target and scatters a ring of blinking mini bombs. Each one bounces and explodes; enemies caught by several take several hits."},
+				"desc": "Lobs a canister that bursts over the target and scatters a ring of blinking mini bombs. Each one bounces and explodes; enemies caught by several take several hits. The blasts also launch enemies into the air (once per cast)."},
 			"E": {"name": "Hot Barrels", "kind": "haste", "cd": [15, 14, 13, 12, 11], "cost": 40, "move": [0.12, 0.14, 0.16, 0.18, 0.2], "as_bonus": [0.4, 0.5, 0.6, 0.7, 0.8], "duration": 4.0,
 				"desc": "Dumps coolant and runs the barrels hot: much faster attacks and a burst of speed."},
-			"R": {"name": "Carpet Bomb", "kind": "airstrike", "cd": [110, 95, 80], "cost": 100, "dmg": [40, 60, 80], "ad_ratio": 0.22, "range": 34.0, "canisters": [6, 7, 8], "bomblets": 5, "radius": 3.8, "blast": 2.2,
-				"desc": "Calls in a bombing zeppelin that roars down a long line from behind Rattler, dropping cluster canisters all the way. Each canister bursts into a spray of mini bombs."},
+			"R": {"name": "Gatling Gunship", "kind": "airstrike", "cd": [110, 95, 80], "cost": 100, "dmg": [20, 28, 36], "ad_ratio": 0.06, "range": 34.0, "guns": 3, "rate": 0.07, "radius": 6.5, "blast": 1.7,
+				"desc": "Calls in a zeppelin that roars down a long line from behind Rattler with three gatling guns slung under the gondola. All three hose rounds into a wide splash area beneath and ahead of the ship, chewing up everything in the zone."},
 		},
 	},
 	# Combat engineer: builds steam turrets and a heavy cannon emplacement, patches up allies.
@@ -366,22 +368,22 @@ const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "dozer
 
 ## Platform frames decide which upgrade lines can be mounted. Hybrid frames take two families.
 const FRAMES := {
-	"assault":   {"name": "Assault platform",   "families": ["plating", "melee", "servo", "core"]},
-	"skirmish":  {"name": "Skirmish platform",  "families": ["melee", "servo", "mobility", "core"]},
-	"artillery": {"name": "Artillery platform", "families": ["ballistic", "servo", "mobility", "core"]},
-	"reactor":   {"name": "Reactor platform",   "families": ["energy", "mobility", "plating", "core"]},
-	"crawler":   {"name": "Crawler platform",   "families": ["plating", "ballistic", "servo", "core"]},
-	"dozer":     {"name": "Dozer platform",     "families": ["plating", "melee", "ballistic", "core"]},
-	"aero":      {"name": "Gyro platform",      "families": ["energy", "ballistic", "mobility", "core"]},
-	"marksman":  {"name": "Marksman automaton", "families": ["ballistic", "energy", "mobility", "core"]},
-	"tracker":   {"name": "Tracker platform",   "families": ["melee", "plating", "servo", "mobility"]},
-	"clinic":    {"name": "Clinic platform",    "families": ["mend", "energy", "core", "mobility"]},
-	"bulwark":   {"name": "Bulwark platform",   "families": ["plating", "melee", "servo", "core"]},
-	"cryo":      {"name": "Cryo platform",      "families": ["energy", "plating", "mobility", "core"]},
-	"foundry":   {"name": "Foundry platform",   "families": ["melee", "energy", "plating", "core"]},
-	"gunner":    {"name": "Gunner platform",    "families": ["ballistic", "servo", "plating", "core"]},
-	"engineer":  {"name": "Engineer platform",  "families": ["energy", "ballistic", "plating", "core"]},
-	"clockwork": {"name": "Clockwork platform", "families": ["energy", "mobility", "servo", "core"]},
+	"assault":   {"name": "Assault platform",   "families": ["plating", "melee", "servo", "core", "aux"]},
+	"skirmish":  {"name": "Skirmish platform",  "families": ["melee", "servo", "mobility", "core", "aux"]},
+	"artillery": {"name": "Artillery platform", "families": ["ballistic", "servo", "mobility", "core", "aux"]},
+	"reactor":   {"name": "Reactor platform",   "families": ["energy", "mobility", "plating", "core", "aux"]},
+	"crawler":   {"name": "Crawler platform",   "families": ["plating", "ballistic", "servo", "core", "aux"]},
+	"dozer":     {"name": "Dozer platform",     "families": ["plating", "melee", "ballistic", "core", "aux"]},
+	"aero":      {"name": "Gyro platform",      "families": ["energy", "ballistic", "mobility", "core", "aux"]},
+	"marksman":  {"name": "Marksman automaton", "families": ["ballistic", "energy", "mobility", "core", "aux"]},
+	"tracker":   {"name": "Tracker platform",   "families": ["melee", "plating", "servo", "mobility", "aux"]},
+	"clinic":    {"name": "Clinic platform",    "families": ["mend", "energy", "core", "mobility", "aux"]},
+	"bulwark":   {"name": "Bulwark platform",   "families": ["plating", "melee", "servo", "core", "aux"]},
+	"cryo":      {"name": "Cryo platform",      "families": ["energy", "plating", "mobility", "core", "aux"]},
+	"foundry":   {"name": "Foundry platform",   "families": ["melee", "energy", "plating", "core", "aux"]},
+	"gunner":    {"name": "Gunner platform",    "families": ["ballistic", "servo", "plating", "core", "aux"]},
+	"engineer":  {"name": "Engineer platform",  "families": ["energy", "ballistic", "plating", "core", "aux"]},
+	"clockwork": {"name": "Clockwork platform", "families": ["energy", "mobility", "servo", "core", "aux"]},
 }
 
 ## Platform upgrades (items). "from" is the lower tier it upgrades from: owning it discounts the price.
@@ -436,6 +438,11 @@ const ITEMS := {
 	"mend3":       {"name": "Panacea Engine",   "family": "mend",     "cost": 2800, "tier": 3, "from": "mend2", "stats": {"ap": 85, "regen": 14, "heal": 0.35, "cdr": 0.1}, "desc": "Hospital-grade. Every treatment lands harder."},
 	"plate2c":     {"name": "Lamellar Coat",    "family": "plating",  "cost": 1150, "tier": 2, "from": "plate1", "stats": {"hp": 250, "armor": 45, "regen": 4}, "desc": "Overlapping scales. Less bulk, more steel."},
 	"plate3c":     {"name": "Citadel Scales",   "family": "plating",  "cost": 2750, "tier": 3, "from": "plate2c", "stats": {"hp": 500, "armor": 80, "regen": 8}, "desc": "A walking keep."},
+	# Auxiliary hardpoint: fits every platform. One specialist per ability type. Each needs a built
+	# tier II+ damage or plating part first (see Hero.can_buy).
+	"aux_blood":   {"name": "Sanguine Pistons",   "family": "aux", "cost": 2300, "tier": 3, "needs_built": true, "stats": {"ad": 35, "hp": 150, "phys_vamp": 0.12}, "desc": "For physical damage builds. 12% of all physical damage you deal, attacks and abilities, comes back as health. Needs a tier II+ damage or plating part first."},
+	"aux_siphon":  {"name": "Aether Siphon",      "family": "aux", "cost": 2300, "tier": 3, "needs_built": true, "stats": {"ap": 55, "energy": 150, "spell_vamp": 0.12}, "desc": "For caster builds. 12% of the damage your abilities deal comes back as health. Needs a tier II+ damage or plating part first."},
+	"aux_thorn":   {"name": "Thornback Carapace", "family": "aux", "cost": 2400, "tier": 3, "needs_built": true, "stats": {"hp": 300, "armor": 35, "thorns": 0.2}, "desc": "For plating builds. Reflects 20% of the damage you take back at whoever dealt it. Needs a tier II+ damage or plating part first."},
 }
 const ITEM_ORDER := ["repair", "tonic", "draught", "lantern", "ampoule",
 	"plate1", "plate2", "plate3", "plate2b", "plate3b", "plate2c", "plate3c",
@@ -445,11 +452,11 @@ const ITEM_ORDER := ["repair", "tonic", "draught", "lantern", "ampoule",
 	"energy1", "energy2", "energy3", "energy2b", "energy3b", "energy2c", "energy3c",
 	"servo1", "servo2", "servo3", "servo2b",
 	"mob1", "mob2", "mob3", "mob2b",
-	"core1", "core2", "core3", "core2b"]
+	"core1", "core2", "core3", "core2b", "aux_blood", "aux_siphon", "aux_thorn"]
 ## Consumables usable from the item bar, and their hotkeys.
 const CONSUMABLE_KEYS := {"repair": "1", "tonic": "2", "draught": "3"}
 ## Shop categories (tabs) and suggested builds per hero.
-const FAMILY_NAMES := {"consumable": "Supplies", "plating": "Plating", "melee": "Melee", "ballistic": "Ballistic", "energy": "Energy", "servo": "Servos", "mobility": "Mobility", "core": "Core", "mend": "Infirmary"}
+const FAMILY_NAMES := {"consumable": "Supplies", "plating": "Plating", "melee": "Melee", "ballistic": "Ballistic", "energy": "Energy", "servo": "Servos", "mobility": "Mobility", "core": "Core", "mend": "Infirmary", "aux": "Auxiliary"}
 const RECOMMENDED := {
 	"vanguard": ["plate1", "melee1", "plate2", "melee2d", "core2b", "melee3d"],
 	"razor": ["melee1", "servo1", "melee2d", "mob2", "melee3d"],
@@ -476,7 +483,7 @@ const MINIONS := {
 	"melee":  {"hp": 480.0, "ad": 14.0, "armor": 0.0, "as": 1.25, "range": 2.4, "speed": 6.5, "gold": 21, "xp": 60, "hp_min": 4.0},
 	"ranged": {"hp": 300.0, "ad": 24.0, "armor": 0.0, "as": 0.67, "range": 10.0, "speed": 6.5, "gold": 14, "xp": 30, "hp_min": 2.5},
 	"siege":  {"hp": 900.0, "ad": 42.0, "armor": 20.0, "as": 0.5, "range": 13.0, "speed": 6.0, "gold": 60, "xp": 92, "hp_min": 9.0},
-	"super":  {"hp": 1600.0, "ad": 62.0, "armor": 40.0, "as": 0.8, "range": 11.0, "speed": 6.5, "gold": 60, "xp": 97, "hp_min": 12.0, "splash": 3.4},
+	"super":  {"hp": 1600.0, "ad": 68.2, "armor": 40.0, "as": 0.8, "range": 11.0, "speed": 6.5, "gold": 60, "xp": 97, "hp_min": 12.0, "splash": 3.4},
 }
 
 ## Structures. Damage ramps on consecutive hero hits like League towers.

@@ -100,7 +100,7 @@ func _init(m: Node3D, chassis_kind: String, team: int, owner_hero = null) -> voi
 
 
 func _enamel(team: int) -> Material:
-	return Steam.metal(Color(0.1, 0.22, 0.5) if team == D.TEAM_BLUE else Color(0.5, 0.1, 0.08), 0.0, 0.35, 1.0, 0.45)
+	return Steam.metal(D.TEAM_ENAMEL[clampi(team, 0, 2)], 0.0, 0.35, 1.0, 0.45)
 
 
 # --- Crawler -----------------------------------------------------------------------------------

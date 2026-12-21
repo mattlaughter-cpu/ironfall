@@ -15,6 +15,8 @@ var aggro_t := 0.0
 var _bob := 0.0
 var _crown: Node3D     # super drone: brass halo, rocket pods and a red core, bobs with the hull
 var _halo: Node3D
+var _gate_t := 0.0
+var _gate_done := false   # already got this lane's gate shield on this run
 static var _mats := {}
 
 
@@ -103,8 +105,30 @@ func _build_super_gear() -> void:
 	Steam.sphere(_crown, 0.4, Vector3(0, 3.3, 0), red)
 
 
+## Winning the lane-gate fight pays off: this team's minions that march through the gate they hold
+## get a 10% max-HP shield.
+func _gate_shield(delta: float) -> void:
+	_gate_t -= delta
+	if _gate_t > 0.0 or lane == "mid" or game == null or game.get("gates") == null:
+		return
+	_gate_t = 0.4
+	for g in game.gates.gates:
+		if str(g.lane) != lane:
+			continue
+		var d := Vector2(global_position.x - g.pos.x, global_position.z - g.pos.z).length()
+		if d > 30.0:
+			_gate_done = false
+		elif d < 11.0 and not _gate_done and g.state == "open" and int(g.owner) == team:
+			_gate_done = true
+			add_shield(max_hp * 0.10, 12.0)
+			if game.get("fx"):
+				game.fx.shield_bubble(self, 1.6, D.TEAM_COLORS[team])
+
+
 func tick(delta: float) -> void:
 	super.tick(delta)
+	if alive:
+		_gate_shield(delta)
 	if model and alive:
 		_bob += delta * 3.0
 		model.position.y = 0.9 + sin(_bob) * 0.15

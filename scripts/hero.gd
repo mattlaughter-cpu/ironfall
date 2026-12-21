@@ -141,7 +141,7 @@ func _build_model() -> void:
 	mat.set_shader_parameter("albedo_tex", tex)
 	Steam.Tex.detail(mat)
 	var tc: Color = D.TEAM_COLORS[team]
-	mat.set_shader_parameter("enamel", Color(0.1, 0.22, 0.5) if team == D.TEAM_BLUE else Color(0.5, 0.1, 0.08))
+	mat.set_shader_parameter("enamel", D.TEAM_ENAMEL[clampi(team, 0, 2)])
 	mat.set_shader_parameter("team_glow", tc)
 	Parts.apply_palette(mat, spec.frame, team)
 	for mi in model.find_children("*", "MeshInstance3D", true, false):
@@ -217,7 +217,7 @@ func recompute() -> void:
 	if game != null and game.net.is_client():
 		return   # a client's stats come from the host (net_apply_detail)
 	var L := float(level - 1)
-	bonus = {"hp": 0.0, "ad": 0.0, "ap": 0.0, "armor": 0.0, "as": 0.0, "speed": 0.0, "cdr": 0.0, "regen": 0.0, "energy": 0.0, "lifesteal": 0.0}
+	bonus = {"hp": 0.0, "ad": 0.0, "ap": 0.0, "armor": 0.0, "as": 0.0, "speed": 0.0, "cdr": 0.0, "regen": 0.0, "energy": 0.0, "lifesteal": 0.0, "phys_vamp": 0.0, "spell_vamp": 0.0, "thorns": 0.0}
 	for id in items:
 		var st: Dictionary = D.ITEMS[id].stats
 		for k in st:
@@ -247,6 +247,9 @@ func recompute() -> void:
 	energy_regen = 5.0 + 0.4 * L
 	cdr = minf(0.4, bonus.cdr + (0.1 if buffs.has("power_cell") else 0.0))
 	lifesteal = bonus.lifesteal
+	phys_vamp = bonus.phys_vamp
+	spell_vamp = bonus.spell_vamp
+	thorns = minf(0.5, bonus.thorns)
 	if alive:
 		hp = clampf(ratio * max_hp, 1.0, max_hp)
 
@@ -469,6 +472,8 @@ func can_buy(item_id: String) -> String:
 		if game.wards.charges_of(self).n >= 3:
 			return "Lantern rack full"
 		return "Not enough scrap" if gold < it.cost else ""
+	if it.get("needs_built", false) and not has_built_primary():
+		return "Build a tier II+ damage or plating part first"
 	var from_id = it.get("from", "")
 	if it.family != "consumable":
 		for other in items:
@@ -483,6 +488,15 @@ func can_buy(item_id: String) -> String:
 	if gold < price_for(item_id):
 		return "Not enough scrap"
 	return ""
+
+
+## True once a tier II+ part from a damage line (melee, ballistic, energy) or plating is mounted.
+func has_built_primary() -> bool:
+	for id in items:
+		var o: Dictionary = D.ITEMS[id]
+		if int(o.tier) >= 2 and str(o.family) in ["melee", "ballistic", "energy", "plating"]:
+			return true
+	return false
 
 
 func buy(item_id: String) -> bool:
@@ -519,7 +533,7 @@ func mount_hardware(item_id: String) -> void:
 			game.fx.blink(global_position + Vector3(0, height * 0.4, 0), Color(1.0, 0.75, 0.4))
 		return
 	_unmount(fam)
-	var dev := Hardware.build(fam, int(it.tier), team)
+	var dev := Hardware.build(fam, int(it.tier), team, item_id)
 	dev.top_level = true
 	add_child(dev)
 	var m := Hardware.mount_for(fam, skeleton)
@@ -1064,6 +1078,12 @@ func take_damage(amount: float, src) -> float:
 				game.deal_damage(self, src, float(vb.zap), DmgType.MAGIC, true)
 				_reflecting = false
 				game.voltaic_zap(self, src)
+	if thorns > 0.0 and not _reflecting and src != null and is_instance_valid(src) and src != self and src.alive and src.team != team and src.kind != Kind.STRUCTURE:
+		_reflecting = true
+		game.deal_damage(self, src, amount * thorns, DmgType.TRUE, true)
+		_reflecting = false
+		if game.get("fx"):
+			game.fx.slash(src.global_position + Vector3(0, src.height * 0.5, 0), Color(0.85, 0.85, 0.9))
 	return super.take_damage(amount, src)
 
 

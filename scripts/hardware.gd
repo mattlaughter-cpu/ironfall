@@ -27,6 +27,7 @@ const MOUNTS := {
 	"mobility":  ["Torso", "Torso", Vector3(0, -0.25, -0.85), Vector3.ZERO],
 	"core":      ["Head", "Chest", Vector3(0, 0.75, -0.1), Vector3.ZERO],
 	"mend":      ["Chest", "Torso", Vector3(0.2, 0.15, -0.85), Vector3.ZERO],
+	"aux":       ["Chest", "Torso", Vector3(-1.2, 0.25, 0.15), Vector3.ZERO],
 }
 
 const HERO_SPIN := 6.0          # rad/s hero.gd spins "HWSpin" at
@@ -99,7 +100,7 @@ class HWAnim extends Node:
 # ---------------------------------------------------------------------------------------------
 # Build
 
-static func build(family: String, tier: int, team: int) -> Node3D:
+static func build(family: String, tier: int, team: int, item_id: String = "") -> Node3D:
 	var root := Node3D.new()
 	root.name = "HW_" + family
 	var col: Color = D.TEAM_COLORS[clampi(team, 0, D.TEAM_COLORS.size() - 1)]
@@ -123,6 +124,8 @@ static func build(family: String, tier: int, team: int) -> Node3D:
 			_core(root, t, col)
 		"mend":
 			_mend(root, t, col)
+		"aux":
+			_aux(root, item_id, col)
 		_:
 			_supplies(root, col)
 	for c in root.get_children():
@@ -589,6 +592,61 @@ static func _core(root: Node3D, t: int, col: Color) -> void:
 			for j in 4:
 				Steam.gear(stack, Vector3(0, j * 0.09 - 0.02, 0), Vector3(0, j * 0.4, 0), 0.075, brass if j % 2 == 0 else copper, 8)
 			_spin(stack, Vector3.UP, 2.5 if k % 2 == 0 else -2.5)
+
+
+# --- Auxiliary: one specialist module per ability type, on the left flank. ----------------------
+static func _aux(root: Node3D, id: String, col: Color) -> void:
+	var iron := Steam.iron()
+	var brass := Steam.brass()
+	var copper := Steam.copper()
+	var dark := _dark()
+	if id == "aux_blood":
+		# Twin hydraulic pistons pumping a glass reservoir of red fluid: blood back into the hull.
+		var red := Color(1.0, 0.22, 0.18)
+		var tk := _grp(root, "Reservoir", Vector3(0, 0.05, 0))
+		_cbox(tk, Vector3(0.5, 0.12, 0.3), Vector3(0, -0.5, 0), iron, 0.03)
+		var fl := _cyl(tk, 0.16, 0.8, Vector3.ZERO, _glow(red, 2.2, 0.25, 1.6), Vector3.ZERO, 14)
+		fl.set_meta("dyn", true)
+		_cyl(tk, 0.2, 0.84, Vector3.ZERO, _glass(red), Vector3.ZERO, 14)
+		for sy in [-1.0, 1.0]:
+			_cyl(tk, 0.22, 0.08, Vector3(0, sy * 0.44, 0), brass, Vector3.ZERO, 14)
+		for sx in [-1.0, 1.0]:
+			var pg := _grp(root, "Piston", Vector3(sx * 0.34, -0.05, 0.0))
+			_cyl(pg, 0.08, 0.7, Vector3.ZERO, iron, Vector3.ZERO, 10)
+			var rod := _grp(pg, "Rod", Vector3(0, 0.38, 0))
+			_cyl(rod, 0.035, 0.45, Vector3.ZERO, Steam.steel_mat(), Vector3.ZERO, 6)
+			_cbox(rod, Vector3(0.2, 0.05, 0.05), Vector3(0, 0.24, 0), brass, 0.015)
+			_osc(rod, Vector3.UP, 0.12, 5.0 if sx < 0.0 else 5.0, 0.0 if sx < 0.0 else PI)
+		_hose(root, [Vector3(0.34, 0.3, 0), Vector3(0.2, 0.55, 0.15), Vector3(0.05, 0.5, 0.1), Vector3(0.0, 0.42, 0.0)], 0.03, dark)
+	elif id == "aux_siphon":
+		# A brass induction coil with a violet orb at the tip, arcing into a collector ring.
+		var vio := Color(0.75, 0.45, 1.0)
+		var cl := _grp(root, "Coil", Vector3(0, -0.1, 0))
+		_cbox(cl, Vector3(0.5, 0.1, 0.5), Vector3(0, -0.4, 0), iron, 0.03)
+		_cyl(cl, 0.12, 0.9, Vector3.ZERO, dark, Vector3.ZERO, 12)
+		for k in 7:
+			_cyl(cl, 0.21, 0.05, Vector3(0, -0.36 + k * 0.12, 0), copper if k % 2 == 0 else brass, Vector3.ZERO, 16)
+		var orb := _grp(root, "Orb", Vector3(0, 0.55, 0))
+		_sph(orb, 0.17, Vector3.ZERO, _glow(vio, 4.0, 0.4, 2.4))
+		_spin(orb, Vector3.UP, 3.0)
+		var ring := _grp(root, "Collector", Vector3(0, 0.55, 0))
+		_cyl(ring, 0.3, 0.04, Vector3.ZERO, brass, Vector3.ZERO, 24)
+		_cyl(ring, 0.25, 0.05, Vector3.ZERO, dark, Vector3.ZERO, 24)
+		_spin(ring, Vector3.UP, -1.6)
+		_hose(root, [Vector3(0, -0.45, 0), Vector3(-0.3, -0.5, 0.1), Vector3(-0.35, -0.7, 0.3), Vector3(-0.2, -0.8, 0.45)], 0.035, dark)
+	else:
+		# Thornback: a curved carapace plate bristling with brass-tipped spikes (reflects damage).
+		var en := _enamel(col)
+		var pl := _grp(root, "Carapace")
+		_cbox(pl, Vector3(0.18, 0.95, 0.7), Vector3.ZERO, en, 0.05)
+		_cbox(pl, Vector3(0.2, 0.08, 0.74), Vector3(0, 0.48, 0), brass, 0.02)
+		_cbox(pl, Vector3(0.2, 0.08, 0.74), Vector3(0, -0.48, 0), brass, 0.02)
+		for r in 3:
+			for c in 2:
+				var sp := _grp(pl, "Spike", Vector3(-0.1, 0.28 - r * 0.28, -0.17 + c * 0.34), Vector3(0, 0, PI * 0.5))
+				_cyl(sp, 0.07, 0.34, Vector3(0, 0.17, 0), iron, Vector3.ZERO, 8, 0.0)
+				_cyl(sp, 0.085, 0.06, Vector3.ZERO, brass, Vector3.ZERO, 8)
+		_rivets(pl, Vector3(0.1, 0.4, -0.3), Vector3(0.1, 0.4, 0.3), 5, 0.025, iron)
 
 
 # --- Mend: medical tank pack on the back. -----------------------------------------------------
@@ -1094,6 +1152,9 @@ static func _bake(group: Node3D) -> void:
 # Materials
 
 static func _enamel(col: Color) -> Material:
+	# Red's plating is bare titanium; blue's takes the team colour.
+	if col.is_equal_approx(D.TEAM_COLORS[D.TEAM_RED]):
+		return Steam.metal(D.TEAM_ENAMEL[D.TEAM_RED].darkened(0.1), 0.0, 0.3, 1.0, 0.38)
 	return Steam.metal(col.darkened(0.22), 0.0, 0.35, 0.0, 0.42)
 
 
