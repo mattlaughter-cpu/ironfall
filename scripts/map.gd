@@ -1134,7 +1134,7 @@ func _span_xf(a: Vector3, b: Vector3, w: float, h: float, extra: float = 0.0) ->
 
 func _canal() -> void:
 	# A drained, shell-torn Victorian canal snaking between the bases: a mud and silt bed with a
-	# murky trickle down the middle (shaders/canal_bed.gdshader), brick embankments with granite
+	# sluggish oil trickle down the middle (shaders/water.gdshader), brick embankments with granite
 	# coping and iron railings that are breached in places and spilled into the bed, and wrecked
 	# narrowboats, a sunken boiler, blown lock gates and burst mains lying in the mud.
 	# Walls stay visual only; the bed is walkable. Wrecks hug the walls and carry small
@@ -1145,12 +1145,11 @@ func _canal() -> void:
 	Tex.apply(m, "mud", "brown_mud_rocks_01")
 	Tex.apply(m, "grit", "concrete_debris")
 	_canal_strip(13.6, 0.025, m)
-	# Dark river down the channel. Visual only, so the bed stays walkable beside it.
-	var water := StandardMaterial3D.new()
-	water.albedo_color = Color(0.04, 0.055, 0.07)
-	water.roughness = 0.16
-	water.metallic = 0.55
-	var ribbon := _canal_strip(6.2, 0.08, water)
+	# Dark oil down the channel. Visual only, so the bed stays walkable beside it.
+	var oil := ShaderMaterial.new()
+	oil.shader = WATER_SHADER
+	oil.set_shader_parameter("canal_width", 6.2)
+	var ribbon := _canal_strip(6.2, 0.09, oil)
 	ribbon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Keep the shared map rng sequence identical to the old wall builder so the rest of the
 	# procedural layout (ruins, camps, props) doesn't shift.

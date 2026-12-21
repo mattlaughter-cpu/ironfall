@@ -43,11 +43,11 @@ void fragment() {
 	float blk = hash12(floor(q / 24.0) + 2.0);
 	vec2 cuv = rot2(q, step(0.5, blk) * 1.5707963) / 2.8;
 	float m = tile_mask(cuv);
-	vec3 alb = tex_var(brk_alb, cuv, m).rgb * vec3(0.95, 0.86, 0.8);
+	vec3 alb = tex_var(brk_alb, cuv, m).rgb * vec3(0.82, 0.74, 0.68);
 	vec3 arm = tex_var(brk_arm, cuv, m).rgb;
 	vec3 tn = nrm_var(brk_nor, cuv, m);
 	alb = mix(alb, desaturate(alb, 0.5), 0.2);
-	alb *= 0.78 + 0.42 * fbm(q * 0.05);
+	alb *= 0.68 + 0.34 * fbm(q * 0.05);
 	// Torn up to the concrete bed where shells landed.
 	float torn = smoothstep(0.58, 0.66, fbm(q * 0.07 + 31.0));
 	vec2 kuv = q / 3.4;

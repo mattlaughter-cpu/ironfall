@@ -1,6 +1,6 @@
 extends Control
 ## Controls & settings overlay: brass-framed field manual listing every binding with drawn keycaps
-## and mouse icons, plus live settings (edge pan, pan speed, camera lock, health bars, volume)
+## and mouse icons, plus live settings (edge pan, pan speed, camera lock, health bars, volume, brightness)
 ## persisted to user://ironfall_settings.cfg. Opened from the pause menu or with F1; Esc/F1 closes.
 
 const CFG_PATH := "user://ironfall_settings.cfg"
@@ -22,6 +22,7 @@ const DEFAULTS := {
 	"volume": 80.0,
 	"music": 70.0,
 	"effects": 85.0,
+	"brightness": 70.0,
 }
 
 const SECTIONS := [
@@ -180,6 +181,8 @@ func apply() -> void:
 			var lv := float(settings.get(pair[1], 100.0)) / 100.0
 			AudioServer.set_bus_volume_db(bi, pair[2] + linear_to_db(maxf(lv, 0.0001)))
 			AudioServer.set_bus_mute(bi, lv <= 0.001)
+	var Env = load("res://scripts/world_env.gd")
+	Env.apply_brightness(game, float(settings.get("brightness", 70.0)))
 
 
 func _reset_defaults() -> void:
@@ -453,6 +456,7 @@ func _settings(parent: Control) -> void:
 	_setting_slider(parent, "volume", "Master volume", "Everything", 0.0, 100.0, 1.0)
 	_setting_slider(parent, "music", "Music & ambience", "Soundtrack (Duel on the Rim, looping) and city sounds", 0.0, 100.0, 1.0)
 	_setting_slider(parent, "effects", "Effects volume", "Weapons, engines, interface", 0.0, 100.0, 1.0)
+	_setting_slider(parent, "brightness", "Brightness", "Map lighting. 70 is the authored dusk; lower if the cobbles feel washed", 40.0, 100.0, 1.0)
 
 
 func _setting_row(parent: Control, title: String, desc: String) -> HBoxContainer:

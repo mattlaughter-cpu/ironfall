@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_back;
 // Drained, shell-torn canal. The lock gates were blown and most of the water ran out: a bed of
 // silt and mud (photographic PBR) that dries and cracks away from the channel, masonry and grit
-// fallen from the embankment along the walls, and a narrow sluggish stream of murky, oily water
+// fallen from the embankment along the walls, and a narrow sluggish stream of black oil
 // winding down the middle, with brown scum where it laps the mud.
 // Mesh UVs (map.gd _canal_strip): UV.x 0..1 bank to bank, UV.y metres along the centreline.
 
@@ -16,10 +16,10 @@ uniform sampler2D grit_alb : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D grit_nor : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grit_arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float bed_width = 13.0;
-uniform vec3 water_deep : source_color = vec3(0.2, 0.22, 0.12);
-uniform vec3 water_silt : source_color = vec3(0.34, 0.3, 0.19);
-uniform vec3 scum : source_color = vec3(0.36, 0.32, 0.24);
-uniform float flow_speed = 0.45;
+uniform vec3 water_deep : source_color = vec3(0.05, 0.035, 0.018);
+uniform vec3 water_silt : source_color = vec3(0.16, 0.11, 0.05);
+uniform vec3 scum : source_color = vec3(0.18, 0.13, 0.06);
+uniform float flow_speed = 0.22;
 
 varying vec3 wpos;
 

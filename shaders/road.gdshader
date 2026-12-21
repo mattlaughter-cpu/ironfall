@@ -18,7 +18,7 @@ uniform float road_width = 11.0;
 uniform float road_length = 80.0;
 uniform float seed = 0.0;
 uniform float sett_scale = 2.2;   // metres per texture tile — small enough to read as cobbles
-uniform vec3 sett_tint : source_color = vec3(0.78, 0.70, 0.60);
+uniform vec3 sett_tint : source_color = vec3(0.64, 0.57, 0.48);
 
 varying vec3 wpos;
 
@@ -41,7 +41,7 @@ void fragment() {
 	float end_d = min(along, max(road_length - along, 0.0));
 	float jn = 1.0 - smoothstep(2.8, 6.5, end_d);
 	float macro = fbm(p * 0.04);
-	alb *= 0.88 + macro * 0.18;
+	alb *= 0.78 + macro * 0.16;
 	alb = mix(alb, alb * vec3(1.04, 0.96, 0.88), 0.12);
 
 	// Grit only on the shoulders — never a smear across the carriageway.

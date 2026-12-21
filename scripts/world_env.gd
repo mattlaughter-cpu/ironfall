@@ -2,6 +2,13 @@ extends RefCounted
 ## Lighting + post: golden-sepia dusk over a steam city (coal haze, amber gaslight).
 ## Lanes and ruins have to read in a MOBA — fill light and a lifted shadow floor so
 ## the map is dusk, not a black void. Gas lamps / fires still carry the highlights.
+## Authored values are the look at brightness 70 (F1 settings). apply_brightness() scales them.
+
+const DEFAULT_BRIGHTNESS := 70.0
+const BASE_EXPOSURE := 1.32
+const BASE_AMBIENT := 0.58
+const BASE_SUN := 0.50
+const BASE_MOON := 0.32
 
 static func build(parent: Node) -> DirectionalLight3D:
 	var we := WorldEnvironment.new()
@@ -14,17 +21,17 @@ static func build(parent: Node) -> DirectionalLight3D:
 	sm.ground_bottom_color = Color(0.06, 0.055, 0.05)
 	sm.ground_horizon_color = Color(0.42, 0.28, 0.16)
 	sm.sun_angle_max = 24.0
-	sm.sky_energy_multiplier = 0.78
+	sm.sky_energy_multiplier = 0.62
 	sky.sky_material = sm
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_color = Color(0.62, 0.54, 0.44)
-	env.ambient_light_energy = 0.72
+	env.ambient_light_energy = BASE_AMBIENT
 	env.ambient_light_sky_contribution = 0.42
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 1.48
+	env.tonemap_exposure = BASE_EXPOSURE
 	env.tonemap_white = 6.0
 	env.ssao_enabled = true
 	env.ssao_radius = 1.4
@@ -58,12 +65,12 @@ static func build(parent: Node) -> DirectionalLight3D:
 	# A 1D colour correction texture remaps each channel separately.
 	var g := Gradient.new()
 	g.set_offset(0, 0.0)
-	g.set_color(0, Color(0.055, 0.052, 0.058))
+	g.set_color(0, Color(0.038, 0.036, 0.042))
 	g.set_offset(1, 1.0)
 	g.set_color(1, Color(1.0, 0.985, 0.94))
-	g.add_point(0.18, Color(0.30, 0.29, 0.285))
-	g.add_point(0.45, Color(0.52, 0.505, 0.48))
-	g.add_point(0.75, Color(0.80, 0.775, 0.73))
+	g.add_point(0.18, Color(0.24, 0.232, 0.228))
+	g.add_point(0.45, Color(0.48, 0.465, 0.44))
+	g.add_point(0.75, Color(0.78, 0.755, 0.71))
 	var gt := GradientTexture1D.new()
 	gt.gradient = g
 	gt.width = 256
@@ -80,7 +87,7 @@ static func build(parent: Node) -> DirectionalLight3D:
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.light_color = Color(1.0, 0.74, 0.48)
-	sun.light_energy = 0.62
+	sun.light_energy = BASE_SUN
 	sun.rotation_degrees = Vector3(-38, -30, 0)
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.04
@@ -93,9 +100,24 @@ static func build(parent: Node) -> DirectionalLight3D:
 	var moon := DirectionalLight3D.new()
 	moon.name = "Moon"
 	moon.light_color = Color(0.62, 0.72, 0.92)
-	moon.light_energy = 0.42
+	moon.light_energy = BASE_MOON
 	moon.rotation_degrees = Vector3(-55, 150, 0)
 	moon.shadow_enabled = false
 	moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	parent.add_child(moon)
 	return sun
+
+
+## 70 = authored dusk. 50 a bit cave-like, 100 brighter than the last pass.
+static func apply_brightness(root: Node, pct: float) -> void:
+	var k := clampf(float(pct) / DEFAULT_BRIGHTNESS, 0.5, 1.45)
+	var we = root.get_node_or_null("WorldEnvironment")
+	if we and we.environment:
+		we.environment.tonemap_exposure = BASE_EXPOSURE * k
+		we.environment.ambient_light_energy = BASE_AMBIENT * k
+	var sun = root.get_node_or_null("Sun")
+	if sun:
+		sun.light_energy = BASE_SUN * k
+	var moon = root.get_node_or_null("Moon")
+	if moon:
+		moon.light_energy = BASE_MOON * k

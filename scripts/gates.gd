@@ -62,9 +62,13 @@ static func _one(map_node, spec: Dictionary, brick, stone, roof, iron, brass) ->
 	group.name = "LaneGate_%s" % spec.id
 	group.set_meta("nosym", true)
 	map_node.add_child(group)
-	# Two round towers flanking the road.
+	# Two round towers flanking the road. A little wider than the 11m carriageway so the
+	# doors actually block the cut instead of leaving a gap at the kerb.
+	const TOWER_OFF := 7.4
+	const HINGE_OFF := 6.6
+	const LEAF_LEN := 6.35
 	for sgn in [-1.0, 1.0]:
-		var tp: Vector3 = mid + side * sgn * 6.2
+		var tp: Vector3 = mid + side * sgn * TOWER_OFF
 		Steam.cyl(group, 2.0, 0.9, tp + Vector3(0, 0.45, 0), stone, 16, 1.85)
 		Steam.cyl(group, 1.7, 5.6, tp + Vector3(0, 3.2, 0), brick, 16)
 		Steam.cyl(group, 1.85, 0.28, tp + Vector3(0, 5.1, 0), brass, 16)
@@ -75,7 +79,7 @@ static func _one(map_node, spec: Dictionary, brick, stone, roof, iron, brass) ->
 		if map_node.has_method("_mark"):
 			map_node._mark(Vector2(tp.x, tp.z), 2.4, 2.4)
 	# Iron lintel over the opening.
-	var lintel := Steam.box(group, Vector3(1.1, 0.55, 13.2), mid + Vector3(0, 5.35, 0), iron)
+	var lintel := Steam.box(group, Vector3(1.1, 0.55, 15.8), mid + Vector3(0, 5.35, 0), iron)
 	lintel.rotation.y = across
 	var gear := Steam.gear(group, mid + Vector3(0, 5.85, 0), Vector3(PI * 0.5, across, 0), 0.85, brass, 12)
 	map_node.anim.append({"node": gear, "kind": "spin_y", "speed": 0.5})
@@ -83,13 +87,13 @@ static func _one(map_node, spec: Dictionary, brick, stone, roof, iron, brass) ->
 	var leaves: Array = []
 	for sgn2 in [-1.0, 1.0]:
 		var hinge := Node3D.new()
-		hinge.position = mid + side * sgn2 * 5.4
+		hinge.position = mid + side * sgn2 * HINGE_OFF
 		hinge.rotation.y = across
 		group.add_child(hinge)
-		var leaf := Steam.box(hinge, Vector3(0.22, 4.4, 5.3), Vector3(0, 2.3, -sgn2 * 2.55), iron)
+		var leaf := Steam.box(hinge, Vector3(0.22, 4.4, LEAF_LEN), Vector3(0, 2.3, -sgn2 * (LEAF_LEN * 0.5 - 0.1)), iron)
 		leaf.name = "Leaf"
 		for k in 3:
-			Steam.box(hinge, Vector3(0.28, 0.12, 5.1), Vector3(0, 0.7 + k * 1.3, -sgn2 * 2.55), brass)
+			Steam.box(hinge, Vector3(0.28, 0.12, LEAF_LEN - 0.2), Vector3(0, 0.7 + k * 1.3, -sgn2 * (LEAF_LEN * 0.5 - 0.1)), brass)
 		Steam.sphere(hinge, 0.16, Vector3(0.2, 2.3, -sgn2 * 0.4), brass)
 		# Default path is the cut: doors start open.
 		hinge.rotation.y = across + 1.85 * (1.0 if sgn2 < 0.0 else -1.0)
@@ -199,7 +203,7 @@ void fragment() {
 	body.rotation.y = across
 	var cs := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(1.6, 4.4, 11.0)
+	shape.size = Vector3(1.6, 4.4, 13.2)
 	cs.shape = shape
 	body.add_child(cs)
 	body.set_meta("nosym", true)
