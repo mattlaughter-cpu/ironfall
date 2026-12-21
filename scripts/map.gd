@@ -1763,11 +1763,20 @@ func _skyline() -> void:
 			var m := maxf(absf(x), absf(z))
 			if m > 108.0:
 				var p := Vector3(x + rng.randf_range(-2, 2), 0, z + rng.randf_range(-2, 2))
+				# The camera sits behind each fountain. Tall shells there hide the pad, so the
+				# spawn corners stay one storey and the spires stay out on the open rim.
+				var by_spawn := false
+				for t in [0, 1]:
+					var bc: Vector3 = base_center(t)
+					if Vector2(p.x, p.z).distance_to(Vector2(bc.x, bc.z)) < WALL_R + 26.0:
+						by_spawn = true
 				var grand := district(Vector2(p.x, p.z) * 0.72)
-				var far := m > 140.0
+				var far := m > 140.0 and not by_spawn
 				var roll := rng.randf()
 				var yaw := (rng.randi() % 4) * PI * 0.5
-				if roll < 0.06:
+				if by_spawn:
+					pass
+				elif roll < 0.06:
 					Vic.gothic_spire(self, p, rng.randf_range(18.0, 32.0) * (1.35 if far else 1.0), rng)
 				elif roll < 0.1 and grand < 0.5:
 					Vic.smokestack(self, p, rng.randf_range(20.0, 32.0), 1.4)
@@ -1789,10 +1798,10 @@ func _landmarks() -> void:
 			if _occ[gy * GRID_N + gx] == 1:
 				cands.append(_cell_center(Vector2i(gx, gy)))
 	var plan := [
-		{"kind": "factory", "hx": 7.0, "hz": 5.0, "near": [60.0, 160.0], "n": 2},
-		{"kind": "clock", "hx": 4.0, "hz": 4.0, "near": [36.0, 62.0], "n": 1},
-		{"kind": "loco", "hx": 3.0, "hz": 9.0, "near": [60.0, 150.0], "n": 1},
-		{"kind": "row", "hx": 6.0, "hz": 5.0, "near": [34.0, 70.0], "n": 4},
+		{"kind": "factory", "hx": 7.0, "hz": 5.0, "near": [82.0, 160.0], "n": 2},
+		{"kind": "clock", "hx": 4.0, "hz": 4.0, "near": [84.0, 120.0], "n": 1},
+		{"kind": "loco", "hx": 3.0, "hz": 9.0, "near": [82.0, 150.0], "n": 1},
+		{"kind": "row", "hx": 6.0, "hz": 5.0, "near": [78.0, 115.0], "n": 4},
 	]
 	var bc: Vector3 = base_center(D.TEAM_BLUE)
 	var bcp := Vector2(bc.x, bc.z)
