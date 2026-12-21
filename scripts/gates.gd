@@ -14,7 +14,7 @@ const FIRST_BOT := 180.0
 const PERIOD := 420.0
 const WARN := 30.0
 const CAPTURE := 8.5
-const ZONE := 7.5
+const ZONE := 11.0
 
 ## Top-lane elbow (blue half of the L at x=-92 / z=-92) and its 180° twin on bot.
 const CUTS := [

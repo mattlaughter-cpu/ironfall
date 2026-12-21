@@ -78,6 +78,7 @@ func setup(g: Node) -> void:
 	_font = hud.font
 	_serif = hud.serif
 	name = "ControlsMenu"
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false

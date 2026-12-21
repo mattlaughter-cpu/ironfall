@@ -63,6 +63,7 @@ var _score_red: VBoxContainer
 var select_screen: Control
 var over_screen: Control
 var menu: Control
+var pause_label: Label
 var death_label: Label
 var tooltip: PanelContainer
 var tooltip_label: RichTextLabel
@@ -592,7 +593,13 @@ func _build_menu() -> void:
 	(menu as ColorRect).color = Color(0, 0, 0, 0.6)
 	menu.set_anchors_preset(Control.PRESET_FULL_RECT)
 	menu.visible = false
+	menu.process_mode = Node.PROCESS_MODE_ALWAYS
 	root.add_child(menu)
+	pause_label = _label(menu, "PAUSED", 42, C_GOLD)
+	pause_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_anchor(pause_label, Control.PRESET_CENTER_TOP, Vector2(-200, 60))
+	pause_label.custom_minimum_size = Vector2(400, 0)
+	pause_label.visible = false
 	var p := _panel(menu)
 	_anchor(p, Control.PRESET_CENTER, Vector2(-160, -120))
 	p.custom_minimum_size = Vector2(320, 0)
@@ -600,7 +607,11 @@ func _build_menu() -> void:
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
 	_label(v, "IRONFALL", 30, C_GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button(v, "Resume", toggle_menu)
+	_button(v, "Resume", func():
+		if game.get("paused"):
+			game.toggle_pause()
+		else:
+			toggle_menu())
 	_button(v, "Controls & Settings", func(): game.controls.open(true))
 	_button(v, "Quit to desktop", func(): get_tree().quit())
 
@@ -1019,6 +1030,12 @@ func toggle_shop() -> void:
 		game.sfx.ui("ui_open" if shop.visible else "ui_close", -6.0)
 	if shop.visible:
 		_fill_shop()
+
+
+func set_paused(on: bool) -> void:
+	menu.visible = on
+	if pause_label:
+		pause_label.visible = on
 
 
 func toggle_menu() -> void:

@@ -102,6 +102,7 @@ func _build_robot() -> void:
 	rig = RobotRig.new(self, model)
 	skeleton = rig.skeleton
 	parts = Kits.build(self) if Kits.has_kit(self) else Parts.build(self)
+	_add_greebles()
 	collect_flash_meshes()
 	exhaust = Node3D.new()
 	add_child(exhaust)
@@ -757,7 +758,8 @@ func _sounds(delta: float) -> void:
 
 
 ## Bolt-on platform parts follow a skeleton bone (position) and the hero's facing (rotation).
-var _kick := 0.0   # 1 on the frame a shot or ability fires: kicks recoil parts back
+var _kick := 0.0
+var _hover := 0.0   # 0 on the ground, 1 fully lifted on rocket feet   # 1 on the frame a shot or ability fires: kicks recoil parts back
 
 ## Sledge's hammer swing: wind back, slam down, hold, recover. Keyed off the `swing_t0` meta.
 func _swing_angle() -> float:
@@ -773,10 +775,91 @@ func _swing_angle() -> float:
 	return lerpf(2.9, 0.0, smoothstep(0.45, 0.8, t))
 
 
+## Steampunk detailing bolted onto the skeleton: a spinning gear at each knee and hip, a little
+## steam vent at the joints, and a boot over each foot (replacing the pointed toe) on frames that
+## wear them. Longbow instead gets a rocket nozzle under each foot.
+func _add_greebles() -> void:
+	if skeleton == null:
+		return
+	var brass := Steam.brass(1.0)
+	var iron := Steam.iron(1.0)
+	var dark := Steam.metal(Color(0.05, 0.045, 0.04), 0.0, 0.9, 0.0, 0.4)
+	var boots: bool = spec.frame in ["skirmish", "crawler", "dozer", "bulwark", "tracker", "forge"]
+	var rockets: bool = spec.get("rocket_feet", false)
+	for side in ["L", "R"]:
+		var sgn := 1.0 if side == "L" else -1.0
+		# Knee gear: a brass cog that spins while the mech walks.
+		if _bone("LowerLeg." + side) >= 0:
+			var gear := Node3D.new()
+			add_child(gear)
+			var cog := MeshInstance3D.new()
+			cog.mesh = _cog(0.62, 0.16, 9)
+			cog.material_override = brass
+			cog.rotation.z = PI * 0.5
+			gear.add_child(cog)
+			Steam.cyl(gear, 0.16, 0.24, Vector3.ZERO, dark, 8).rotation.z = PI * 0.5
+			parts.append({"node": gear, "bone": "LowerLeg." + side, "offset": Vector3(sgn * 0.05, 0.5, 0.0), "basis": Basis(), "spin": cog, "kscale": 1.5})
+		# Hip vent: a small jet of steam at the top of the thigh.
+		if _bone("UpperLeg." + side) >= 0:
+			var vent := Node3D.new()
+			add_child(vent)
+			Steam.cyl(vent, 0.14, 0.26, Vector3(0, 0.15, 0), iron, 8)
+			var puff := Steam.steam(vent, Vector3(0, 0.35, 0), 0.7, 0.4, Vector3(sgn * 0.5, 1.0, 0))
+			puff.amount = 14
+			parts.append({"node": vent, "bone": "UpperLeg." + side, "offset": Vector3(0.0, 0.9, 0.0), "basis": Basis()})
+		if _bone("Foot." + side) < 0:
+			continue
+		var foot := Node3D.new()
+		add_child(foot)
+		if rockets:
+			# A rocket nozzle under the sole, flame pointing down.
+			Steam.cyl(foot, 0.36, 0.5, Vector3(0, 0.0, 0), iron, 12, 0.3)
+			Steam.band(foot, 0.4, Vector3(0, 0.22, 0), brass, 0.08)
+			var flame := Steam.steam(foot, Vector3(0, -0.3, 0), 1.4, 0.55, Vector3(0, -2.0, 0))
+			flame.name = "Flame"
+			parts.append({"node": foot, "bone": "Foot." + side, "offset": Vector3(0.0, -0.35, 0.05), "basis": Basis(), "flame": flame, "kscale": 1.3})
+		elif boots:
+			# A chunky iron boot: sole plate, toe cap, heel and an ankle cuff, big enough to hide the toe.
+			Steam.box(foot, Vector3(0.85, 0.16, 1.5), Vector3(0, 0.0, 0.25), iron)
+			Steam.box(foot, Vector3(0.78, 0.42, 0.65), Vector3(0, 0.26, 0.62), dark)
+			Steam.box(foot, Vector3(0.8, 0.5, 0.6), Vector3(0, 0.3, -0.35), iron)
+			Steam.band(foot, 0.46, Vector3(0, 0.62, -0.2), brass, 0.09)
+			parts.append({"node": foot, "bone": "Foot." + side, "offset": Vector3(0.0, -0.42, 0.1), "basis": Basis(), "kscale": 1.4})
+
+
+func _cog(r: float, thick: float, teeth: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts: PackedVector3Array = PackedVector3Array()
+	for i in teeth:
+		var a := TAU * float(i) / teeth
+		var b := a + TAU / teeth * 0.5
+		pts.append(Vector3(cos(a) * r * 0.72, 0, sin(a) * r * 0.72))
+		pts.append(Vector3(cos(b) * r, 0, sin(b) * r))
+	var n := pts.size()
+	for i in n:
+		var p0: Vector3 = pts[i]
+		var p1: Vector3 = pts[(i + 1) % n]
+		for y in [thick * 0.5, -thick * 0.5]:
+			pass
+		st.set_normal(Vector3.UP)
+		st.add_vertex(Vector3(0, thick * 0.5, 0))
+		st.add_vertex(p0 + Vector3(0, thick * 0.5, 0))
+		st.add_vertex(p1 + Vector3(0, thick * 0.5, 0))
+		st.set_normal(Vector3.DOWN)
+		st.add_vertex(Vector3(0, -thick * 0.5, 0))
+		st.add_vertex(p1 + Vector3(0, -thick * 0.5, 0))
+		st.add_vertex(p0 + Vector3(0, -thick * 0.5, 0))
+	return st.commit()
+
+
 func update_parts(delta: float) -> void:
 	if skeleton == null or parts.is_empty():
 		return
 	_part_t += delta
+	if spec.get("rocket_feet", false) and alive and dash == null:
+		_hover = move_toward(_hover, 1.0 if has_goal else 0.0, delta * 2.2)
+		model.position.y = _hover * 1.3
 	var yaw := Basis(Vector3.UP, model.global_rotation.y)
 	for p in parts:
 		var n: Node3D = p.node
@@ -795,7 +878,11 @@ func update_parts(delta: float) -> void:
 		n.global_transform = Transform3D(yaw * pb, bone_pos + yaw * (po * _model_scale / 0.6))
 		n.scale = Vector3.ONE * (_model_scale / 0.6) * float(p.get("kscale", 1.0))
 		if p.has("spin"):
-			(p.spin as Node3D).rotate_object_local(Vector3.UP, delta * 6.0 * float(get_meta("spin_boost", 1.0)))
+			var rate := 6.0 if (has_goal or dash != null) else 1.2
+			(p.spin as Node3D).rotate_object_local(Vector3.UP, delta * rate * float(get_meta("spin_boost", 1.0)))
+		if p.has("flame"):
+			var fl: GPUParticles3D = p.flame
+			fl.amount_ratio = 1.0 if (has_goal or dash != null) else 0.15
 		if p.has("anim"):
 			Kits.animate(p, delta, _part_t, _kick)
 		if p.has("arcs"):

@@ -74,7 +74,7 @@ const HEROES := {
 	},
 	"longbow": {
 		"name": "LONGBOW", "title": "Artillery Frame", "model": "Mike", "frame": "artillery",
-		"role": "Ranged marksman · bot", "melee": false,
+		"role": "Ranged marksman · bot", "melee": false, "rocket_feet": true,
 		"hp": 560.0, "hp_lvl": 90.0, "ad": 60.0, "ad_lvl": 3.4, "armor": 24.0, "armor_lvl": 3.4,
 		"as": 0.68, "as_lvl": 0.03, "range": 14.0, "speed": 9.4, "regen": 2.4,
 		"energy": 320.0, "energy_lvl": 45.0, "scale": 0.8,

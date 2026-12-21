@@ -233,6 +233,7 @@ var _rocket_test := 0
 var _struct_hp := -1.0
 var _buy_test := ""
 var _debug_buffs := false
+var paused := false   # single player: Esc pauses the match
 var _scrap_test := -1.0   # debug: periodic scrap pops over nearby units (screenshots)
 var _abshot := ""      # debug: stage one Deadeye/Hound ability for a screenshot
 var debug_aim_at := Vector3.INF
@@ -817,6 +818,8 @@ func _process(delta: float) -> void:
 		if time >= _simtest:
 			_sim_report()
 			get_tree().quit()
+	if paused:
+		return
 	_rebuild_grid()
 	_waves(delta)
 	_camp_respawns(delta)
@@ -1991,6 +1994,15 @@ func pick_unit(screen: Vector2):
 	return best
 
 
+func toggle_pause() -> void:
+	if not started or over or net.is_online():
+		return
+	paused = not paused
+	get_tree().paused = paused
+	if hud:
+		hud.set_paused(paused)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F1 and controls:
 		controls.toggle()
@@ -2047,6 +2059,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				elif not wards.strike_near(player):
 					hud.toast("No enemy ward in reach")
 			KEY_ESCAPE:
+				if not net.is_online() and started and not over and not ward_aim and aiming_slot == "" and not hud.shop.visible:
+					toggle_pause()
+					get_viewport().set_input_as_handled()
+					return
 				if ward_aim:
 					ward_aim = false
 				elif aiming_slot != "":
