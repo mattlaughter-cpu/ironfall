@@ -1,7 +1,8 @@
 extends Control
 ## Controls & settings overlay: brass-framed field manual listing every binding with drawn keycaps
-## and mouse icons, plus live settings (edge pan, pan speed, camera lock, health bars, volume, brightness)
-## persisted to user://ironfall_settings.cfg. Opened from the pause menu or with F1; Esc/F1 closes.
+## and mouse icons, plus live settings (edge pan, pan speed, camera lock, health bars, volume,
+## brightness, graphics quality) persisted to user://ironfall_settings.cfg. Opened from the pause
+## menu or with F1; Esc/F1 closes.
 
 const CFG_PATH := "user://ironfall_settings.cfg"
 const C_WOOD := Color(0.075, 0.05, 0.032, 0.985)
@@ -23,6 +24,7 @@ const DEFAULTS := {
 	"music": 70.0,
 	"effects": 85.0,
 	"brightness": 70.0,
+	"quality": "auto",
 }
 
 const SECTIONS := [
@@ -182,6 +184,7 @@ func apply() -> void:
 			AudioServer.set_bus_volume_db(bi, pair[2] + linear_to_db(maxf(lv, 0.0001)))
 			AudioServer.set_bus_mute(bi, lv <= 0.001)
 	var Env = load("res://scripts/world_env.gd")
+	Env.apply_quality(game, str(settings.get("quality", "auto")))
 	Env.apply_brightness(game, float(settings.get("brightness", 70.0)))
 
 
@@ -203,6 +206,8 @@ func _sync_widgets() -> void:
 		elif w is HSlider:
 			w.set_value_no_signal(float(settings[k]))
 			_slider_text(k)
+		elif w is Button and w.has_meta("options"):
+			_sync_choice(k, w.get_meta("options"))
 	if game.cam and _widgets.has("cam_lock"):
 		_widgets.cam_lock.on = game.cam.locked if game.started else bool(settings.cam_lock)
 		_widgets.cam_lock.queue_redraw()
@@ -457,6 +462,7 @@ func _settings(parent: Control) -> void:
 	_setting_slider(parent, "music", "Music & ambience", "Soundtrack (Duel on the Rim, looping) and city sounds", 0.0, 100.0, 1.0)
 	_setting_slider(parent, "effects", "Effects volume", "Weapons, engines, interface", 0.0, 100.0, 1.0)
 	_setting_slider(parent, "brightness", "Brightness", "Map lighting. 70 is the authored dusk; lower if the cobbles feel washed", 40.0, 100.0, 1.0)
+	_setting_choice(parent, "quality", "Graphics quality", "Auto matches the tier to your GPU. Low / Medium suit older laptops and integrated graphics: lighter shadows, fewer effects, 3D rendered at 75% resolution", ["auto", "low", "medium", "high", "ultra"])
 
 
 func _setting_row(parent: Control, title: String, desc: String) -> HBoxContainer:
@@ -528,6 +534,35 @@ func _slider_text(key: String) -> void:
 		return
 	var x := float(settings[key])
 	l.text = ("%d%%" % roundi(x * 100.0)) if key == "pan_speed" else ("Muted" if x <= 0.0 else "%d%%" % roundi(x))
+
+
+## Brass cycle button: each click steps to the next option in `options`.
+func _setting_choice(parent: Control, key: String, title: String, desc: String, options: Array) -> void:
+	var h := _setting_row(parent, title, desc)
+	var b := _button(h, "", func(): _cycle_choice(key, options))
+	b.custom_minimum_size = Vector2(150, 36)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.set_meta("options", options)
+	_widgets[key] = b
+	_sync_choice(key, options)
+
+
+func _cycle_choice(key: String, options: Array) -> void:
+	var i := options.find(str(settings[key]))
+	set_setting(key, options[(i + 1) % options.size()])
+	_sync_choice(key, options)
+
+
+func _sync_choice(key: String, options: Array) -> void:
+	var b = _widgets.get(key)
+	if b == null:
+		return
+	var val := str(settings[key])
+	if val == "auto":
+		# Show what Auto actually resolved to on this machine.
+		var Env = load("res://scripts/world_env.gd")
+		val += " · " + Env.detect_tier().to_upper()
+	b.text = val
 
 
 func _style_slider(s: HSlider) -> void:

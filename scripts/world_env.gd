@@ -9,9 +9,15 @@ const BASE_EXPOSURE := 1.32
 const BASE_AMBIENT := 0.58
 const BASE_SUN := 0.50
 const BASE_MOON := 0.32
+# Ambient lift for the cheap tiers: they trade shadows/effects for frame rate,
+# so the fill light has to carry readability on its own.
+const LOW_AMBIENT_MUL := 1.35
 # Polaris / older AMD: volumetric fog + SSIL around a locked follow camera
 # (hero omnis + lamps in one cluster) goes black. NVIDIA keeps the dusk haze.
 const AMD_AMBIENT_MUL := 1.2
+const QUALITY_LEVELS := ["auto", "low", "medium", "high", "ultra"]
+## Ambient multiplier set by apply_quality(); apply_brightness() scales with it.
+static var _ambient_mul := 1.0
 
 
 static func is_amd() -> bool:
@@ -89,18 +95,6 @@ static func build(parent: Node) -> DirectionalLight3D:
 	env.ssr_fade_in = 0.15
 	env.ssr_fade_out = 2.0
 	env.ssr_depth_tolerance = 0.4
-	if is_amd():
-		env.volumetric_fog_enabled = false
-		env.ssil_enabled = false
-		env.ssr_enabled = false
-		env.ssao_intensity = 0.65
-		env.ssao_power = 1.0
-		env.glow_intensity = 0.45
-		env.ambient_light_energy = BASE_AMBIENT * AMD_AMBIENT_MUL
-		print("Ironfall: AMD GPU (", RenderingServer.get_video_adapter_name(), ") — volumetric fog/SSIL/SSR off")
-		var vp := parent.get_viewport()
-		if vp:
-			RenderingServer.viewport_set_msaa_3d(vp.get_viewport_rid(), RenderingServer.VIEWPORT_MSAA_DISABLED)
 	we.environment = env
 	parent.add_child(we)
 
@@ -125,7 +119,117 @@ static func build(parent: Node) -> DirectionalLight3D:
 	moon.shadow_enabled = false
 	moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	parent.add_child(moon)
+	# Apply the saved graphics tier (F1 settings) so the first frame already matches it.
+	apply_quality(parent, _saved_quality())
 	return sun
+
+
+# ---------------------------------------------------------------------------------------------
+# Graphics quality tiers
+# ---------------------------------------------------------------------------------------------
+
+## Quality the player picked in the F1 menu (same cfg controls_menu.gd writes).
+static func _saved_quality() -> String:
+	var cf := ConfigFile.new()
+	if cf.load("user://ironfall_settings.cfg") != OK:
+		return "auto"
+	return str(cf.get_value("settings", "quality", "auto"))
+
+
+## Pick a sensible tier for "auto" from the GPU name:
+## Intel integrated -> low, AMD -> medium (Polaris blackout workaround),
+## NVIDIA RTX -> ultra, anything else discrete -> high.
+static func detect_tier() -> String:
+	var s := (RenderingServer.get_video_adapter_vendor() + " " + RenderingServer.get_video_adapter_name()).to_lower()
+	if s.contains("intel"):
+		return "low"
+	if is_amd():
+		return "medium"
+	if s.contains("nvidia") or s.contains("geforce"):
+		return "ultra" if s.contains("rtx") else "high"
+	return "high"
+
+
+## One source of truth for every render-cost knob: post effects, sun shadows,
+## MSAA, anisotropy and 3D render scale. Live-swappable; called at build and
+## whenever the F1 settings change.
+static func apply_quality(root: Node, quality: String) -> void:
+	var tier := detect_tier() if quality == "auto" else quality
+	if tier not in QUALITY_LEVELS:
+		tier = "high"
+	print("Ironfall: quality ", tier, " (", quality, ", ", RenderingServer.get_video_adapter_name(), ")")
+	var we = root.get_node_or_null("WorldEnvironment")
+	var env: Environment = we.environment if we else null
+	var sun = root.get_node_or_null("Sun")
+	var vp := root.get_viewport()
+	_ambient_mul = 1.0
+	if env:
+		# Restore the authored values first so switching tiers is idempotent.
+		env.ssao_enabled = true
+		env.ssao_intensity = 1.25
+		env.ssao_power = 1.2
+		env.ssil_enabled = true
+		env.ssr_enabled = true
+		env.glow_enabled = true
+		env.glow_intensity = 0.75
+		env.volumetric_fog_enabled = true
+		env.ambient_light_energy = BASE_AMBIENT
+	match tier:
+		"low":
+			if env:
+				env.ssao_enabled = false
+				env.ssil_enabled = false
+				env.ssr_enabled = false
+				env.glow_enabled = false
+				env.volumetric_fog_enabled = false
+				_ambient_mul = LOW_AMBIENT_MUL
+				env.ambient_light_energy = BASE_AMBIENT * _ambient_mul
+			if sun:
+				sun.shadow_enabled = false
+			if vp:
+				vp.msaa_3d = Viewport.MSAA_DISABLED
+				vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+				vp.scaling_3d_scale = 0.75
+				vp.anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED
+		"medium":
+			if env:
+				env.ssil_enabled = false
+				env.ssr_enabled = false
+				env.volumetric_fog_enabled = false
+				env.ssao_intensity = 0.65
+				env.ssao_power = 1.0
+				env.glow_intensity = 0.45
+				_ambient_mul = AMD_AMBIENT_MUL
+				env.ambient_light_energy = BASE_AMBIENT * _ambient_mul
+			if sun:
+				sun.shadow_enabled = true
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+				sun.directional_shadow_max_distance = 90.0
+			if vp:
+				vp.msaa_3d = Viewport.MSAA_DISABLED
+				vp.scaling_3d_scale = 1.0
+				vp.anisotropic_filtering_level = Viewport.ANISOTROPY_2X
+		"high":
+			if sun:
+				sun.shadow_enabled = true
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+				sun.directional_shadow_max_distance = 140.0
+			if vp:
+				vp.msaa_3d = Viewport.MSAA_2X
+				vp.scaling_3d_scale = 1.0
+				vp.anisotropic_filtering_level = Viewport.ANISOTROPY_4X
+		"ultra":
+			if sun:
+				sun.shadow_enabled = true
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+				sun.directional_shadow_max_distance = 140.0
+			if vp:
+				vp.msaa_3d = Viewport.MSAA_4X
+				vp.scaling_3d_scale = 1.0
+				vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X
+	if vp:
+		# FXAA is cheap and keeps edges readable when MSAA is off; every tier gets it.
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 
 
 ## 70 = authored dusk. 50 a bit cave-like, 100 brighter than the last pass.
@@ -134,8 +238,7 @@ static func apply_brightness(root: Node, pct: float) -> void:
 	var we = root.get_node_or_null("WorldEnvironment")
 	if we and we.environment:
 		we.environment.tonemap_exposure = BASE_EXPOSURE * k
-		var mul := AMD_AMBIENT_MUL if is_amd() else 1.0
-		we.environment.ambient_light_energy = BASE_AMBIENT * mul * k
+		we.environment.ambient_light_energy = BASE_AMBIENT * _ambient_mul * k
 	var sun = root.get_node_or_null("Sun")
 	if sun:
 		sun.light_energy = BASE_SUN * k

@@ -18,12 +18,6 @@ void fragment() {
 	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, depth);
 	vec4 view = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
 	view.xyz /= view.w;
-	// Sky / discarded cutaway: reconstructed ray is at the far plane. AMD in particular
-	// was painting those as unseen (black disc around a locked follow camera).
-	if (length(view.xyz) > 380.0) {
-		ALPHA = 0.0;
-		return;
-	}
 	vec3 world = (INV_VIEW_MATRIX * vec4(view.xyz, 1.0)).xyz;
 	vec2 uv = (world.xz + map_half) / (2.0 * map_half);
 	float v = texture(vision_tex, uv).r;
@@ -31,10 +25,14 @@ void fragment() {
 	// Those pixels reconstruct to garbage world XZ; treating them as unseen turns the
 	// locked-camera view into a black disc around the hero.
 	float outside = step(1.0, max(abs(uv.x - 0.5), abs(uv.y - 0.5)) * 2.0);
-	if (outside > 0.5) {
+	// Sky / discarded cutaway: reconstructed ray is at the far plane. AMD in particular
+	// was painting those as unseen (black disc around a locked follow camera).
+	// No early `return` — GDShader forbids it in fragment(); branch instead.
+	bool skip = length(view.xyz) > 380.0 || outside > 0.5;
+	if (skip) {
 		ALPHA = 0.0;
-		return;
+	} else {
+		ALBEDO = tint;
+		ALPHA = (1.0 - smoothstep(0.0, 1.0, v)) * strength;
 	}
-	ALBEDO = tint;
-	ALPHA = (1.0 - smoothstep(0.0, 1.0, v)) * strength;
 }
