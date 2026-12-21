@@ -6,7 +6,12 @@ extends Node
 ## hover platforms. Buses: Master > Music / Effects / Ambience.
 
 const SFX_DIR := "res://assets/audio/sfx/"
-const MUSIC := "res://assets/audio/music/theme_dusk.ogg"
+## Playlist: shuffled, each track plays through once and the next starts (no hard loop).
+const TRACKS := [
+	"res://assets/audio/music/theme_dusk.ogg",
+	"res://assets/audio/music/duel_on_the_rim_v1.ogg",
+	"res://assets/audio/music/duel_on_the_rim_v2.ogg",
+]
 const AMBIENCE := "res://assets/audio/music/ambience_city.ogg"
 const VOICES := 40
 const NEAR := 14.0       # full volume inside this ground distance from the camera focus
@@ -19,6 +24,8 @@ var _next := 0
 var _recent := {}        # group -> Array of play times (rate limit)
 var _clock := 0.0
 var music: AudioStreamPlayer
+var _order: Array = []
+var _track_i := 0
 var ambience: AudioStreamPlayer
 var _loops := {}         # "<owner id>:<tag>" -> {p, base, level, owner}
 var _panner: Array = []  # per-voice panner effect
@@ -67,8 +74,11 @@ func _ready() -> void:
 		_pool.append(p)
 	music = AudioStreamPlayer.new()
 	music.bus = "Music"
-	music.stream = _looped(load(MUSIC))
 	add_child(music)
+	music.finished.connect(_next_track)
+	_order = range(TRACKS.size())
+	_order.shuffle()
+	music.stream = load(TRACKS[_order[0]])
 	ambience = AudioStreamPlayer.new()
 	ambience.bus = "Ambience"
 	ambience.stream = _looped(load(AMBIENCE))
@@ -101,6 +111,12 @@ func _looped(s: AudioStream) -> AudioStream:
 	if s is AudioStreamOggVorbis:
 		s.loop = true
 	return s
+
+
+func _next_track() -> void:
+	_track_i = (_track_i + 1) % _order.size()
+	music.stream = load(TRACKS[_order[_track_i]])
+	music.play()
 
 
 func start_music() -> void:
