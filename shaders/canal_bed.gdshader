@@ -69,8 +69,8 @@ void fragment() {
 	// Dried silt: paler, greyer, broken into polygon cracks.
 	vec2 v = voronoi(wpos.xz * 0.85);
 	float crack = (1.0 - smoothstep(0.0, 0.06, v.y)) * dry;
-	vec3 silt = desaturate(alb, 0.5) * vec3(1.4, 1.28, 1.08);
-	alb = mix(alb, silt, dry * 0.75);
+	vec3 silt = desaturate(alb, 0.4) * vec3(1.0, 0.9, 0.76);
+	alb = mix(alb, silt, dry * 0.6);
 	alb = mix(alb, alb * 0.25, crack);
 	tn = normalize(mix(tn, vec3(0.0, 0.0, 1.0), dry * 0.35));
 	// Damp mud darkens and gets a soft sheen.

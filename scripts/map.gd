@@ -586,6 +586,8 @@ const CANAL_KNOTS := [Vector2(0, 0), Vector2(18, 9.5), Vector2(38, 2.5), Vector2
 const CANAL_DIR := Vector2(0.70710678, 0.70710678)
 const CANAL_SIDE := Vector2(-0.70710678, 0.70710678)
 const CANAL_HALF := 141.5
+## Where the channel visibly starts and ends: a brick outfall short of the outer corner streets.
+const CANAL_END := 118.0
 
 
 func canal_w(t: float) -> float:
@@ -1098,11 +1100,11 @@ func _canal_strip(width: float, y: float, mat: Material, step: float = 1.5) -> M
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_normal(Vector3.UP)
-	var t := -CANAL_HALF
-	var along := 0.0
+	var t := -CANAL_END
+	var along := CANAL_HALF - CANAL_END   # keeps the lamp streaks lined up with the quay lamps
 	var prev_c := canal_point(t)
 	var rows: Array = []
-	while t <= CANAL_HALF + 0.01:
+	while t <= CANAL_END + 0.01:
 		var c := canal_point(t)
 		along += c.distance_to(prev_c)
 		prev_c = c
@@ -1172,8 +1174,8 @@ func _canal() -> void:
 	var n_seg := 0
 	t = -135.0
 	while t < 135.0:
-		var t1 := t + seg_len
-		if not _canal_gap(t) and not _canal_gap(t1):
+		var t1 := minf(t + seg_len, CANAL_END)
+		if t >= -CANAL_END and t1 > t and not _canal_gap(t) and not _canal_gap(t1):
 			n_seg += 1
 			for sgn in [-1.0, 1.0]:
 				var o0: Vector3 = canal_normal(t) * sgn
@@ -1211,7 +1213,7 @@ func _canal() -> void:
 					iron.append(_span_xf(c0 + o0 * 7.25, c1 + o1 * 7.25, 0.04, 0.04, 0.04).translated(Vector3(0, 1.2, 0)))
 				if n_seg % 5 == 1:
 					bollards.append(Transform3D(Basis(), c0 + o0 * 6.68 + Vector3(0, 0.96, 0)))
-		t = t1
+		t += seg_len
 	# Gap ends: granite piers capped with iron bollards; landing steps down into the boss pits.
 	for g in [-14.0, 14.0, -55.0, 55.0, -69.0, 69.0, -118.0, 118.0]:
 		for sgn in [-1.0, 1.0]:
@@ -1280,6 +1282,40 @@ func _canal() -> void:
 		add_child(l)
 		flicker_lights.append({"light": l, "base": 4.5, "phase": float(k) * 1.7, "amt": 0.05})
 	_canal_wrecks()
+	for end in [-1.0, 1.0]:
+		_canal_outfall(end * CANAL_END, brick_mat, stone_mat)
+
+
+## The channel ends in a brick headwall with an arched, barred culvert mouth, so the water runs
+## into a tunnel instead of stopping at a cut edge.
+func _canal_outfall(t: float, brick: Material, stone: Material) -> void:
+	var root := Node3D.new()
+	var inward := canal_tangent(t) * -signf(t)
+	root.transform = Transform3D(Basis(Vector3.UP.cross(inward), Vector3.UP, inward), canal_point(t))
+	add_child(root)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.008, 0.006, 0.004)
+	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var iron := Steam.iron()
+	# Headwall, coping and end piers.
+	Steam.box(root, Vector3(14.4, 1.9, 1.6), Vector3(0, 0.95, -0.8), brick)
+	Steam.box(root, Vector3(14.8, 0.28, 1.95), Vector3(0, 2.02, -0.8), stone)
+	for x in [-7.2, 7.2]:
+		Steam.box(root, Vector3(1.2, 2.6, 2.0), Vector3(x, 1.3, -0.8), stone)
+		Steam.cyl(root, 0.4, 0.45, Vector3(x, 2.82, -0.8), iron, 10, 0.2)
+	# Arched mouth: dark opening, stone voussoirs, iron bars.
+	var mouth := Steam.cyl(root, 1.75, 0.1, Vector3(0, 0.08, 0.02), dark, 24)
+	mouth.rotation.x = PI * 0.5
+	for k in 11:
+		var a := PI * float(k) / 10.0
+		var v := Steam.box(root, Vector3(0.62, 0.46, 0.34), Vector3(cos(a) * 1.98, 0.08 + sin(a) * 1.62, 0.1), stone)
+		v.rotation.z = a - PI * 0.5
+	for k in range(-3, 4):
+		var x := k * 0.45
+		var h := sqrt(1.7 * 1.7 - x * x)
+		Steam.box(root, Vector3(0.09, h, 0.09), Vector3(x, h * 0.5, 0.14), iron)
+	Steam.box(root, Vector3(3.3, 0.09, 0.09), Vector3(0, 0.75, 0.15), iron)
+	add_box_collider(root.transform * Vector3(0, 1.0, -0.8), Vector3(14.6, 2.0, 1.8), atan2(inward.x, inward.z))
 
 
 ## Wrecks in the canal bed. Each is placed on the blue half and mirrored onto the red half.
