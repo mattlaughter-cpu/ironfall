@@ -75,7 +75,7 @@ const HEROES := {
 	},
 	"odachi": {
 		"name": "ODACHI", "title": "Duelist Frame", "model": "odachi", "frame": "blade", "rig": "custom",
-		"role": "Melee duelist · top / jungle", "melee": true,
+		"role": "Melee duelist · top / jungle", "melee": true, "ghosts_minions": true,
 		"hp": 620.0, "hp_lvl": 95.0, "ad": 66.0, "ad_lvl": 4.0, "armor": 30.0, "armor_lvl": 3.6,
 		"as": 0.70, "as_lvl": 0.025, "range": 3.7, "speed": 9.8, "regen": 2.7,
 		"energy": 280.0, "energy_lvl": 36.0, "scale": 0.96,

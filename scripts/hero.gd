@@ -79,6 +79,7 @@ func setup_hero(id: String, t: int, g: Node) -> void:
 	kind = Kind.HERO
 	display_name = spec.name
 	melee = spec.melee
+	ghosts_minions = bool(spec.get("ghosts_minions", false))
 	radius = 1.3
 	height = 4.4
 	sight = 20.0

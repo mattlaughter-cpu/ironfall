@@ -31,6 +31,7 @@ var phys_vamp := 0.0     # fraction of physical damage dealt (attacks and abilit
 var spell_vamp := 0.0    # fraction of ability damage dealt returned as health
 var thorns := 0.0        # fraction of damage taken reflected at the attacker
 var melee := true
+var ghosts_minions := false   # walks straight through minions: neither side shoves the other
 var projectile_speed := 40.0
 
 var alive := true
@@ -402,6 +403,8 @@ func _separate(delta: float) -> void:
 	var push := Vector3.ZERO
 	for o in game.nearby_units(global_position, radius + 2.0):
 		if o == self or not o.alive or o.kind == Kind.STRUCTURE:
+			continue
+		if (ghosts_minions and o.kind == Kind.MINION) or (o.ghosts_minions and kind == Kind.MINION):
 			continue
 		var d: Vector3 = global_position - o.global_position
 		d.y = 0
