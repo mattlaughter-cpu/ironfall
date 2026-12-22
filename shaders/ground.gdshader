@@ -129,8 +129,8 @@ void fragment() {
 	ALBEDO = alb;
 	AO = arm.r;
 	AO_LIGHT_AFFECT = 0.3;
-	ROUGHNESS = clamp(mix(mix(arm.g, 0.3, ring * 0.7), 0.2, gloss), 0.05, 1.0);
+	ROUGHNESS = clamp(mix(mix(arm.g, 0.3, ring * 0.7), 0.42, gloss), 0.05, 1.0);
 	METALLIC = max(ring * 0.7, deck * in_base * 0.65);
-	SPECULAR = mix(0.45, 0.5, gloss);
+	SPECULAR = mix(0.45, 0.25, gloss);
 	EMISSION = glow * 0.35;
 }

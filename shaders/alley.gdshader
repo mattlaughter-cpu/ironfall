@@ -55,6 +55,6 @@ void fragment() {
 	ALBEDO = alb;
 	AO = arm.r;
 	AO_LIGHT_AFFECT = 0.35;
-	ROUGHNESS = mix(arm.g, 0.2, gloss);
-	SPECULAR = mix(0.45, 0.5, gloss);
+	ROUGHNESS = mix(arm.g, 0.42, gloss);
+	SPECULAR = mix(0.45, 0.25, gloss);
 }

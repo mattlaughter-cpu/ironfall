@@ -19,6 +19,8 @@ var recast := {}                # slot -> {t, pos, beacon}: pending second cast 
 const BONE_ALIAS := {"Chest": "Torso_2", "Torso": "Torso_2", "Head": "Head_2", "Neck": "Neck", "Hips": "Hips"}
 
 var hardware := {}   # family -> part entry in `parts`
+const HW_SCALE := 0.55   # shop bolt-on size relative to the old full-size build
+const HW_REACH := 0.82   # and how far out from its bone it mounts
 
 var parts: Array = []
 var skeleton: Skeleton3D
@@ -622,7 +624,13 @@ func mount_hardware(item_id: String) -> void:
 	var m := Hardware.mount_for(fam, skeleton)
 	if chassis and String(m[0]).contains("Leg"):
 		m = ["Torso", Vector3(1.25, -0.2, 0.3), Basis.from_euler(Vector3(0, 0, PI * 0.5))]
-	var entry := {"node": dev, "bone": m[0], "offset": m[1], "basis": m[2], "hw": fam}
+	# Bolt-ons read as equipment on the frame, not a second mech: built around 1.6x they
+	# buried the hull, so shrink them and pull them in. Higher tiers are still visibly bigger.
+	var fit: float = HW_SCALE + 0.05 * (int(it.tier) - 1)
+	var off: Vector3 = m[1] * HW_REACH
+	if spec.get("rig", "") == "custom":
+		fit *= 0.85
+	var entry := {"node": dev, "bone": m[0], "offset": off, "basis": m[2], "hw": fam, "kscale": fit}
 	var spin := dev.find_child("HWSpin", true, false)
 	if spin:
 		entry["spin"] = spin
@@ -875,8 +883,8 @@ func _add_greebles() -> void:
 			cog.rotation.z = PI * 0.5
 			gear.add_child(cog)
 			Steam.cyl(gear, 0.16, 0.24, Vector3.ZERO, dark, 8).rotation.z = PI * 0.5
-			var gk := 0.32 if _slim < 0.95 else 1.5
-			parts.append({"node": gear, "bone": "LowerLeg." + side, "offset": Vector3(sgn * 0.05, 0.5, 0.0), "basis": Basis(), "spin": cog, "kscale": gk})
+			var gk := 0.26 if _slim < 0.95 else 0.4
+			parts.append({"node": gear, "bone": "LowerLeg." + side, "offset": Vector3(sgn * 0.3, 0.35, 0.0), "basis": Basis(), "spin": cog, "kscale": gk})
 		# Hip vent: a small jet of steam at the top of the thigh.
 		if _bone("UpperLeg." + side) >= 0:
 			var vent := Node3D.new()
@@ -909,7 +917,7 @@ func _add_greebles() -> void:
 			Steam.box(foot, Vector3(bw * 0.9, 0.36, 0.48), Vector3(0, 0.22, 0.42), dark)
 			Steam.box(foot, Vector3(bw * 0.92, 0.4, 0.42), Vector3(0, 0.24, -0.28), iron)
 			Steam.band(foot, 0.32 if fit else 0.46, Vector3(0, 0.5, -0.16), brass, 0.07)
-			parts.append({"node": foot, "bone": "Foot." + side, "offset": Vector3(0.0, -0.1 if fit else -0.42, 0.04 if fit else 0.1), "basis": Basis(), "kscale": 0.34 if fit else 1.4})
+			parts.append({"node": foot, "bone": "Foot." + side, "offset": Vector3(0.0, -0.1 if fit else -0.22, 0.04 if fit else 0.1), "basis": Basis(), "kscale": 0.34 if fit else 1.0})
 
 
 func _cog(r: float, thick: float, teeth: int) -> ArrayMesh:

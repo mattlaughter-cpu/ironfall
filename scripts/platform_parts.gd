@@ -252,6 +252,44 @@ static func _rod(parent: Node3D, a: Vector3, b: Vector3, r: float, mat: Material
 	return mi
 
 
+## Smooth curved blade lying in the XZ plane around centre c, between angles a0 and a1. It spans
+## radii r_in..r_out at the root and narrows to a point along the outer edge at the tip.
+static func _crescent(parent: Node3D, c: Vector3, a0: float, a1: float, r_in: float, r_out: float, thick: float, mat: Material, segs: int = 18) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings: Array = []
+	for i in segs + 1:
+		var f := float(i) / segs
+		var t := lerpf(a0, a1, f)
+		var d := Vector3(cos(t), 0, sin(t))
+		var outer := r_out + 0.04 * sin(f * PI)
+		var inner := lerpf(r_in, outer - 0.015, f * f * f)
+		var h := Vector3(0, thick * 0.5 * (1.0 - 0.6 * f), 0)
+		rings.append([c + d * inner - h, c + d * inner + h, c + d * outer + h, c + d * outer - h])
+	var quad := func(p: Vector3, q: Vector3, r: Vector3, s: Vector3):
+		var n := (r - p).cross(q - p).normalized()
+		for v in [p, q, r, p, r, s]:
+			st.set_normal(n)
+			st.set_uv(Vector2(v.x, v.z))
+			st.add_vertex(v)
+	var flip: bool = a1 < a0
+	for i in segs:
+		for j in 4:
+			var p: Vector3 = rings[i][j]
+			var q: Vector3 = rings[i][(j + 1) % 4]
+			var r: Vector3 = rings[i + 1][(j + 1) % 4]
+			var o: Vector3 = rings[i + 1][j]
+			if flip:
+				quad.call(p, o, r, q)
+			else:
+				quad.call(p, q, r, o)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+
 ## Arc of box segments: centre c, radius r, from angle a0 to a1 in the plane spanned by u and v.
 static func _arc(parent: Node3D, c: Vector3, r: float, a0: float, a1: float, segs: int, w: float, h: float, mat: Material, u: Vector3 = Vector3.RIGHT, v: Vector3 = Vector3.UP) -> void:
 	for i in segs:
@@ -473,7 +511,7 @@ static func _assault(hero, parts: Array, k: Dictionary) -> void:
 	var bars := Node3D.new()
 	grille.add_child(bars)
 	for j in 4:
-		Steam.box(bars, Vector3(0.8, 0.06, 0.06), Vector3(0, -0.18 + j * 0.12, 0.1), Steam.glow(Color(1.0, 0.55, 0.2), 3.0))
+		Steam.box(bars, Vector3(0.8, 0.045, 0.06), Vector3(0, -0.18 + j * 0.12, 0.1), Steam.glow(Color(1.0, 0.42, 0.08), 1.2))
 	_rivets(grille, Vector3(-0.47, 0.27, 0.09), Vector3(0.47, 0.27, 0.09), 5, 0.035, k.iron)
 	_rivets(grille, Vector3(-0.47, -0.27, 0.09), Vector3(0.47, -0.27, 0.09), 5, 0.035, k.iron)
 	_add(parts, grille, "Torso", Vector3(0, -0.1, 0.75), Basis(), {"anim": [_anim(bars, "throb", {"amp": 0.05, "speed": 9.0, "ph": 0.0})]})
@@ -490,13 +528,13 @@ static func _razor(hero, parts: Array, k: Dictionary) -> void:
 		_rivets(bl, Vector3(0.26 * side, 0.22, -0.1), Vector3(0.26 * side, -0.22, 0.1), 3, 0.04, k.iron)
 		# Arm strut then a curved scythe blade arcing forward and inward.
 		_beam(bl, Vector3(0, 0, 0), Vector3(0.15 * side, -0.1, 0.9), 0.16, 0.22, k.iron)
+		# A forged crescent: flat to the camera, broad at the root and drawn out to a point.
 		var c := Vector3(-0.9 * side, -0.15, 0.9)
-		_arc(bl, c, 1.05, 0.0 if side > 0 else PI, (0.0 if side > 0 else PI) + 1.25 * side, 6, 0.08, 0.34, k.blade, Vector3.RIGHT, Vector3.BACK)
-		_arc(bl, c + Vector3(0, -0.19, 0), 1.03, 0.0 if side > 0 else PI, (0.0 if side > 0 else PI) + 1.25 * side, 6, 0.09, 0.06, k.glow, Vector3.RIGHT, Vector3.BACK)
-		_arc(bl, c + Vector3(0, 0.18, 0), 1.06, 0.0 if side > 0 else PI, (0.0 if side > 0 else PI) + 1.15 * side, 5, 0.1, 0.06, k.brass, Vector3.RIGHT, Vector3.BACK)
-		# Serrated back teeth.
-		for j in 3:
-			_wedge(bl, Vector3(0.18, 0.22, 0.06), Vector3(0.17 * side, 0.22, 0.5 + j * 0.28), Vector3(0, PI * 0.5, 0), k.blade)
+		var a0 := 0.0 if side > 0 else PI
+		var a1: float = a0 + 1.45 * side
+		_crescent(bl, c, a0, a1, 0.76, 1.08, 0.075, k.blade)
+		_crescent(bl, c, a0, a1, 1.06, 1.14, 0.035, k.glow)          # cutting edge
+		_crescent(bl, c + Vector3(0, 0.045, 0), a0, a1 - 0.45 * side, 0.74, 0.84, 0.06, k.brass)   # spine
 		_add(parts, bl, "Chest", Vector3(0.95 * side, 0.2, 0.15), Basis(Vector3.RIGHT, -0.12))
 	var fins := _part(hero)
 	for j in 4:

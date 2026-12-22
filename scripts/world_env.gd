@@ -144,10 +144,20 @@ static func detect_tier() -> String:
 	if s.contains("intel"):
 		return "low"
 	if is_amd():
-		return "medium"
+		return amd_tier(s)
 	if s.contains("nvidia") or s.contains("geforce"):
 		return "ultra" if s.contains("rtx") else "high"
 	return "high"
+
+
+## Only Polaris (RX 400/500, three-digit names) blacks out with the heavy effects. RDNA2 and
+## newer (RX 6000-9000) get everything; anything else AMD gets the plain "high" tier.
+static func amd_tier(gpu: String) -> String:
+	var old := RegEx.create_from_string("polaris|rx ?[45][5-9]0(?!\\d)")
+	if old.search(gpu) != null:
+		return "medium"
+	var modern := RegEx.create_from_string("rx ?[6-9]\\d{3}")
+	return "ultra" if modern.search(gpu) != null else "high"
 
 
 ## One source of truth for every render-cost knob: post effects, sun shadows,
