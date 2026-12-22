@@ -38,6 +38,8 @@ const PALETTES := {
 	"marksman": {"light": Color(0.74, 0.55, 0.28), "mid": Color(0.3, 0.22, 0.12), "dark": Color(0.06, 0.05, 0.04), "trim": Color(0.9, 0.7, 0.35), "enamel_amount": 0.4, "trim_glow": 0.0, "metallic": 0.9, "patina": 0.2, "plates": 0.3, "soot": 0.5},
 	# Tracker: dark gunmetal hunting livery with oxidised bronze and a hot amber trim.
 	"tracker": {"light": Color(0.36, 0.38, 0.34), "mid": Color(0.14, 0.15, 0.13), "dark": Color(0.035, 0.035, 0.03), "trim": Color(0.95, 0.55, 0.2), "enamel_amount": 0.6, "trim_glow": 1.2, "metallic": 0.8, "patina": 0.45, "plates": 0.3, "soot": 0.85},
+	# Sentinel: deep navy and pale steel with a cool shield-blue trim.
+	"sentinel": {"light": Color(0.72, 0.76, 0.82), "mid": Color(0.14, 0.22, 0.4), "dark": Color(0.04, 0.05, 0.08), "trim": Color(0.35, 0.75, 1.0), "enamel_amount": 0.5, "trim_glow": 1.0, "metallic": 0.75, "patina": 0.1, "plates": 0.3, "soot": 0.3},
 	# Clinic: boiled linen and polished brass, with glowing green-glass reservoirs.
 	"clinic": {"light": Color(0.9, 0.88, 0.8), "mid": Color(0.55, 0.5, 0.38), "dark": Color(0.12, 0.1, 0.08), "trim": Color(0.45, 0.75, 0.5), "enamel_amount": 0.7, "trim_glow": 0.6, "metallic": 0.45, "patina": 0.1, "plates": 0.2, "soot": 0.35},
 	# Bulwark: near-black iron, thick, barely any shine.
@@ -418,6 +420,8 @@ static func build(hero) -> Array:
 			_aero(hero, parts, k)
 		"clinic":
 			_clinic(hero, parts, k)
+		"sentinel":
+			_sentinel(hero, parts, k)
 		"bulwark":
 			_bulwark(hero, parts, k)
 		"foundry":
@@ -870,6 +874,29 @@ static func _clinic(hero, parts: Array, k: Dictionary) -> void:
 	Steam.box(cross, Vector3(0.16, 0.52, 0.06), Vector3(0, 0, 0.05), Steam.glow(Color(0.5, 1.0, 0.6), 2.4))
 	Steam.box(cross, Vector3(0.52, 0.16, 0.06), Vector3(0, 0, 0.05), Steam.glow(Color(0.5, 1.0, 0.6), 2.4))
 	_add(parts, cross, "Chest", Vector3(0, 0.3, 0.62))
+
+
+# AEGIS — sentinel frame: wing-like projector vanes, a halo emitter on the back, a lit chest core.
+static func _sentinel(hero, parts: Array, k: Dictionary) -> void:
+	var cyan := Steam.glow(Color(0.2, 0.6, 1.0), 1.3)
+	for side in [-1.0, 1.0]:
+		var vane := _part(hero)
+		Steam.box(vane, Vector3(0.5, 0.2, 0.7), Vector3.ZERO, k.iron)
+		Steam.box(vane, Vector3(0.56, 0.08, 0.76), Vector3(0, 0.14, 0), k.brass)
+		var fin := Steam.box(vane, Vector3(0.12, 0.95, 0.5), Vector3(0.24 * side, 0.42, -0.12), k.enamel)
+		fin.rotation.z = -0.55 * side
+		var edge := Steam.box(vane, Vector3(0.05, 0.9, 0.07), Vector3(0.24 * side, 0.42, 0.16), cyan)
+		edge.rotation.z = -0.55 * side
+		_add(parts, vane, "UpperArm.L" if side > 0 else "UpperArm.R", Vector3(0.2 * side, 0.45, 0.0))
+	var halo := _part(hero)
+	_arc(halo, Vector3.ZERO, 0.85, -0.35, PI + 0.35, 14, 0.14, 0.14, k.brass)
+	_arc(halo, Vector3(0, 0, 0.09), 0.85, -0.25, PI + 0.25, 14, 0.05, 0.05, cyan)
+	Steam.box(halo, Vector3(0.6, 0.7, 0.4), Vector3(0, -0.2, 0), k.iron)
+	_add(parts, halo, "Chest", Vector3(0, 0.55, -0.75))
+	var core := _part(hero)
+	_cyl_z(core, 0.3, 0.12, Vector3.ZERO, k.brass, 16)
+	_cyl_z(core, 0.2, 0.16, Vector3.ZERO, cyan, 16)
+	_add(parts, core, "Chest", Vector3(0, 0.15, 0.68))
 
 
 # LODESTONE — bulwark frame: a giant horseshoe magnet arching over the back with a floating

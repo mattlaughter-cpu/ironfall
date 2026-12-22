@@ -16,7 +16,7 @@ const AIM := {
 	"whirlwind": "direction",
 	"mend": "ally", "mend_field": "point", "panacea": "point", "gravity": "self", "cone": "direction", "icebeam": "direction", "iceberg": "point",
 	"gatling": "direction", "cluster": "point", "airstrike": "direction", "turret": "point",
-	"pendulum": "direction", "rewind": "self", "timestop": "point", "ward_warp": "point", "turret_lock": "self", "launch": "self", "grapple": "point", "empower": "self", "blade_storm": "self",
+	"pendulum": "direction", "rewind": "self", "timestop": "point", "ward_warp": "point", "turret_lock": "self", "launch": "self", "grapple": "point", "empower": "self", "blade_storm": "self", "aid": "ally", "ally_shield": "ally", "wall": "point",
 }
 
 
@@ -251,6 +251,63 @@ static func cast(hero, slot: String, point: Vector3, unit) -> bool:
 				at = best.global_position
 			g.fx.shockwave(hero.global_position, rad, col)
 			_storm_next(hero, queue, dmg(hero, slot))
+			return true
+		"aid":
+			# Friend or foe, whichever is under the cursor; with neither, it tops up the caster.
+			var t = unit
+			if t == null or not is_instance_valid(t) or not t.alive or t.kind == Unit.Kind.STRUCTURE:
+				t = null
+				var best := 3.5
+				for o in g.nearby_units(point, 6.0):
+					if not o.alive or o.kind == Unit.Kind.STRUCTURE or (o.team != hero.team and not hero.can_target(o)):
+						continue
+					var d := Vector2(o.global_position.x - point.x, o.global_position.z - point.z).length()
+					if o != hero and d < best:
+						best = d
+						t = o
+			if t == null:
+				t = hero
+			if t != hero and hero.dist_to(t) > float(a.range) + t.radius:
+				return false
+			var friend: bool = t.team == hero.team
+			var tint := Color(0.5, 1.0, 0.6) if friend else Color(0.45, 0.7, 1.0)
+			if t != hero:
+				g.fx.beam_line(hero.global_position + Vector3(0, hero.height * 0.8, 0), t.global_position + Vector3(0, t.height * 0.6, 0), tint, 0.14, 0.35)
+				hero.facing = atan2(t.global_position.x - hero.global_position.x, t.global_position.z - hero.global_position.z)
+			if friend:
+				g.heal(hero, t, float(hero.ability_value(slot, "heal", 55.0)) + hero.ap * float(a.get("ap_ratio", 0.0)))
+				if t.kind == Unit.Kind.HERO:
+					t.buffs["tonic_haste"] = {"t": float(a.move_time), "move": float(hero.ability_value(slot, "move", 0.2))}
+					t.recompute()
+					g.fx.haste(t, float(a.move_time), tint)
+				g.fx.heal_bloom(t, tint)
+			else:
+				if not g.net.is_client():
+					t.apply_slow(float(hero.ability_value(slot, "slow", 0.3)), float(a.slow_time))
+				g.fx.frost_hit(t.global_position + Vector3(0, 1.0, 0))
+			hero._anim_state = ""
+			hero._play(hero._attack, 0.05, 1.4)
+			return true
+		"ally_shield":
+			var t = unit
+			if t == null or not is_instance_valid(t) or t.team != hero.team or not t.alive or t.kind == Unit.Kind.STRUCTURE:
+				t = g.best_ally_near(hero, point, float(a.range))
+			if t == null:
+				t = hero
+			if t != hero and hero.dist_to(t) > float(a.range) + t.radius:
+				return false
+			var dur := float(a.duration)
+			t.add_shield(float(hero.ability_value(slot, "shield", 80.0)) + hero.ap * float(a.get("ap_ratio", 0.0)), dur)
+			if t != hero:
+				g.fx.beam_line(hero.global_position + Vector3(0, hero.height * 0.8, 0), t.global_position + Vector3(0, t.height * 0.6, 0), col, 0.14, 0.35)
+			g.fx.shield_bubble(t, dur, col)
+			return true
+		"wall":
+			var to := _clamp_point(hero, point, float(a.range))
+			var aim := _dir(hero, to)
+			g.add_wall(hero, Vector3(to.x, 0, to.z), Vector3(-aim.z, 0, aim.x), float(hero.ability_value(slot, "length", 13.0)), float(hero.ability_value(slot, "duration", 4.0)))
+			hero._anim_state = ""
+			hero._play(hero._attack, 0.05, 1.0)
 			return true
 		"launch":
 			if hero.global_position.y > 1.0 or hero.dash != null:

@@ -408,8 +408,8 @@ func _sim_report() -> void:
 # Setup
 # ---------------------------------------------------------------------------------------------
 
-const HERO_POOLS := {"top": ["vanguard", "ironclad", "dozer", "hound", "ronin", "lodestone", "bellows", "rattler", "sledge", "odachi"], "jungle": ["razor", "hound", "ronin", "dozer", "sledge", "odachi"], "mid": ["tesla", "zephyr", "deadeye", "bellows", "icebox", "chrono", "tinker", "coil", "mantlet", "hex", "lark"], "bot": ["longbow", "deadeye", "rattler"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone", "icebox", "tinker"]}
-const HERO_ROLE := {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "dozer": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid", "icebox": "mid", "rattler": "bot", "tinker": "support", "chrono": "mid", "sledge": "top", "coil": "mid", "mantlet": "mid", "hex": "mid", "lark": "mid", "odachi": "top"}
+const HERO_POOLS := {"top": ["vanguard", "ironclad", "dozer", "hound", "ronin", "lodestone", "bellows", "rattler", "sledge", "odachi"], "jungle": ["razor", "hound", "ronin", "dozer", "sledge", "odachi"], "mid": ["tesla", "zephyr", "deadeye", "bellows", "icebox", "chrono", "tinker", "coil", "mantlet", "hex", "lark"], "bot": ["longbow", "deadeye", "rattler"], "support": ["vanguard", "zephyr", "ironclad", "salve", "lodestone", "icebox", "tinker", "aegis"]}
+const HERO_ROLE := {"vanguard": "top", "razor": "jungle", "longbow": "bot", "tesla": "mid", "ironclad": "top", "dozer": "top", "zephyr": "mid", "deadeye": "bot", "hound": "jungle", "ronin": "top", "salve": "support", "lodestone": "top", "bellows": "mid", "icebox": "mid", "rattler": "bot", "tinker": "support", "chrono": "mid", "sledge": "top", "coil": "mid", "mantlet": "mid", "hex": "mid", "lark": "mid", "odachi": "top", "aegis": "support"}
 
 
 func start_match(hero_id: String) -> void:
@@ -852,6 +852,7 @@ func _process(delta: float) -> void:
 	for u in snapshot:
 		if is_instance_valid(u):
 			u.tick(delta)
+	_tick_walls(delta, true)
 	for i in range(projectiles.size() - 1, -1, -1):
 		var p = projectiles[i]
 		if not p.tick(delta):
@@ -875,6 +876,7 @@ func _client_process(delta: float) -> void:
 	for u in units.duplicate():
 		if is_instance_valid(u):
 			u.puppet_tick(delta)
+	_tick_walls(delta, false)
 	for i in range(projectiles.size() - 1, -1, -1):
 		var p = projectiles[i]
 		if not p.tick(delta):
@@ -1013,6 +1015,71 @@ func heal(src, dst, amount: float) -> void:
 		sfx.at("field", dst.global_position, -8.0, 1.4)
 	if dst.get("model") != null:
 		fx.blink(dst.global_position + Vector3(0, dst.height * 0.5, 0), Color(0.5, 1.0, 0.6))
+
+
+# --- Forcefield walls ----------------------------------------------------------------------------
+
+var walls: Array = []   # {team, a, b (Vector2 ends), t, node}
+
+func add_wall(hero, center: Vector3, along: Vector3, length: float, dur: float) -> void:
+	if walls.is_empty():
+		for u in units:
+			u.set_meta("wall_prev", u.global_position)
+	var half := along * (length * 0.5)
+	var a := center - half
+	var b := center + half
+	walls.append({"team": hero.team, "a": Vector2(a.x, a.z), "b": Vector2(b.x, b.z), "t": dur,
+		"node": fx.force_wall(center, along, length, dur, D.TEAM_COLORS[hero.team])})
+
+
+## Does moving p0 -> p1 go through (or press further into) an enemy forcefield?
+func wall_blocks(team: int, body: float, p0: Vector2, p1: Vector2) -> bool:
+	for w in walls:
+		if w.team == team:
+			continue
+		if Geometry2D.segment_intersects_segment(p0, p1, w.a, w.b) != null:
+			return true
+		var thick := 0.4 + body * 0.4
+		var d1 := p1.distance_to(Geometry2D.get_closest_point_to_segment(p1, w.a, w.b))
+		if d1 < thick and d1 < p0.distance_to(Geometry2D.get_closest_point_to_segment(p0, w.a, w.b)) - 0.001:
+			return true
+	return false
+
+
+## Runs after every unit has moved, so it stops walking, dashes, blinks, pulls and shoves alike.
+func _tick_walls(delta: float, enforce: bool) -> void:
+	if walls.is_empty():
+		return
+	for i in range(walls.size() - 1, -1, -1):
+		walls[i].t -= delta
+		if walls[i].t <= 0.0:
+			walls.remove_at(i)
+	if not enforce:
+		return
+	for u in units:
+		if not is_instance_valid(u) or not u.alive or u.kind == Unit.Kind.STRUCTURE:
+			continue
+		var was: Vector3 = u.get_meta("wall_prev", u.global_position)
+		var p0 := Vector2(was.x, was.z)
+		var p1: Vector2 = u.flat_pos()
+		# Recalls and respawns jump across the map and are not "walking through".
+		if p0.distance_to(p1) < 30.0 and wall_blocks(u.team, u.radius, p0, p1):
+			var stop := p0
+			for w in walls:
+				var dir: Vector2 = (w.b - w.a).normalized()
+				var slide: Vector2 = p0 + dir * (p1 - p0).dot(dir)
+				if not wall_blocks(u.team, u.radius, p0, slide):
+					stop = slide
+					break
+			u.global_position = _nav_flat(Vector3(stop.x, 0, stop.y))
+			if u.get("dash") != null:
+				u.dash = null
+		u.set_meta("wall_prev", u.global_position)
+
+
+func _nav_flat(at: Vector3) -> Vector3:
+	var s := NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, at)
+	return Vector3(s.x, 0, s.z)
 
 
 ## A cloud of restorative vapour: heals allies standing in it.
@@ -1914,6 +1981,13 @@ func on_ability_cast(h, slot: String) -> void:
 		"nova":
 			sfx.at("clang", p, -1.0, 0.7)
 			sfx.at("steam", p, -4.0, 0.9)
+		"aid":
+			sfx.at("field", p, -5.0, 1.5)
+		"ally_shield":
+			sfx.at("field", p, -3.0, 1.0)
+		"wall":
+			sfx.at("field", p, 1.0, 0.55)
+			sfx.at("clang", p, -4.0, 0.5)
 		"haste":
 			sfx.at("steam", p, -3.0, 1.2)
 		"empower":

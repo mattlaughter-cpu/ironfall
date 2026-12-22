@@ -245,6 +245,26 @@ const HEROES := {
 				"desc": "Floods an area with restorative vapour, mending every ally caught in it at once."},
 		},
 	},
+	# Hovering support on rocket boots: tonic darts and a forcefield wall only enemies hit.
+	"aegis": {
+		"name": "AEGIS", "title": "Sentinel Frame", "model": "George", "frame": "sentinel", "hover": true,
+		"role": "Hovering warden · support", "melee": false,
+		"hp": 560.0, "hp_lvl": 88.0, "ad": 48.0, "ad_lvl": 2.6, "armor": 24.0, "armor_lvl": 3.3,
+		"as": 0.64, "as_lvl": 0.018, "range": 10.5, "speed": 9.7, "regen": 2.8,
+		"energy": 360.0, "energy_lvl": 48.0, "scale": 0.82,
+		"anim_attack": "Shoot", "anim_run": "Idle",
+		"abilities": {
+			"Q": {"name": "Field Tonic", "kind": "aid", "cd": [7, 6.5, 6, 5.5, 5], "cost": 45, "heal": [55, 80, 105, 130, 155], "ap_ratio": 0.3, "range": 14.0,
+				"move": [0.2, 0.24, 0.28, 0.32, 0.36], "move_time": 2.5, "slow": [0.3, 0.35, 0.4, 0.45, 0.5], "slow_time": 2.0,
+				"desc": "On an ally (or yourself): a small heal and a burst of speed. On an enemy: slows them."},
+			"W": {"name": "Downwash", "kind": "nova", "cd": [12, 11, 10, 9, 8], "cost": 50, "dmg": [45, 70, 95, 120, 145], "ap_ratio": 0.35, "radius": 6.5, "slow": 0.35, "slow_time": 1.5,
+				"desc": "Flares the rocket boots, damaging and slowing enemies close by."},
+			"E": {"name": "Deflector", "kind": "ally_shield", "cd": [14, 13, 12, 11, 10], "cost": 55, "shield": [80, 125, 170, 215, 260], "ap_ratio": 0.4, "range": 14.0, "duration": 3.0,
+				"desc": "Projects a short shield onto an ally, or yourself."},
+			"R": {"name": "Hard Light Wall", "kind": "wall", "cd": [80, 70, 60], "cost": 100, "range": 18.0, "length": [13.0, 15.0, 17.0], "duration": [4.0, 5.0, 6.0],
+				"desc": "Raises a forcefield wall across your aim. Enemies cannot walk, dash or blink through it. Allies pass freely, and shots cross it."},
+		},
+	},
 	# Walking magnet: enormous armour, and an ult that hauls everyone nearby in and pins them down.
 	"lodestone": {
 		"name": "LODESTONE", "title": "Bulwark Frame", "model": "Stan", "frame": "bulwark",
@@ -481,11 +501,12 @@ const HEROES := {
 	},
 }
 
-const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "dozer", "zephyr", "deadeye", "hound", "ronin", "salve", "lodestone", "bellows", "icebox", "rattler", "tinker", "chrono", "sledge", "coil", "mantlet", "hex", "lark", "odachi"]
+const HERO_ORDER := ["vanguard", "razor", "longbow", "tesla", "ironclad", "dozer", "zephyr", "deadeye", "hound", "ronin", "salve", "lodestone", "bellows", "icebox", "rattler", "tinker", "chrono", "sledge", "coil", "mantlet", "hex", "lark", "odachi", "aegis"]
 
 ## Platform frames decide which upgrade lines can be mounted. Hybrid frames take two families.
 const FRAMES := {
 	"assault":   {"name": "Assault platform",   "families": ["plating", "melee", "servo", "core", "aux"]},
+	"sentinel":  {"name": "Sentinel platform",  "families": ["mend", "energy", "plating", "mobility", "aux"]},
 	"blade":     {"name": "Duelist platform",   "families": ["melee", "servo", "mobility", "plating", "aux"]},
 	"skirmish":  {"name": "Skirmish platform",  "families": ["melee", "servo", "mobility", "core", "aux"]},
 	"artillery": {"name": "Artillery platform", "families": ["ballistic", "servo", "mobility", "core", "aux"]},
@@ -598,6 +619,7 @@ const RECOMMENDED := {
 	"vanguard": ["plate1", "melee1", "plate2", "melee2d", "core2b", "melee3d"],
 	"razor": ["melee1", "servo1", "melee2d", "mob2", "melee3d"],
 	"longbow": ["ball1", "servo1", "ball2", "mob2", "ball3"],
+	"aegis": ["mend1", "energy1", "mend2", "mob2", "mend3"],
 	"odachi": ["melee1", "servo1", "melee2d", "plate2", "melee3d"],
 	"tesla": ["energy1", "energy2c", "mob2", "core2", "energy3c"],
 	"icebox": ["energy1", "plate1", "energy2c", "mob2", "core2", "energy3c"],

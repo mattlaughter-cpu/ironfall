@@ -22,6 +22,7 @@ const BUILDS := {
 	"sledge": ["plate1", "melee1", "repair", "melee2d", "plate2c", "core1", "melee3d", "core2b", "plate3c"],
 	"dozer": ["plate1", "melee1", "repair", "melee2d", "plate2c", "core1", "melee3d", "core2b", "plate3c"],
 	"zephyr": ["energy1", "mob1", "repair", "energy2c", "ball1", "mob2", "ball2b", "energy3c", "mob3"],
+	"aegis": ["mend1", "energy1", "repair", "mend2", "mob1", "energy2c", "mob2", "mend3", "plate2"],
 	"odachi": ["melee1", "servo1", "repair", "melee2d", "mob1", "servo2", "plate2", "melee3d", "mob2"],
 	"ronin": ["melee1", "servo1", "repair", "melee2d", "mob1", "servo2", "mob2", "melee3d", "core2"],
 	"hound": ["melee1", "servo1", "repair", "melee2e", "mob1", "plate1", "mob2", "melee3e", "plate2"],
@@ -215,7 +216,7 @@ func _pick_hero_target(threats: Array, allies: Array):
 func _tend_wounded() -> bool:
 	var mend := false
 	for slot in ["Q", "W", "E", "R"]:
-		if h.ranks[slot] > 0 and h.ability(slot).kind == "mend":
+		if h.ranks[slot] > 0 and h.ability(slot).kind in ["mend", "aid"]:
 			mend = true
 	if not mend:
 		return false
@@ -250,6 +251,27 @@ func _use_abilities(e) -> void:
 	var dist: float = h.dist_to(e)
 	for slot in ["R", "Q", "E", "W"]:
 		if not h.can_cast(slot):
+			continue
+		var support: String = h.ability(slot).kind
+		if support == "wall":
+			# Cut off a chase: drop the wall between us and the pursuer.
+			if h.hp / h.max_hp < 0.6 and dist < 14.0 and e.kind == Unit.Kind.HERO:
+				h.cast(slot, h.global_position.lerp(e.global_position, 0.5))
+				return
+			continue
+		if support == "aid":
+			if dist <= float(h.ability(slot).range) and e.kind == Unit.Kind.HERO:
+				h.cast(slot, e.global_position, e)
+				return
+			continue
+		if support == "ally_shield":
+			var hurt = h
+			for ally in _allied_heroes_near(float(h.ability(slot).range)):
+				if ally.hp / ally.max_hp < hurt.hp / hurt.max_hp:
+					hurt = ally
+			if hurt.hp / hurt.max_hp < 0.7:
+				h.cast(slot, hurt.global_position, hurt)
+				return
 			continue
 		var a: Dictionary = h.ability(slot)
 		var kind: String = a.kind

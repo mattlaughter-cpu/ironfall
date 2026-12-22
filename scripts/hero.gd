@@ -310,6 +310,8 @@ func recompute() -> void:
 		haste_move = buffs.haste.move
 	if buffs.has("clamps"):
 		haste_move += float(buffs.clamps.move)
+	if buffs.has("tonic_haste"):
+		haste_move += float(buffs.tonic_haste.move)
 	if buffs.has("power_cell"):
 		as_bonus += 0.15
 	attack_speed = minf(2.5, spec["as"] * (1.0 + as_bonus))
@@ -830,7 +832,7 @@ func _sounds(delta: float) -> void:
 				_stride = 0.0
 				sfx.at("hit_light", p, -22.0, 0.55)   # tread links clattering
 		return
-	if not alive or moved <= 0.0:
+	if not alive or moved <= 0.0 or spec.get("hover", false):
 		return
 	_stride += moved
 	var stride_len := 2.6 * (_model_scale / 0.6)
@@ -897,7 +899,12 @@ func _add_greebles() -> void:
 			continue
 		var foot := Node3D.new()
 		add_child(foot)
-		if rockets:
+		if spec.get("hover", false):
+			_rocket_boot(foot, iron, brass, dark)
+			var jet := Steam.steam(foot, Vector3(0, -0.75, 0.05), 0.9, 0.45, Vector3(0, -2.6, 0))
+			jet.name = "Flame"
+			parts.append({"node": foot, "bone": "Foot." + side, "offset": Vector3(0.0, -0.05, 0.12), "basis": Basis(), "flame": jet, "kscale": 0.78})
+		elif rockets:
 			# A rocket nozzle under the sole, flame pointing down. Flyers get a bigger motor you can see.
 			var sc := 1.8 if spec.get("flyer", false) else 1.0
 			Steam.cyl(foot, 0.36 * sc, 0.55 * sc, Vector3(0, 0.0, 0), iron, 12, 0.35)
@@ -918,6 +925,19 @@ func _add_greebles() -> void:
 			Steam.box(foot, Vector3(bw * 0.92, 0.4, 0.42), Vector3(0, 0.24, -0.28), iron)
 			Steam.band(foot, 0.32 if fit else 0.46, Vector3(0, 0.5, -0.16), brass, 0.07)
 			parts.append({"node": foot, "bone": "Foot." + side, "offset": Vector3(0.0, -0.1 if fit else -0.22, 0.04 if fit else 0.1), "basis": Basis(), "kscale": 0.34 if fit else 1.0})
+
+
+## A heavy rocket boot: armoured foot and shin cuff, twin thrusters and a hot exhaust cone.
+func _rocket_boot(foot: Node3D, iron: Material, brass: Material, dark: Material) -> void:
+	Steam.box(foot, Vector3(0.72, 0.34, 1.15), Vector3(0, 0.02, 0.14), iron)
+	Steam.box(foot, Vector3(0.6, 0.22, 0.42), Vector3(0, 0.22, 0.46), dark)
+	Steam.cyl(foot, 0.4, 0.66, Vector3(0, 0.46, -0.08), iron, 12, 0.34)
+	Steam.band(foot, 0.43, Vector3(0, 0.74, -0.08), brass, 0.08)
+	for x in [-0.45, 0.45]:
+		Steam.cyl(foot, 0.14, 0.62, Vector3(x, 0.3, -0.2), brass, 8, 0.1)
+		Steam.sphere(foot, 0.09, Vector3(x, -0.06, -0.2), Steam.glow(Color(1.0, 0.5, 0.1), 3.0))
+	Steam.cyl(foot, 0.34, 0.2, Vector3(0, -0.24, 0.05), dark, 12, 0.24)
+	Steam.cyl(foot, 0.04, 0.6, Vector3(0, -0.64, 0.05), Steam.glow(Color(1.0, 0.45, 0.08), 2.6), 10, 0.25)
 
 
 func _cog(r: float, thick: float, teeth: int) -> ArrayMesh:
@@ -950,7 +970,9 @@ func update_parts(delta: float) -> void:
 	if skeleton == null or parts.is_empty():
 		return
 	_part_t += delta
-	if spec.get("flyer", false) and alive and dash == null:
+	if spec.get("hover", false) and alive:
+		model.position.y = 1.15 + sin(_part_t * 2.4) * 0.14
+	elif spec.get("flyer", false) and alive and dash == null:
 		model.position.y = 0.0 if global_position.y > 0.5 else 0.9
 	elif spec.get("rocket_feet", false) and alive and dash == null:
 		_hover = move_toward(_hover, 1.0 if has_goal else 0.0, delta * 2.2)
@@ -977,7 +999,7 @@ func update_parts(delta: float) -> void:
 			(p.spin as Node3D).rotate_object_local(Vector3.UP, delta * rate * float(get_meta("spin_boost", 1.0)))
 		if p.has("flame"):
 			var fl: GPUParticles3D = p.flame
-			fl.amount_ratio = 1.0 if spec.get("flyer", false) or has_goal or dash != null or global_position.y > 0.5 else 0.15
+			fl.amount_ratio = 1.0 if spec.get("flyer", false) or spec.get("hover", false) or has_goal or dash != null or global_position.y > 0.5 else 0.15
 		if p.has("anim"):
 			Kits.animate(p, delta, _part_t, _kick)
 		if p.has("arcs"):

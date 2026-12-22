@@ -711,6 +711,44 @@ func shield_bubble(hero, t: float, col: Color) -> void:
 	tw.tween_callback(root.queue_free)
 
 
+## The forcefield wall: a hex-lit pane between two emitter pylons. Frees itself after `dur`.
+func force_wall(center: Vector3, along: Vector3, length: float, dur: float, col: Color) -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	root.global_transform = Transform3D(Basis(along, Vector3.UP, along.cross(Vector3.UP)), center)
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/forcewall.gdshader")
+	mat.set_shader_parameter("tint", col.lightened(0.15))
+	mat.set_shader_parameter("size", Vector2(length, 3.6))
+	var pane := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size = Vector2(length, 3.6)
+	pane.mesh = quad
+	pane.material_override = mat
+	pane.position.y = 1.85
+	pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(pane)
+	# Bright bars along the foot and crest: what reads from the top-down camera.
+	for y in [0.12, 3.65]:
+		Steam.box(root, Vector3(length, 0.16, 0.22), Vector3(0, y, 0), Steam.glow(col.lightened(0.2), 2.0))
+	for side in [-0.5, 0.5]:
+		Steam.cyl(root, 0.34, 4.0, Vector3(side * length, 2.0, 0), Steam.iron(), 10, 0.2)
+		Steam.sphere(root, 0.3, Vector3(side * length, 4.15, 0), Steam.glow(col, 3.0))
+	var lamp := OmniLight3D.new()
+	lamp.light_color = col
+	lamp.light_energy = 2.0
+	lamp.omni_range = 9.0
+	lamp.position.y = 2.0
+	root.add_child(lamp)
+	root.scale.y = 0.05
+	var tw := root.create_tween()
+	tw.tween_property(root, "scale:y", 1.0, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(maxf(0.0, dur - 0.48))
+	tw.tween_property(root, "scale:y", 0.02, 0.3)
+	tw.tween_callback(root.queue_free)
+	return root
+
+
 ## Speed buff: a spinning gear ring under the feet and streaks trailing behind.
 func haste(hero, t: float, col: Color) -> void:
 	var root := Node3D.new()
